@@ -11,6 +11,7 @@
 import 'package:flutter/material.dart';
 
 import 'user_ui_shared.dart';
+import 'voucher_redeem_sheet.dart';
 
 enum _TopUpStep { packages, payment, success }
 
@@ -101,6 +102,8 @@ class _TopUpScreenState extends State<TopUpScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (step == _TopUpStep.packages) ...[
+                      const VoucherRedeemCard(),
+                      const SizedBox(height: 24),
                       const Text('Choose a coin package', style: TextStyle(color: Color(0xFF817A74))),
                       const SizedBox(height: 20),
                       ...List.generate(packages.length, (index) {

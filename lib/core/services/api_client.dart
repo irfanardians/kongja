@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../auth/auth_session.dart';
 import '../config/api_config.dart';
@@ -103,11 +104,8 @@ class ApiClient {
       authorized: authorized,
       headers: headers,
       includeJsonContentType: true,
-      send: (resolvedHeaders) => http.post(
-        uri,
-        headers: resolvedHeaders,
-        body: encodedBody,
-      ),
+      send: (resolvedHeaders) =>
+          http.post(uri, headers: resolvedHeaders, body: encodedBody),
     );
   }
 
@@ -124,11 +122,26 @@ class ApiClient {
       authorized: authorized,
       headers: headers,
       includeJsonContentType: true,
-      send: (resolvedHeaders) => http.patch(
-        uri,
-        headers: resolvedHeaders,
-        body: encodedBody,
-      ),
+      send: (resolvedHeaders) =>
+          http.patch(uri, headers: resolvedHeaders, body: encodedBody),
+    );
+  }
+
+  static Future<http.Response> putJson(
+    String path, {
+    Map<String, dynamic>? body,
+    Map<String, dynamic>? queryParameters,
+    Map<String, String>? headers,
+    bool authorized = true,
+  }) {
+    final uri = ApiConfig.uri(path, queryParameters: queryParameters);
+    final encodedBody = body == null ? null : jsonEncode(body);
+    return _sendWithAuthRetry(
+      authorized: authorized,
+      headers: headers,
+      includeJsonContentType: true,
+      send: (resolvedHeaders) =>
+          http.put(uri, headers: resolvedHeaders, body: encodedBody),
     );
   }
 
@@ -154,6 +167,9 @@ class ApiClient {
     Map<String, String>? fields,
     Map<String, String>? headers,
     bool authorized = true,
+
+    /// e.g. "image/jpeg"; without it the server sees a generic binary file.
+    String? contentType,
   }) async {
     return _sendWithAuthRetry(
       authorized: authorized,
@@ -163,7 +179,13 @@ class ApiClient {
         request.headers.addAll(resolvedHeaders);
         request.fields.addAll(fields ?? const {});
         request.files.add(
-          await http.MultipartFile.fromPath(fileField, filePath),
+          await http.MultipartFile.fromPath(
+            fileField,
+            filePath,
+            contentType: contentType == null
+                ? null
+                : MediaType.parse(contentType),
+          ),
         );
 
         final streamedResponse = await request.send();

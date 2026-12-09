@@ -12,18 +12,30 @@
 //
 // Untuk pengembangan backend, pastikan response sesuai kebutuhan UI.
 
+import 'dart:async';
+
+import 'package:kongja/core/utils/country_code.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/services/review_service.dart';
+import '../shared/talent_reviews_card.dart';
+
 import '../../core/services/auth_service.dart';
+import '../shared/session_billing.dart';
 import '../../core/services/chat_service.dart';
+import '../../core/services/meet_booking_service.dart';
+import '../../core/services/talent_availability_service.dart';
 import '../../core/services/telephone_session_service.dart';
 import '../../core/services/talent_public_profile_service.dart';
 import '../../core/services/user_wallet_service.dart';
+import '../../core/services/video_session_service.dart';
 import '../../shared/demo_schedule_store.dart';
 import '../shared/loading_splash.dart';
 import '../shared/telephone_session_screen.dart';
+import '../shared/video_session_screen.dart';
 import 'chat_screen.dart';
 import 'user_ui_shared.dart';
+import '../../core/services/favorite_service.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({Key? key}) : super(key: key);
@@ -38,11 +50,84 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _didReadRouteArguments = false;
   bool _isLoadingTalentProfile = false;
   int _currentBalance = 0;
-  bool isFavorite = false;
   bool idVerified = false;
   bool selfieVerified = false;
+  StreamSubscription<TalentPresenceChange>? _presenceSub;
+  ReceivedReviews _reviews = ReceivedReviews.empty;
+  bool _isLoadingReviews = false;
+
+  /// Set while the talent cannot take a new session (another user, meetup).
+  String? _sessionBlockReason;
 
   DemoUserHost get host => _host ?? demoUserHosts.first;
+
+  @override
+  void initState() {
+    super.initState();
+    // Keep this talent's online badge live while the profile is open.
+    _presenceSub = ChatService.realtime.talentPresenceStream.listen((change) {
+      if (change.accountId == _talentAccountId) {
+        _loadTalentProfile(forceRefresh: true);
+      }
+    });
+    FavoriteService.likedIds.addListener(_likesChanged);
+    FavoriteService.loadIds().catchError((_) {});
+  }
+
+  void _likesChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  bool get isFavorite =>
+      FavoriteService.isLiked(_talentAccountId ?? host.accountId);
+
+  /// The heart: a like stays until it is tapped again.
+  Future<void> _toggleFavorite() async {
+    final liked = !isFavorite;
+    try {
+      await FavoriteService.setLiked(
+        (_talentAccountId ?? host.accountId).trim(),
+        liked,
+      );
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(
+              liked
+                  ? '${host.name} ditambahkan ke Favorites'
+                  : '${host.name} dihapus dari Favorites',
+            ),
+          ),
+        );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error is AuthServiceException
+                ? error.message
+                : 'Like belum tersimpan. Coba lagi.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _presenceSub?.cancel();
+    FavoriteService.likedIds.removeListener(_likesChanged);
+    super.dispose();
+  }
 
   bool get _isMeetLocked {
     final normalizedTier = host.tierLabel.trim().toLowerCase();
@@ -64,6 +149,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (accountId.isNotEmpty) {
         _talentAccountId = accountId;
         _loadTalentProfile();
+        _loadReviews();
       }
     }
 
@@ -93,6 +179,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _loadReviews() async {
+    final accountId = _talentAccountId;
+    if (accountId == null || accountId.isEmpty) {
+      return;
+    }
+    setState(() => _isLoadingReviews = true);
+    try {
+      final reviews = await ReviewService.getTalentReviews(accountId);
+      if (mounted) {
+        setState(() => _reviews = reviews);
+      }
+    } catch (_) {
+      // The rest of the profile still works; the card says there are none.
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingReviews = false);
+      }
+    }
+  }
+
   Future<void> _loadTalentProfile({bool forceRefresh = false}) async {
     final accountId = _talentAccountId;
     if (accountId == null || accountId.isEmpty || _isLoadingTalentProfile) {
@@ -113,6 +219,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _host = _mapProfileToHost(profile, fallbackHost: _host);
         _isLoadingTalentProfile = false;
       });
+      final blockReason =
+          await TalentPublicProfileService.getSessionBlockReason(accountId);
+      if (mounted) {
+        setState(() => _sessionBlockReason = blockReason);
+      }
     } on TalentPublicProfileException catch (error) {
       if (!mounted) {
         return;
@@ -165,14 +276,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
           : profile.displayName,
       age: profile.age,
       city: profile.city,
-      countryCode: _countryCode(profile.country),
+      countryCode: countryCodeFor(
+        code: profile.countryCode,
+        country: profile.country,
+      ),
       description: profile.specialties.isNotEmpty
           ? profile.specialties.take(2).join(' • ')
           : description,
       imageUrl: profile.avatarUrl.isNotEmpty
           ? profile.avatarUrl
           : (fallbackHost?.imageUrl ?? ''),
-      pricePerMin: _priceForService('chat', servicePrices, tierLabel),
+      pricePerMin: _priceForService('chat', servicePrices) ?? 0,
       tierLabel: tierLabel,
       rating: profile.rating,
       reviewCount: profile.reviewCount,
@@ -201,7 +315,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (tierLabel.trim().isNotEmpty) {
       badges.add(tierLabel);
     }
-    if (verificationStatus.trim().isNotEmpty) {
+    if (verificationStatus.trim().isNotEmpty && verificationStatus != 'draft') {
       badges.add(_capitalize(verificationStatus));
     }
     return badges.toSet().toList(growable: false);
@@ -222,65 +336,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return _capitalize(normalized);
   }
 
-  String _countryCode(String country) {
-    const overrides = {
-      'indonesia': 'ID',
-      'philippines': 'PH',
-      'thailand': 'TH',
-      'vietnam': 'VN',
-      'japan': 'JP',
-      'united states': 'US',
-    };
-    final normalized = country.trim().toLowerCase();
-    final override = overrides[normalized];
-    if (override != null) {
-      return override;
-    }
-
-    final letters = normalized.replaceAll(RegExp(r'[^a-z]'), '');
-    if (letters.length >= 2) {
-      return letters.substring(0, 2).toUpperCase();
-    }
-    return 'ID';
+  /// The configured tier price, or null when the admin has not set one.
+  int? _priceForService(String serviceType, Map<String, int> prices) {
+    final amount = prices[serviceType.trim().toLowerCase()];
+    return amount != null && amount > 0 ? amount : null;
   }
 
-  int _priceForService(
-    String serviceType,
-    Map<String, int> prices,
-    String tierLabel,
-  ) {
-    final normalized = serviceType.trim().toLowerCase();
-    final exact = prices[normalized];
-    if (exact != null && exact > 0) {
-      return exact;
-    }
-
-    switch (normalized) {
-      case 'chat':
-        switch (tierLabel.toLowerCase()) {
-          case 'bronze':
-          case 'basic':
-            return 20;
-          case 'silver':
-            return 25;
-          case 'gold':
-            return 30;
-          case 'platinum':
-            return 35;
-          case 'diamond':
-            return 40;
-          default:
-            return 20;
-        }
-      case 'voice':
-        return (_priceForService('chat', prices, tierLabel) * 1.5).round();
-      case 'video':
-        return _priceForService('chat', prices, tierLabel) * 2;
-      case 'meet':
-        return (_priceForService('chat', prices, tierLabel) * 3).round();
-      default:
-        return 0;
-    }
+  String _priceLabel(String serviceType) {
+    final amount = _priceForService(serviceType, host.servicePrices);
+    return amount == null ? 'Harga belum diatur' : '🪙 $amount / jam';
   }
 
   String _formatCoinBalance(int value) {
@@ -380,12 +444,93 @@ class _ProfileScreenState extends State<ProfileScreen> {
     pageController.dispose();
   }
 
-  Future<void> _showPaymentSheet(String type) async {
-    final servicePrice = _priceForService(
-      type,
-      host.servicePrices,
-      host.tierLabel,
+  /// Before showing a price, checks for a package with time left with this
+  /// talent and lets the user continue it or finish it first.
+  Future<void> _startMediaSession(String type) async {
+    final isVideo = type == 'video';
+    final talentAccountId = (_talentAccountId ?? host.accountId).trim();
+    TelephoneSessionListItem? open;
+
+    if (talentAccountId.isNotEmpty) {
+      try {
+        final sessions = await AppLoadingOverlay.of(context).run(
+          () => isVideo
+              ? VideoSessionService.getVideoSessions(forceRefresh: true)
+              : TelephoneSessionService.getSessions(forceRefresh: true),
+          message: 'Memeriksa sesi...',
+        );
+        open = findOpenPackage(sessions, talentAccountId);
+      } catch (_) {
+        // Could not check: carry on, the server still reuses an open session.
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    if (open == null) {
+      await _showPaymentSheet(type);
+      return;
+    }
+
+    final choice = await askAboutOpenPackage(
+      context,
+      session: open,
+      isVideo: isVideo,
     );
+    if (!mounted || choice == null) {
+      return;
+    }
+
+    if (choice == OpenPackageChoice.continueSession) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (context) => isVideo
+              ? VideoSessionScreen(
+                  roomId: open!.roomId,
+                  fallbackPeerName: host.name,
+                  fallbackPeerAvatar: host.imageUrl,
+                )
+              : TelephoneSessionScreen(
+                  roomId: open!.roomId,
+                  fallbackPeerName: host.name,
+                  fallbackPeerAvatar: host.imageUrl,
+                ),
+        ),
+      );
+      return;
+    }
+
+    final roomId = open.roomId;
+    try {
+      await AppLoadingOverlay.of(context).run(
+        () => isVideo
+            ? VideoSessionService.endTransaction(roomId)
+            : TelephoneSessionService.endTransaction(roomId),
+        message: 'Mengakhiri sesi sebelumnya...',
+      );
+    } on AuthServiceException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+      return;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal mengakhiri sesi: $error')),
+        );
+      }
+      return;
+    }
+    if (mounted) {
+      await _showPaymentSheet(type);
+    }
+  }
+
+  Future<void> _showPaymentSheet(String type) async {
+    final servicePrice = _priceForService(type, host.servicePrices);
     final title = type == 'chat'
         ? 'Start Chat'
         : type == 'voice'
@@ -460,7 +605,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'Rate: 🪙 $servicePrice',
+                      servicePrice == null
+                          ? 'Harga belum diatur'
+                          : 'Tarif: 🪙 $servicePrice / jam',
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         color: userAmberDark,
@@ -540,17 +687,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       }
 
                       try {
-                        final session = await AppLoadingOverlay.of(this.context).run(
-                          () => TelephoneSessionService.createOrReuseSession(
-                            talentAccountId: talentAccountId,
-                          ),
-                          message: 'Membuat sesi telephone...',
-                        );
+                        final session = await AppLoadingOverlay.of(this.context)
+                            .run(
+                              () =>
+                                  TelephoneSessionService.createOrReuseSession(
+                                    talentAccountId: talentAccountId,
+                                  ),
+                              message: 'Membuat sesi telephone...',
+                            );
                         if (!mounted) {
                           return;
                         }
 
-                        final peerName = session.counterpartName.trim().isNotEmpty
+                        final peerName =
+                            session.counterpartName.trim().isNotEmpty
                             ? session.counterpartName
                             : host.name;
                         final peerAvatar =
@@ -581,7 +731,71 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         }
                         ScaffoldMessenger.of(this.context).showSnackBar(
                           SnackBar(
-                            content: Text('Gagal membuat sesi telephone: $error'),
+                            content: Text(
+                              'Gagal membuat sesi telephone: $error',
+                            ),
+                          ),
+                        );
+                      }
+                    } else if (type == 'video') {
+                      final talentAccountId =
+                          (_talentAccountId ?? host.accountId).trim();
+                      if (talentAccountId.isEmpty) {
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'ID talent tidak ditemukan. Coba buka ulang profil talent ini.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+
+                      try {
+                        final session = await AppLoadingOverlay.of(this.context)
+                            .run(
+                              () => VideoSessionService.createSession(
+                                talentAccountId: talentAccountId,
+                              ),
+                              message: 'Membuat sesi video...',
+                            );
+                        if (!mounted) {
+                          return;
+                        }
+
+                        final peerName =
+                            session.counterpartName.trim().isNotEmpty
+                            ? session.counterpartName
+                            : host.name;
+                        final peerAvatar =
+                            session.counterpartAvatarUrl.trim().isNotEmpty
+                            ? session.counterpartAvatarUrl
+                            : host.imageUrl;
+
+                        await Navigator.push(
+                          this.context,
+                          MaterialPageRoute<void>(
+                            builder: (context) => VideoSessionScreen(
+                              roomId: session.roomId,
+                              fallbackPeerName: peerName,
+                              fallbackPeerAvatar: peerAvatar,
+                            ),
+                          ),
+                        );
+                      } on AuthServiceException catch (error) {
+                        if (!mounted) {
+                          return;
+                        }
+                        ScaffoldMessenger.of(
+                          this.context,
+                        ).showSnackBar(SnackBar(content: Text(error.message)));
+                      } catch (error) {
+                        if (!mounted) {
+                          return;
+                        }
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          SnackBar(
+                            content: Text('Gagal membuat sesi video: $error'),
                           ),
                         );
                       }
@@ -631,6 +845,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) => _MeetOfflineSheet(
         hostName: host.name,
+        talentAccountId: (_talentAccountId ?? host.accountId).trim(),
         hostLocation: host.location,
         verificationBypassed: !idVerified || !selfieVerified,
       ),
@@ -641,6 +856,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     demoScheduleStore.addRequest(request);
+    _loadWalletBalance(forceRefresh: true);
 
     showDialog<void>(
       context: context,
@@ -702,7 +918,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             isFavorite
                                 ? Icons.favorite_rounded
                                 : Icons.favorite_border_rounded,
-                            () => setState(() => isFavorite = !isFavorite),
+                            _toggleFavorite,
                             active: isFavorite,
                           ),
                           const SizedBox(width: 10),
@@ -742,6 +958,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             padding: EdgeInsets.only(bottom: 16),
                             child: LinearProgressIndicator(minHeight: 3),
                           ),
+                        if (_sessionBlockReason != null)
+                          _SessionBusyBanner(message: _sessionBlockReason!),
                         Text(
                           host.age > 0
                               ? '${host.name}, ${host.age}'
@@ -875,7 +1093,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ),
                             child: Text(
-                              'Chat Now • 🪙 ${_priceForService('chat', host.servicePrices, host.tierLabel)} / hour',
+                              _priceForService('chat', host.servicePrices) ==
+                                      null
+                                  ? 'Chat Now'
+                                  : 'Chat Now • ${_priceLabel('chat')}',
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
@@ -979,9 +1200,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 child: _actionCard(
                                   Icons.call_rounded,
                                   'Voice',
-                                  '🪙 ${_priceForService('voice', host.servicePrices, host.tierLabel)} / hour',
+                                  _priceLabel('voice'),
                                   const Color(0xFF31B56A),
-                                  () => _showPaymentSheet('voice'),
+                                  () => _startMediaSession('voice'),
                                 ),
                               ),
                             ),
@@ -992,9 +1213,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 child: _actionCard(
                                   Icons.videocam_rounded,
                                   'Video',
-                                  '🪙 ${_priceForService('video', host.servicePrices, host.tierLabel)} / hour',
+                                  _priceLabel('video'),
                                   const Color(0xFF7A5AF8),
-                                  () => _showPaymentSheet('video'),
+                                  () => _startMediaSession('video'),
                                 ),
                               ),
                             ),
@@ -1007,7 +1228,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   'Meet',
                                   _isMeetLocked
                                       ? 'Silver tier only'
-                                      : '🪙 ${_priceForService('meet', host.servicePrices, host.tierLabel)} / hour',
+                                      : _priceLabel('meet'),
                                   const Color(0xFFCA6C34),
                                   _handleMeet,
                                   showWarning:
@@ -1021,90 +1242,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ],
                         ),
                         const SizedBox(height: 18),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Text(
-                                    'Reviews',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 16,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  ...List.generate(
-                                    5,
-                                    (index) => const Icon(
-                                      Icons.star_rounded,
-                                      size: 16,
-                                      color: Color(0xFFF1B62D),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '${host.rating} (${host.reviewCount} Reviews)',
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const CircleAvatar(
-                                    radius: 20,
-                                    backgroundImage: NetworkImage(
-                                      'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100',
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  const Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Aditya',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        SizedBox(height: 4),
-                                        Text(
-                                          'Clara is really sweet and easy to talk to. Always makes me smile!',
-                                          style: TextStyle(
-                                            color: Colors.white70,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              const Text(
-                                '♥ 125 Reviews',
-                                style: TextStyle(
-                                  color: Color(0xFFF1B62D),
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
+                        TalentReviewsCard(
+                          reviews: _reviews,
+                          isLoading: _isLoadingReviews,
                         ),
                       ],
                     ),
@@ -1246,14 +1386,69 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
+/// "Sedang sesi": the talent is with another user or has a meetup, so new
+/// chat, telephone and video orders are refused for now.
+class _SessionBusyBanner extends StatelessWidget {
+  const _SessionBusyBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFC542).withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFFFFC542).withValues(alpha: 0.6),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.hourglass_top_rounded,
+            color: Color(0xFFFFC542),
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Sedang sesi',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  message,
+                  style: const TextStyle(color: Colors.white70, height: 1.3),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MeetOfflineSheet extends StatefulWidget {
   const _MeetOfflineSheet({
     required this.hostName,
+    required this.talentAccountId,
     required this.hostLocation,
     required this.verificationBypassed,
   });
 
   final String hostName;
+  final String talentAccountId;
   final String hostLocation;
   final bool verificationBypassed;
 
@@ -1282,6 +1477,10 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
   late DateTime _visibleMonth;
   int? _selectedStartHour;
   int? _selectedDuration;
+  bool _isLoadingAvailability = false;
+  bool _isSubmitting = false;
+  // Hours to coins. Null until loaded.
+  Map<int, int>? _prices;
 
   @override
   void initState() {
@@ -1292,11 +1491,70 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
     _selectedDate =
         demoScheduleStore.firstAvailableDateForHost(
           hostName: widget.hostName,
+          talentAccountId: widget.talentAccountId,
           start: tomorrow,
         ) ??
         tomorrow;
     _visibleMonth = DateTime(_selectedDate.year, _selectedDate.month);
     _meetingAddressController.text = widget.hostLocation;
+    _loadAvailabilityFromBackend();
+  }
+
+  Future<void> _loadAvailabilityFromBackend({bool forceRefresh = false}) async {
+    final accountId = widget.talentAccountId.trim();
+    if (accountId.isEmpty) {
+      return;
+    }
+
+    setState(() => _isLoadingAvailability = true);
+    try {
+      final (unavailableDates, prices, _, _) = await (
+        TalentAvailabilityService.getUnavailableDatesForTalent(
+          accountId,
+          forceRefresh: forceRefresh,
+        ),
+        MeetBookingService.getMeetPrices(accountId),
+        demoScheduleStore.loadBookedDates(accountId),
+        demoScheduleStore.refresh(),
+      ).wait;
+      _prices = prices;
+      demoScheduleStore.setBackendUnavailableDates(
+        talentAccountId: accountId,
+        dates: unavailableDates,
+      );
+
+      final tomorrow = normalizeDemoDate(
+        DateTime.now().add(const Duration(days: 1)),
+      );
+      final firstAvailable = demoScheduleStore.firstAvailableDateForHost(
+        hostName: widget.hostName,
+        talentAccountId: accountId,
+        start: tomorrow,
+      );
+      if (!mounted) {
+        return;
+      }
+
+      if (firstAvailable != null &&
+          demoScheduleStore.isDateLockedForHost(
+            hostName: widget.hostName,
+            talentAccountId: accountId,
+            date: _selectedDate,
+          )) {
+        setState(() {
+          _selectedDate = firstAvailable;
+          _visibleMonth = DateTime(firstAvailable.year, firstAvailable.month);
+        });
+      }
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingAvailability = false);
+      }
+    }
   }
 
   @override
@@ -1309,6 +1567,7 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
   List<int> _availableStartHours() {
     if (demoScheduleStore.isDateLockedForHost(
       hostName: widget.hostName,
+      talentAccountId: widget.talentAccountId,
       date: _selectedDate,
     )) {
       return const [];
@@ -1323,7 +1582,12 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
         _selectedDate.day,
         hour,
       );
-      if (candidate.isAfter(now.add(const Duration(hours: 1)))) {
+      if (candidate.isAfter(now.add(const Duration(hours: 1))) &&
+          !demoScheduleStore.hasTimeConflict(
+            date: _selectedDate,
+            startHour: hour,
+            durationHours: 3,
+          )) {
         hours.add(hour);
       }
     }
@@ -1336,7 +1600,16 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
       return const [];
     }
     final maxDuration = startHour <= 13 ? 8 : 4;
-    return [for (var hour = 3; hour <= maxDuration; hour++) hour];
+    return [
+      for (var hours = 3; hours <= maxDuration; hours++)
+        if ((_prices?.containsKey(hours) ?? false) &&
+            !demoScheduleStore.hasTimeConflict(
+              date: _selectedDate,
+              startHour: startHour,
+              durationHours: hours,
+            ))
+          hours,
+    ];
   }
 
   DateTime get _firstBookableDate => normalizeDemoDate(DateTime.now());
@@ -1384,12 +1657,13 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
           demoScheduleStore.isTalentHoliday(
             hostName: widget.hostName,
             date: normalizedDate,
+            talentAccountId: widget.talentAccountId,
           );
       final isBooked =
           isCurrentMonth &&
           !isHoliday &&
           demoScheduleStore.hasActiveBookingOnDate(
-            hostName: widget.hostName,
+            talentAccountId: widget.talentAccountId,
             date: normalizedDate,
           );
       final isSelectable =
@@ -1415,6 +1689,7 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
   void _selectDate(DateTime date) {
     if (demoScheduleStore.isDateLockedForHost(
       hostName: widget.hostName,
+      talentAccountId: widget.talentAccountId,
       date: date,
     )) {
       return;
@@ -1426,7 +1701,7 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
     });
   }
 
-  void _confirmRequest() {
+  Future<void> _confirmRequest() async {
     if (_meetingAddressController.text.trim().isEmpty ||
         _landmarkController.text.trim().isEmpty ||
         _selectedStartHour == null ||
@@ -1443,6 +1718,7 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
 
     if (demoScheduleStore.isDateLockedForHost(
       hostName: widget.hostName,
+      talentAccountId: widget.talentAccountId,
       date: _selectedDate,
     )) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1455,17 +1731,51 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
       return;
     }
 
-    final request = demoScheduleStore.createRequest(
-      hostName: widget.hostName,
-      eventType: _selectedEventType,
-      meetingAddress: _meetingAddressController.text.trim(),
-      landmark: _landmarkController.text.trim(),
-      date: _selectedDate,
-      startHour: _selectedStartHour!,
-      durationHours: _selectedDuration!,
-    );
-
-    Navigator.pop(context, request);
+    setState(() => _isSubmitting = true);
+    try {
+      final request = await MeetBookingService.create(
+        talentAccountId: widget.talentAccountId,
+        eventType: _selectedEventType,
+        meetingAddress: _meetingAddressController.text.trim(),
+        landmark: _landmarkController.text.trim(),
+        date: _selectedDate,
+        startHour: _selectedStartHour!,
+        durationHours: _selectedDuration!,
+        expectedCoinAmount: _prices![_selectedDuration!]!,
+      );
+      if (mounted) {
+        Navigator.pop(context, request);
+      } else {
+        demoScheduleStore.addRequest(request);
+      }
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _isSubmitting = false);
+      // A dialog, because a snackbar would be hidden behind this sheet.
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Booking failed'),
+          content: Text(
+            error is AuthServiceException
+                ? error.message
+                : 'Could not reach the server. Please check My Schedule before trying again.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      // Show what changed, for example a date someone else just booked.
+      if (mounted) {
+        await _loadAvailabilityFromBackend(forceRefresh: true);
+      }
+    }
   }
 
   @override
@@ -1580,6 +1890,10 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                               ],
                             ),
                           ),
+                        ],
+                        if (_isLoadingAvailability) ...[
+                          const SizedBox(height: 12),
+                          const LinearProgressIndicator(minHeight: 3),
                         ],
                         const SizedBox(height: 18),
                         _sheetSectionTitle(
@@ -1826,6 +2140,20 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                               )
                               .toList(),
                         ),
+                        if (!_isLoadingAvailability && _prices == null)
+                          TextButton.icon(
+                            onPressed: () => _loadAvailabilityFromBackend(
+                              forceRefresh: true,
+                            ),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text(
+                              'Could not load schedule and prices. Try again',
+                            ),
+                          )
+                        else if (_prices?.isEmpty ?? false)
+                          const Text(
+                            'This talent has no meet price yet, so they cannot be booked.',
+                          ),
                         if (_selectedStartHour != null &&
                             _selectedDuration != null) ...[
                           const SizedBox(height: 18),
@@ -1862,7 +2190,15 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                                   'Duration',
                                   '$_selectedDuration hours',
                                 ),
-                                _summaryRow('Booking fee', '🪙 500 coins'),
+                                _summaryRow(
+                                  'Price',
+                                  '🪙 ${_prices![_selectedDuration!]} coins',
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'Coins are held when you send this request. You get them all back if the talent declines or does not answer within 24 hours, or if an accepted booking is cancelled by H-1. After that, they go to the talent when you or the talent tap Selesai once the booked time is over, or automatically at 00:00 the next day. If something goes wrong, tap Laporkan masalah before 00:00 the next day and the coins stay on hold until an admin decides. Times are in WIB.',
+                                  style: TextStyle(fontSize: 12, height: 1.4),
+                                ),
                               ],
                             ),
                           ),
@@ -1871,7 +2207,7 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton(
-                            onPressed: _confirmRequest,
+                            onPressed: _isSubmitting ? null : _confirmRequest,
                             style: FilledButton.styleFrom(
                               backgroundColor: userAmberDark,
                               foregroundColor: Colors.white,

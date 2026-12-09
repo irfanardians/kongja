@@ -114,6 +114,29 @@ class TalentProfileService {
     return getMyProfile(forceRefresh: true);
   }
 
+  /// Puts a new photo in place of one portfolio photo, keeping its
+  /// position. Works with all 5 photos used.
+  static Future<TalentProfileData> replacePortfolioPhoto(
+    String mediaId,
+    String filePath,
+  ) async {
+    final response = await ApiClient.postMultipart(
+      '/talent/profile/portfolio-photos/$mediaId',
+      method: 'PUT',
+      fileField: 'photo',
+      filePath: filePath,
+    );
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw AuthServiceException(
+        _extractMessage(response, fallbackPrefix: 'Ganti foto portfolio gagal'),
+      );
+    }
+
+    ApiClient.invalidateCache('/talent/me');
+    return getMyProfile(forceRefresh: true);
+  }
+
   static Future<TalentProfileData> deletePortfolioPhoto(String mediaId) async {
     final response = await ApiClient.delete(
       '/talent/profile/portfolio-photos/$mediaId',

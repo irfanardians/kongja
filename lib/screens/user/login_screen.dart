@@ -28,7 +28,6 @@ class _LoginScreenState extends State<LoginScreen> {
   bool showPassword = false;
   String identifier = '';
   String password = '';
-  bool rememberMe = false;
 
   @override
   void initState() {
@@ -107,6 +106,66 @@ class _LoginScreenState extends State<LoginScreen> {
         title: 'Login Gagal',
         message: 'Terjadi kesalahan saat login. Coba lagi.',
       );
+    }
+  }
+
+  /// "Google" on the user or talent tab: signs in, or opens that tab's
+  /// register screen to finish a new account.
+  Future<void> handleGoogleLogin() async {
+    final role = loginType == 'talent' ? 'talent' : 'user';
+    try {
+      final outcome = await AppLoadingOverlay.of(context)
+          .run<GoogleSignInOutcome?>(
+            () => AuthService.signInWithGoogle(role: role),
+            message: 'Masuk dengan Google...',
+          );
+      if (!mounted || outcome == null) {
+        return;
+      }
+      final login = outcome.login;
+      if (login != null) {
+        _openHome(login.role);
+        return;
+      }
+      final signup = outcome.signup;
+      if (signup != null) {
+        _showSnackBar(
+          'Akun Google belum terdaftar. Lengkapi data untuk membuat akun '
+          '${role == 'talent' ? 'talent' : 'user'}.',
+        );
+        Navigator.pushNamed(
+          context,
+          role == 'talent' ? '/register-talent' : '/register',
+          arguments: signup,
+        );
+      }
+    } on AuthServiceException catch (error) {
+      if (mounted) {
+        await _showLoginResultDialog(
+          title: 'Login Google Gagal',
+          message: error.message,
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        await _showLoginResultDialog(
+          title: 'Login Google Gagal',
+          message: 'Terjadi kesalahan saat login dengan Google. Coba lagi.',
+        );
+      }
+    }
+  }
+
+  void _openHome(String role) {
+    final normalizedRole = role.toLowerCase();
+    if (normalizedRole == 'talent') {
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        '/talent-home',
+        (route) => false,
+      );
+    } else {
+      Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
     }
   }
 
@@ -426,41 +485,21 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               const SizedBox(height: 18),
 
-                              // Remember me & Forgot Password
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Checkbox(
-                                        value: rememberMe,
-                                        onChanged: (v) => setState(
-                                          () => rememberMe = v ?? false,
-                                        ),
-                                        activeColor: Color(0xFFF59E42),
-                                      ),
-                                      const Text(
-                                        'Remember me',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: Color(0xFF6B7280),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  TextButton(
-                                    onPressed: () {},
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: Color(0xFF92400E),
-                                      textStyle: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
-                                      ),
+                              // Forgot Password. The login is always kept on
+                              // the phone until signing out, like other apps.
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: () {},
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Color(0xFF92400E),
+                                    textStyle: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
                                     ),
-                                    child: const Text('Forgot Password?'),
                                   ),
-                                ],
+                                  child: const Text('Forgot Password?'),
+                                ),
                               ),
                               const SizedBox(height: 18),
 
@@ -553,11 +592,18 @@ class _LoginScreenState extends State<LoginScreen> {
                                 children: [
                                   Expanded(
                                     child: OutlinedButton.icon(
-                                      onPressed: () {},
+                                      onPressed: handleGoogleLogin,
                                       icon: Image.network(
                                         'https://upload.wikimedia.org/wikipedia/commons/4/4a/Logo_2013_Google.png',
                                         width: 20,
                                         height: 20,
+                                        errorBuilder: (_, _, _) => const Text(
+                                          'G',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF4285F4),
+                                          ),
+                                        ),
                                       ),
                                       label: const Text('Google'),
                                       style: OutlinedButton.styleFrom(
@@ -575,7 +621,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: OutlinedButton.icon(
-                                      onPressed: () {},
+                                      onPressed: () => _showSnackBar(
+                                        'Login Facebook segera hadir.',
+                                      ),
                                       icon: Icon(
                                         Icons.facebook,
                                         color: Color(0xFF1877F2),

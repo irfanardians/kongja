@@ -1,0 +1,155 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../../shared/demo_schedule_store.dart';
+import 'api_client.dart';
+import 'auth_service.dart';
+
+class MeetBookingService {
+  MeetBookingService._();
+
+  /// Bookings of the signed-in user or talent.
+  static Future<List<DemoMeetRequest>> getMyBookings() async {
+    final data = _dataFrom(
+      await ApiClient.get('/bookings'),
+      'Gagal memuat booking',
+    );
+    return (data as List)
+        .cast<Map<String, dynamic>>()
+        .map(_parse)
+        .toList(growable: false);
+  }
+
+  static Future<List<DateTime>> getBookedDates(String talentAccountId) async {
+    final data = _dataFrom(
+      await ApiClient.get('/talent/$talentAccountId/booked-dates'),
+      'Gagal memuat jadwal talent',
+    );
+    return (data as List)
+        .map((date) => DateTime.parse(date as String))
+        .toList(growable: false);
+  }
+
+  /// The price of each bookable duration: hours to coins.
+  static Future<Map<int, int>> getMeetPrices(String talentAccountId) async {
+    final data = _dataFrom(
+      await ApiClient.get('/talent/$talentAccountId/meet-prices'),
+      'Gagal memuat harga meet',
+    );
+    return {
+      for (final price in (data as List).cast<Map<String, dynamic>>())
+        price['duration_hours'] as int: price['coin_amount'] as int,
+    };
+  }
+
+  static Future<DemoMeetRequest> create({
+    required String talentAccountId,
+    required DateTime date,
+    required int startHour,
+    required int durationHours,
+    required int expectedCoinAmount,
+    required String eventType,
+    required String meetingAddress,
+    required String landmark,
+  }) async {
+    final response = await ApiClient.postJson(
+      '/bookings',
+      body: {
+        'talent_account_id': talentAccountId,
+        'date': date.toIso8601String().substring(0, 10),
+        'start_hour': startHour,
+        'duration_hours': durationHours,
+        'expected_coin_amount': expectedCoinAmount,
+        'event_type': eventType,
+        'meeting_address': meetingAddress,
+        'landmark': landmark,
+      },
+      authorized: true,
+    );
+    return _parse(
+      _dataFrom(response, 'Gagal mengirim booking') as Map<String, dynamic>,
+    );
+  }
+
+  static Future<DemoMeetRequest> updateStatus(
+    String bookingId,
+    DemoMeetRequestStatus status,
+  ) async {
+    final response = await ApiClient.patchJson(
+      '/bookings/$bookingId/status',
+      body: {'status': status.name},
+      authorized: true,
+    );
+    return _parse(
+      _dataFrom(response, 'Gagal mengubah booking') as Map<String, dynamic>,
+    );
+  }
+
+  static Future<DemoMeetRequest> report(
+    String bookingId, {
+    required BookingReportReason reason,
+    required String details,
+  }) async {
+    final response = await ApiClient.postJson(
+      '/bookings/$bookingId/report',
+      body: {'reason': reason.code, if (details.isNotEmpty) 'details': details},
+      authorized: true,
+    );
+    return _parse(
+      _dataFrom(response, 'Gagal mengirim laporan') as Map<String, dynamic>,
+    );
+  }
+
+  static DemoMeetRequest _parse(Map<String, dynamic> json) {
+    final user = json['user'] as Map<String, dynamic>;
+    final talent = json['talent'] as Map<String, dynamic>;
+
+    return DemoMeetRequest(
+      id: json['id'] as String,
+      userAccountId: user['account_id'] as String,
+      userName: user['display_name'] as String,
+      userAvatar: user['avatar_url'] as String? ?? '',
+      talentAccountId: talent['account_id'] as String,
+      hostName: talent['display_name'] as String,
+      eventType: json['event_type'] as String,
+      meetingAddress: json['meeting_address'] as String,
+      landmark: json['landmark'] as String,
+      date: DateTime.parse(json['date'] as String),
+      startHour: json['start_hour'] as int,
+      durationHours: json['duration_hours'] as int,
+      coins: json['coin_amount'] as int,
+      cancelReason: json['cancel_reason'] as String?,
+      cancelBefore: DateTime.parse(json['cancel_before'] as String),
+      completeFrom: DateTime.parse(json['complete_from'] as String),
+      autoCompleteAt: DateTime.parse(json['auto_complete_at'] as String),
+      isUnderReview: json['is_under_review'] as bool,
+      status: DemoMeetRequestStatus.values.byName(json['status'] as String),
+      requestedAt: DateTime.parse(json['created_at'] as String).toLocal(),
+    );
+  }
+
+  static dynamic _dataFrom(http.Response response, String fallback) {
+    Object? decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      decoded = null;
+    }
+
+    if (response.statusCode >= 200 &&
+        response.statusCode < 300 &&
+        decoded is Map<String, dynamic>) {
+      return decoded['data'];
+    }
+
+    final message = decoded is Map<String, dynamic> ? decoded['message'] : null;
+    if (message is String && message.isNotEmpty) {
+      throw AuthServiceException(message);
+    }
+    if (message is List && message.isNotEmpty) {
+      throw AuthServiceException(message.join('\n'));
+    }
+    throw AuthServiceException('$fallback (${response.statusCode}).');
+  }
+}

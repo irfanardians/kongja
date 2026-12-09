@@ -83,6 +83,29 @@ class DemoUserHost {
   final List<String> languages;
   final List<String> specialties;
   final Map<String, int> servicePrices;
+
+  DemoUserHost withOnline(bool online) => DemoUserHost(
+    id: id,
+    name: name,
+    age: age,
+    city: city,
+    countryCode: countryCode,
+    description: description,
+    imageUrl: imageUrl,
+    pricePerMin: pricePerMin,
+    tierLabel: tierLabel,
+    rating: rating,
+    reviewCount: reviewCount,
+    badges: badges,
+    portfolio: portfolio,
+    isOnline: online,
+    location: location,
+    biography: biography,
+    accountId: accountId,
+    languages: languages,
+    specialties: specialties,
+    servicePrices: servicePrices,
+  );
 }
 
 const List<DemoUserHost> demoUserHosts = [
@@ -263,12 +286,14 @@ class _UserBottomNavState extends State<UserBottomNav> {
   }
 
   late final WidgetsBindingObserver _lifecycleObserver =
-      _UserBottomNavLifecycleObserver(onResumed: () {
-        if (!mounted) {
-          return;
-        }
-        _loadNotificationCount(forceRefresh: true);
-      });
+      _UserBottomNavLifecycleObserver(
+        onResumed: () {
+          if (!mounted) {
+            return;
+          }
+          _loadNotificationCount(forceRefresh: true);
+        },
+      );
 
   Future<void> _loadNotificationCount({bool forceRefresh = false}) async {
     try {
@@ -288,17 +313,18 @@ class _UserBottomNavState extends State<UserBottomNav> {
       );
       final pendingRooms = sessions.where((session) {
         final status = session.status.trim().toLowerCase();
-        return session.isActiveNow &&
-            status == 'pending' &&
-            session.unreadCount == 0;
+        return status == 'pending' && session.unreadCount == 0;
       }).length;
 
       final telephonePending = telephoneSessions.where((session) {
         final status = session.status.trim().toLowerCase();
         final callStatus = session.callStatus.trim().toLowerCase();
-        final isExpired = session.validUntil != null &&
+        final isExpired =
+            session.validUntil != null &&
             DateTime.now().isAfter(session.validUntil!);
-        final isCompleted = status == 'completed' ||
+        final isCompleted =
+            status == 'completed' ||
+            status == 'cancelled' ||
             session.closedReason.trim().toLowerCase() ==
                 'manual_end_transaction';
         if (isExpired || isCompleted) {
@@ -402,7 +428,9 @@ class _UserBottomNavState extends State<UserBottomNav> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: isActive ? userAmberDark : Colors.transparent,
+                            color: isActive
+                                ? userAmberDark
+                                : Colors.transparent,
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Icon(
@@ -499,10 +527,9 @@ class UserFlagBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final normalizedCode = countryCode.trim().toLowerCase();
-    final flagUrl =
-        normalizedCode.length == 2
-            ? 'https://flagcdn.com/w80/$normalizedCode.png'
-            : null;
+    final flagUrl = normalizedCode.length == 2
+        ? 'https://flagcdn.com/w80/$normalizedCode.png'
+        : null;
 
     return Container(
       width: size,
@@ -573,7 +600,15 @@ class UserHostCard extends StatelessWidget {
                     children: [
                       AspectRatio(
                         aspectRatio: 0.78,
-                        child: Image.network(host.imageUrl, fit: BoxFit.cover),
+                        // No photo yet, or it fails to load: a soft placeholder.
+                        child: host.imageUrl.trim().isEmpty
+                            ? const _HostPhotoPlaceholder()
+                            : Image.network(
+                                host.imageUrl,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    const _HostPhotoPlaceholder(),
+                              ),
                       ),
                       Positioned(
                         top: 8,
@@ -722,14 +757,17 @@ class _FlagCodeFallback extends StatelessWidget {
     return ColoredBox(
       color: const Color(0xFFF4EFE7),
       child: Center(
-        child: Text(
-          countryCode.trim().toUpperCase(),
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF5F554B),
-          ),
-        ),
+        // Unknown country: a neutral globe instead of a guessed flag.
+        child: countryCode.trim().isEmpty
+            ? const Icon(Icons.public_rounded, color: Color(0xFF8E8780))
+            : Text(
+                countryCode.trim().toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF5F554B),
+                ),
+              ),
       ),
     );
   }
@@ -753,5 +791,19 @@ class _TierAssetResolver {
       default:
         return null;
     }
+  }
+}
+
+class _HostPhotoPlaceholder extends StatelessWidget {
+  const _HostPhotoPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: Color(0xFFEDE4DA),
+      child: Center(
+        child: Icon(Icons.person_rounded, size: 40, color: Color(0xFFBFAF9F)),
+      ),
+    );
   }
 }

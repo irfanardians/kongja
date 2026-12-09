@@ -1,3 +1,4 @@
+import 'package:kongja/core/utils/country_code.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
@@ -8,6 +9,8 @@ import '../auth/auth_session.dart';
 import '../config/api_config.dart';
 import 'api_client.dart';
 import 'auth_service.dart';
+import 'chat_room_clock.dart';
+import 'package:flutter/foundation.dart';
 
 class ChatService {
   ChatService._();
@@ -58,10 +61,11 @@ class ChatService {
     );
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      // Never fall back to an ended chat: it can no longer be written in.
       final existingSession = await _findExistingChatSession(
         counterpartAccountId: talentAccountId,
       );
-      if (existingSession != null) {
+      if (existingSession != null && existingSession.isOpen) {
         return existingSession;
       }
 
@@ -105,9 +109,7 @@ class ChatService {
     }
 
     if (normalizedChannelType != 'voice' && normalizedChannelType != 'video') {
-      throw AuthServiceException(
-        'Jenis call "$channelType" belum didukung.',
-      );
+      throw AuthServiceException('Jenis call "$channelType" belum didukung.');
     }
 
     final response = await ApiClient.postJson(
@@ -124,7 +126,8 @@ class ChatService {
       throw AuthServiceException(
         _extractMessage(
           response,
-          fallbackPrefix: 'Gagal membuat sesi ${normalizedChannelType == 'voice' ? 'voice call' : 'video call'}',
+          fallbackPrefix:
+              'Gagal membuat sesi ${normalizedChannelType == 'voice' ? 'voice call' : 'video call'}',
         ),
       );
     }
@@ -173,7 +176,72 @@ class ChatService {
       forceRefresh: forceRefresh,
     );
 
+    if (decoded is Map<String, dynamic>) {
+      final meta = decoded['meta'];
+      final clock = ChatRoomClock.fromRoom(
+        meta is Map ? meta['room'] : null,
+        receivedAt: DateTime.now(),
+      );
+      if (clock != null) {
+        final notifier = roomClock(roomId);
+        notifier.value = clock.settle(notifier.value);
+      }
+    }
+
     return _parseMessageList(decoded);
+  }
+
+  static final Map<String, ValueNotifier<ChatRoomClock?>> _roomClocks = {};
+
+  /// Time left in a chat room, refreshed each time its messages load.
+  static ValueNotifier<ChatRoomClock?> roomClock(String roomId) => _roomClocks
+      .putIfAbsent(roomId, () => ValueNotifier<ChatRoomClock?>(null));
+
+  /// Sends a photo (`image`) or voice note (`voice`) file.
+  static Future<ChatMessageData> sendMedia(
+    String roomId, {
+    required String type,
+    required String filePath,
+    required String mimeType,
+    String caption = '',
+    int? durationSeconds,
+    String? clientMessageId,
+  }) async {
+    final response = await ApiClient.postMultipart(
+      '/chat/$roomId/media',
+      fileField: 'file',
+      filePath: filePath,
+      contentType: mimeType,
+      fields: {
+        'message_type': type,
+        if (caption.trim().isNotEmpty) 'caption': caption.trim(),
+        if (durationSeconds != null) 'duration_seconds': '$durationSeconds',
+        if (clientMessageId != null) 'client_message_id': clientMessageId,
+      },
+    );
+    Object? decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      decoded = null;
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final message = _parseMessageFromAny(decoded);
+      if (message != null) {
+        invalidateSessionCache();
+        return message;
+      }
+    }
+    final error = decoded is Map ? decoded['message'] : null;
+    throw AuthServiceException(
+      error is String && error.isNotEmpty
+          ? error
+          : error is List && error.isNotEmpty
+          ? error.join('\n')
+          : response.statusCode == 413
+          ? 'File terlalu besar'
+          : 'Gagal mengirim file',
+    );
   }
 
   static Future<ChatMessageData> sendMessage(
@@ -306,7 +374,10 @@ class ChatService {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AuthServiceException(
-        _extractMessage(response, fallbackPrefix: 'Gagal mengaktifkan ulang room chat'),
+        _extractMessage(
+          response,
+          fallbackPrefix: 'Gagal mengaktifkan ulang room chat',
+        ),
       );
     }
 
@@ -494,14 +565,23 @@ class ChatService {
     }
   }
 
+  /// Like calls: a chat is continued while it runs or still waits for the
+  /// talent's first reply. A "confirmed" chat whose hour is over stays
+  /// "confirmed" on the server, so the time decides, not the status.
+  @visibleForTesting
+  static bool hasReusableChatStatus(Map<String, dynamic> session) =>
+      _hasReusableChatStatus(session);
+
   static bool _hasReusableChatStatus(Map<String, dynamic> session) {
     final normalizedStatus = _firstNonEmpty([
       session['status'],
       _nestedValue(session['room'], 'status'),
-      if (_boolValue(session['is_active'])) 'active',
     ]).trim().toLowerCase();
 
-    return normalizedStatus == 'active' || normalizedStatus == 'confirmed';
+    if (normalizedStatus == 'pending') {
+      return true;
+    }
+    return _sessionIsActiveNow(session);
   }
 
   static String _sessionTalentAccountId(Map<String, dynamic> session) {
@@ -605,6 +685,9 @@ class ChatService {
           _nestedValue(value['room'], 'status'),
         ]),
         clientMessageId: _firstNonEmpty([value['client_message_id']]),
+        messageType: _firstNonEmpty([value['message_type']], fallback: 'text'),
+        media: ChatMedia.tryParse(value['media']),
+        caption: value['caption']?.toString().trim() ?? '',
       );
     }
     return null;
@@ -685,74 +768,21 @@ class ChatService {
       return '';
     }
 
-    final directCode = _firstNonEmpty([
-      value['country_code'],
-      value['countryCode'],
-      value['nationality_code'],
-      value['phone_country_code'],
-      _nestedValue(value['account'], 'country_code'),
-      _nestedValue(value['account'], 'phone_country_code'),
-      _nestedValue(value['talent_information'], 'country_code'),
-      _nestedValue(value['profile_summary'], 'country_code'),
-    ]);
-    if (directCode.isNotEmpty) {
-      final digitOnly = directCode.replaceAll(RegExp(r'\D'), '');
-      if (digitOnly.isNotEmpty) {
-        const phoneCountryCodeMap = {
-          '62': 'ID',
-          '63': 'PH',
-          '66': 'TH',
-          '84': 'VN',
-          '81': 'JP',
-          '1': 'US',
-          '44': 'GB',
-          '60': 'MY',
-          '65': 'SG',
-          '82': 'KR',
-        };
-        final mappedCode = phoneCountryCodeMap[digitOnly];
-        if (mappedCode != null) {
-          return mappedCode;
-        }
-      }
-
-      final normalized = directCode.replaceAll(RegExp(r'[^A-Za-z]'), '');
-      if (normalized.length >= 2) {
-        return normalized.substring(0, 2).toUpperCase();
-      }
-    }
-
-    final countryName = _countryNameFromAny(value);
-    if (countryName.isEmpty) {
-      return '';
-    }
-
-    const overrides = {
-      'indonesia': 'ID',
-      'philippines': 'PH',
-      'thailand': 'TH',
-      'vietnam': 'VN',
-      'japan': 'JP',
-      'united states': 'US',
-      'usa': 'US',
-      'united kingdom': 'GB',
-      'great britain': 'GB',
-      'canada': 'CA',
-      'singapore': 'SG',
-      'malaysia': 'MY',
-    };
-
-    final normalizedCountry = countryName.trim().toLowerCase();
-    final override = overrides[normalizedCountry];
-    if (override != null) {
-      return override;
-    }
-
-    final letters = normalizedCountry.replaceAll(RegExp(r'[^a-z]'), '');
-    if (letters.length >= 2) {
-      return letters.substring(0, 2).toUpperCase();
-    }
-    return '';
+    return countryCodeFor(
+      code: _firstNonEmpty([
+        value['country_code'],
+        value['countryCode'],
+        value['nationality_code'],
+        _nestedValue(value['account'], 'country_code'),
+        _nestedValue(value['talent_information'], 'country_code'),
+        _nestedValue(value['profile_summary'], 'country_code'),
+      ]),
+      country: _countryNameFromAny(value),
+      phoneCode: _firstNonEmpty([
+        value['phone_country_code'],
+        _nestedValue(value['account'], 'phone_country_code'),
+      ]),
+    );
   }
 
   static _ChatParticipant? _resolveCounterpartParticipant(
@@ -1000,13 +1030,17 @@ class ChatRealtimeClient {
   String _notificationSocketToken = '';
   final StreamController<ChatMessageData> _messageController =
       StreamController<ChatMessageData>.broadcast();
-    final StreamController<ChatReadReceiptData> _readReceiptController =
+  final StreamController<ChatReadReceiptData> _readReceiptController =
       StreamController<ChatReadReceiptData>.broadcast();
   final StreamController<void> _sessionController =
       StreamController<void>.broadcast();
   final StreamController<String> _errorController =
       StreamController<String>.broadcast();
-    final Map<String, _PendingOutgoingMessage> _pendingOutgoingMessages =
+  final StreamController<Map<String, dynamic>> _notificationActivityController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<TalentPresenceChange> _talentPresenceController =
+      StreamController<TalentPresenceChange>.broadcast();
+  final Map<String, _PendingOutgoingMessage> _pendingOutgoingMessages =
       <String, _PendingOutgoingMessage>{};
   final Set<String> _joinedRooms = <String>{};
   bool _notificationsSubscribed = false;
@@ -1014,12 +1048,11 @@ class ChatRealtimeClient {
   void _logSocketEvent(String event, [Object? payload]) {
     final role = AuthSession.instance.role?.trim().toLowerCase() ?? 'unknown';
     final accountId = AuthSession.instance.accountId.trim();
-    final suffix = payload == null ? '' : ' payload=${_stringifyPayload(payload)}';
+    final suffix = payload == null
+        ? ''
+        : ' payload=${_stringifyPayload(payload)}';
     final message = '[chat-socket][$role][$accountId] $event$suffix';
-    developer.log(
-      message,
-      name: 'ChatRealtimeClient',
-    );
+    developer.log(message, name: 'ChatRealtimeClient');
     print(message);
   }
 
@@ -1032,10 +1065,16 @@ class ChatRealtimeClient {
   }
 
   Stream<ChatMessageData> get messageStream => _messageController.stream;
-    Stream<ChatReadReceiptData> get readReceiptStream =>
+  Stream<ChatReadReceiptData> get readReceiptStream =>
       _readReceiptController.stream;
   Stream<void> get sessionStream => _sessionController.stream;
   Stream<String> get errorStream => _errorController.stream;
+  Stream<Map<String, dynamic>> get notificationActivityStream =>
+      _notificationActivityController.stream;
+
+  /// A talent switched online or offline. Sent to every signed-in app.
+  Stream<TalentPresenceChange> get talentPresenceStream =>
+      _talentPresenceController.stream;
   bool get isConnected => _chatSocket?.connected ?? false;
 
   Future<void> connect() async {
@@ -1200,6 +1239,9 @@ class ChatRealtimeClient {
         'Server tidak mengirim ack mark_room_read.',
       ),
     );
+
+    ChatService.invalidateSessionCache();
+    _sessionController.add(null);
   }
 
   Future<ChatMessageData> sendMessage(
@@ -1217,8 +1259,7 @@ class ChatRealtimeClient {
       throw const AuthServiceException('Koneksi realtime chat belum siap.');
     }
 
-    final resolvedClientMessageId =
-        clientMessageId?.trim().isNotEmpty == true
+    final resolvedClientMessageId = clientMessageId?.trim().isNotEmpty == true
         ? clientMessageId!.trim()
         : 'local-${DateTime.now().microsecondsSinceEpoch}';
     final payload = {
@@ -1265,10 +1306,7 @@ class ChatRealtimeClient {
 
         final parsedAck = _parseAckMessage(ack);
         if (parsedAck != null) {
-          _completePendingOutgoingMessage(
-            resolvedClientMessageId,
-            parsedAck,
-          );
+          _completePendingOutgoingMessage(resolvedClientMessageId, parsedAck);
           return;
         }
 
@@ -1446,8 +1484,8 @@ class ChatRealtimeClient {
       final isSameRoom = pending.roomId == message.roomId;
       final isSameSenderRole = pending.senderRole == message.senderRole;
       final isSameContent = pending.content == message.text.trim();
-      final isRecent = now.difference(pending.createdAt) <=
-          const Duration(seconds: 10);
+      final isRecent =
+          now.difference(pending.createdAt) <= const Duration(seconds: 10);
       if (isSameRoom && isSameSenderRole && isSameContent && isRecent) {
         _logSocketEvent('resolve pending by heuristic', {
           'pending_client_message_id': pending.clientMessageId,
@@ -1491,6 +1529,9 @@ class ChatRealtimeClient {
       createdAt: message.createdAt,
       roomStatus: message.roomStatus,
       clientMessageId: message.clientMessageId,
+      messageType: message.messageType,
+      media: message.media,
+      caption: message.caption,
     );
 
     pending.timeout.cancel();
@@ -1508,10 +1549,7 @@ class ChatRealtimeClient {
     return resolvedMessage;
   }
 
-  void _failPendingOutgoingMessage(
-    String clientMessageId,
-    Object error,
-  ) {
+  void _failPendingOutgoingMessage(String clientMessageId, Object error) {
     final pending = _pendingOutgoingMessages.remove(clientMessageId);
     if (pending == null) {
       return;
@@ -1536,26 +1574,42 @@ class ChatRealtimeClient {
       }
     });
 
-    for (final event in const [
-      'notification_activity',
-      'notification_unread_summary',
-    ]) {
-      socket.on(event, (_) {
+    socket.on('notification_activity', (dynamic payload) {
+      final activity = payload is Map<String, dynamic>
+          ? payload
+          : payload is Map
+          ? Map<String, dynamic>.from(payload)
+          : null;
+      // A balance change is not a chat event: no session list reload.
+      if (activity?['type'] != 'wallet_updated') {
         _sessionController.add(null);
-      });
-    }
+      }
+      if (activity != null) {
+        _notificationActivityController.add(activity);
+      }
+    });
+
+    socket.on('notification_unread_summary', (_) {
+      _sessionController.add(null);
+    });
+
+    socket.on('talent_presence_changed', (dynamic payload) {
+      final change = TalentPresenceChange.tryParse(payload);
+      if (change != null) {
+        _talentPresenceController.add(change);
+      }
+    });
   }
 
   void _subscribeNotifications() {
-    if (_notificationsSubscribed || !(_notificationSocket?.connected ?? false)) {
+    if (_notificationsSubscribed ||
+        !(_notificationSocket?.connected ?? false)) {
       return;
     }
 
-    _notificationSocket?.emitWithAck(
-      'subscribe_notifications',
-      const {'scope': 'chat'},
-      ack: (_) {},
-    );
+    _notificationSocket?.emitWithAck('subscribe_notifications', const {
+      'scope': 'chat',
+    }, ack: (_) {});
     _notificationsSubscribed = true;
   }
 
@@ -1563,7 +1617,6 @@ class ChatRealtimeClient {
     if (ack is! Map<String, dynamic>) {
       return null;
     }
-
 
     final success = ack['success'];
     if (success is bool && !success) {
@@ -1615,7 +1668,9 @@ class ChatRealtimeClient {
 
     return ChatReadReceiptData(
       roomId: roomId,
-      readerAccountId: ChatService._firstNonEmpty([source['reader_account_id']]),
+      readerAccountId: ChatService._firstNonEmpty([
+        source['reader_account_id'],
+      ]),
       readerRole: ChatService._normalizeSenderRole(
         ChatService._firstNonEmpty([source['reader_role']], fallback: 'user'),
       ),
@@ -1655,6 +1710,45 @@ class ChatSessionSummary {
   final bool isActiveNow;
   final String status;
   final int unreadCount;
+
+  /// Still waiting for the talent's first reply. The chat window only starts
+  /// when the talent replies, so the server reports it as not active yet.
+  bool get isWaitingForTalent => status.trim().toLowerCase() == 'pending';
+
+  /// Can be opened and written in: running now, or waiting for the reply.
+  bool get isOpen => isActiveNow || isWaitingForTalent;
+}
+
+/// A photo or voice note attached to a chat message.
+class ChatMedia {
+  const ChatMedia({
+    required this.path,
+    required this.mimeType,
+    required this.sizeBytes,
+    required this.durationSeconds,
+  });
+
+  /// Relative to the API base; downloading it needs the login.
+  final String path;
+  final String mimeType;
+  final int sizeBytes;
+  final int? durationSeconds;
+
+  static ChatMedia? tryParse(Object? value) {
+    if (value is! Map) {
+      return null;
+    }
+    final path = value['url']?.toString().trim() ?? '';
+    if (path.isEmpty) {
+      return null;
+    }
+    return ChatMedia(
+      path: path,
+      mimeType: value['mime_type']?.toString() ?? '',
+      sizeBytes: (value['size_bytes'] as num?)?.toInt() ?? 0,
+      durationSeconds: (value['duration_seconds'] as num?)?.toInt(),
+    );
+  }
 }
 
 class ChatMessageData {
@@ -1668,7 +1762,20 @@ class ChatMessageData {
     required this.createdAt,
     required this.roomStatus,
     required this.clientMessageId,
+    this.messageType = 'text',
+    this.media,
+    this.caption = '',
   });
+
+  /// text, image or voice.
+  final String messageType;
+  final ChatMedia? media;
+
+  /// The text under a photo ([text] holds a label such as "📷 Foto").
+  final String caption;
+
+  bool get isImage => messageType == 'image' && media != null;
+  bool get isVoice => messageType == 'voice' && media != null;
 
   final String id;
   final String roomId;
@@ -1735,4 +1842,25 @@ class _PendingOutgoingMessage {
   final DateTime createdAt;
   final Completer<ChatMessageData> completer;
   final Timer timeout;
+}
+
+class TalentPresenceChange {
+  const TalentPresenceChange({required this.accountId, required this.isOnline});
+
+  final String accountId;
+
+  /// The talent's own online switch, which the talent list shows.
+  final bool isOnline;
+
+  static TalentPresenceChange? tryParse(dynamic payload) {
+    if (payload is! Map) {
+      return null;
+    }
+    final accountId = payload['account_id']?.toString().trim() ?? '';
+    final isOnline = payload['is_online_setting'] ?? payload['is_online'];
+    if (accountId.isEmpty || isOnline is! bool) {
+      return null;
+    }
+    return TalentPresenceChange(accountId: accountId, isOnline: isOnline);
+  }
 }

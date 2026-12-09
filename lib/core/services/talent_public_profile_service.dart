@@ -1,3 +1,4 @@
+import 'package:kongja/core/utils/country_code.dart';
 import 'dart:convert';
 
 import 'api_client.dart';
@@ -24,6 +25,34 @@ class TalentPublicProfileService {
     );
 
     return _parseProfile(decoded, trimmedAccountId);
+  }
+
+  /// Why the talent cannot take a new chat, telephone or video session right
+  /// now (serving another user, or around a meetup). Null when they can, or
+  /// when it could not be checked: ordering then tells the user anyway.
+  static Future<String?> getSessionBlockReason(String accountId) async {
+    final trimmed = accountId.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    try {
+      final response = await ApiClient.get(
+        '/talents/$trimmed/session-availability',
+        authorized: true,
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return null;
+      }
+      final decoded = jsonDecode(response.body);
+      final data = decoded is Map<String, dynamic> ? decoded['data'] : null;
+      if (data is Map<String, dynamic> && data['available'] == false) {
+        final message = data['message']?.toString().trim() ?? '';
+        return message.isEmpty ? 'Talent sedang dalam sesi.' : message;
+      }
+    } catch (_) {
+      // Unknown: leave it to the order to say.
+    }
+    return null;
   }
 
   static Future<dynamic> _getProfileJson(
@@ -60,7 +89,8 @@ class TalentPublicProfileService {
       fallbackPath,
       authorized: true,
     );
-    if (fallbackResponse.statusCode >= 200 && fallbackResponse.statusCode < 300) {
+    if (fallbackResponse.statusCode >= 200 &&
+        fallbackResponse.statusCode < 300) {
       return fallbackResponse.body.isEmpty
           ? null
           : jsonDecode(fallbackResponse.body);
@@ -98,15 +128,15 @@ class TalentPublicProfileService {
       data['last_name'],
       _nestedValue(data['account'], 'last_name'),
     ]);
-    final displayName = ([firstName, lastName]
-              .where((item) => item.trim().isNotEmpty)
-              .join(' '))
-          .trim()
-          .isNotEmpty
-        ? [firstName, lastName]
-            .where((item) => item.trim().isNotEmpty)
-            .join(' ')
-            .trim()
+    final displayName =
+        ([
+          firstName,
+          lastName,
+        ].where((item) => item.trim().isNotEmpty).join(' ')).trim().isNotEmpty
+        ? [
+            firstName,
+            lastName,
+          ].where((item) => item.trim().isNotEmpty).join(' ').trim()
         : stageName;
 
     final avatarUrl = _firstNonEmpty([
@@ -116,14 +146,19 @@ class TalentPublicProfileService {
     ]);
     final city = _stringValue(data['city']);
     final country = _stringValue(data['country']);
-    final countryCode = _countryCodeValue([
-      data['country_code'],
-      _nestedValue(data['account'], 'country_code'),
-      _nestedValue(data['profile_summary'], 'country_code'),
-      _nestedValue(data['talent_information'], 'country_code'),
-      data['phone_country_code'],
-      _nestedValue(data['account'], 'phone_country_code'),
-    ]);
+    final countryCode = countryCodeFor(
+      code: _firstNonEmpty([
+        data['country_code'],
+        _nestedValue(data['account'], 'country_code'),
+        _nestedValue(data['profile_summary'], 'country_code'),
+        _nestedValue(data['talent_information'], 'country_code'),
+      ]),
+      country: country,
+      phoneCode: _firstNonEmpty([
+        data['phone_country_code'],
+        _nestedValue(data['account'], 'phone_country_code'),
+      ]),
+    );
     final languages = _stringList(data['languages']);
     final specialties = _stringList(
       data['specialties'] ?? data['specialities'] ?? data['specialty'],
@@ -148,11 +183,13 @@ class TalentPublicProfileService {
       ]),
       age: _intValue(data['age']) > 0
           ? _intValue(data['age'])
-          : _ageFromDate(_firstNonEmpty([
-              data['date_of_birth'],
-              data['birth_date'],
-              _nestedValue(data['account'], 'date_of_birth'),
-            ])),
+          : _ageFromDate(
+              _firstNonEmpty([
+                data['date_of_birth'],
+                data['birth_date'],
+                _nestedValue(data['account'], 'date_of_birth'),
+              ]),
+            ),
       level: _firstNonEmpty([data['level']], fallback: 'basic'),
       rating: _doubleValue(data['average_rating']),
       reviewCount: _intValue(data['review_count']),
@@ -224,8 +261,10 @@ class TalentPublicProfileService {
             _stringValue(item['service_type']),
           );
           final amount = _extractPriceValue(item);
+          // Meet has one row per duration; keep the shortest one, which is
+          // listed first, so the profile shows the 1-hour price.
           if (normalizedType.isNotEmpty && amount > 0) {
-            prices[normalizedType] = amount;
+            prices.putIfAbsent(normalizedType, () => amount);
           }
         }
       }
@@ -294,40 +333,6 @@ class TalentPublicProfileService {
     if (value is String && value.trim().isNotEmpty) {
       return value.trim();
     }
-    return '';
-  }
-
-  static String _countryCodeValue(List<dynamic> values) {
-    final rawValue = _firstNonEmpty(values);
-    if (rawValue.isEmpty) {
-      return '';
-    }
-
-    final digits = rawValue.replaceAll(RegExp(r'\D'), '');
-    if (digits.isNotEmpty) {
-      const phoneCountryCodeMap = {
-        '62': 'ID',
-        '63': 'PH',
-        '66': 'TH',
-        '84': 'VN',
-        '81': 'JP',
-        '1': 'US',
-        '44': 'GB',
-        '60': 'MY',
-        '65': 'SG',
-        '82': 'KR',
-      };
-      final mappedCode = phoneCountryCodeMap[digits];
-      if (mappedCode != null) {
-        return mappedCode;
-      }
-    }
-
-    final letters = rawValue.replaceAll(RegExp(r'[^A-Za-z]'), '');
-    if (letters.length >= 2) {
-      return letters.substring(0, 2).toUpperCase();
-    }
-
     return '';
   }
 

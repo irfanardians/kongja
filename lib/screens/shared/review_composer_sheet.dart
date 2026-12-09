@@ -197,7 +197,12 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
                   children: [
                     CircleAvatar(
                       radius: 28,
-                      backgroundImage: NetworkImage(widget.targetAvatar),
+                      backgroundImage: widget.targetAvatar.isEmpty
+                          ? null
+                          : NetworkImage(widget.targetAvatar),
+                      child: widget.targetAvatar.isEmpty
+                          ? const Icon(Icons.person_rounded)
+                          : null,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -228,10 +233,7 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
               const SizedBox(height: 18),
               const Text(
                 'Star Rating',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
               Row(
@@ -254,10 +256,7 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
               const SizedBox(height: 18),
               const Text(
                 'Write a Review',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -265,7 +264,8 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
                 maxLines: 5,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Share your experience, what went well, and any helpful notes.',
+                  hintText:
+                      'Share your experience, what went well, and any helpful notes.',
                   filled: true,
                   fillColor: Colors.white,
                   border: OutlineInputBorder(
@@ -281,10 +281,7 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
               const SizedBox(height: 18),
               const Text(
                 'Add Photo',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
               if (_attachmentPath != null)

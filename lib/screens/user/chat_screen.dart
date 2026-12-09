@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../shared/chat_media.dart';
+import '../shared/chat_timer.dart';
+
 import '../../core/auth/auth_session.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/chat_notification_service.dart';
@@ -33,6 +36,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Timer? _pollingTimer;
   bool _isLoading = true;
   bool _isSending = false;
+  String _lastMarkedReadMessageKey = '';
 
   DemoUserHost get _host => widget.host ?? demoUserHosts.first;
   String get _roomId => widget.session?.roomId ?? '';
@@ -98,13 +102,21 @@ class _ChatScreenState extends State<ChatScreen> {
             createdAt: event.createdAt,
             roomStatus: event.roomStatus,
             clientMessageId: event.clientMessageId,
+            messageType: event.messageType,
+            media: event.media,
+            caption: event.caption,
           ),
         );
         _messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
       });
+      if (!_isCurrentUserMessage(event)) {
+        unawaited(_markRoomReadIfNeeded());
+      }
       _scheduleScrollToLatest();
     });
-    _readReceiptSubscription = ChatService.realtime.readReceiptStream.listen((event) {
+    _readReceiptSubscription = ChatService.realtime.readReceiptStream.listen((
+      event,
+    ) {
       if (!mounted || event.roomId != _roomId) {
         return;
       }
@@ -140,10 +152,13 @@ class _ChatScreenState extends State<ChatScreen> {
         final mergedMessages = _mergeFetchedMessages(messages);
         _messages
           ..clear()
-          ..addAll(mergedMessages..sort((a, b) => a.createdAt.compareTo(b.createdAt)));
+          ..addAll(
+            mergedMessages..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
+          );
         _reconcileMessageStates();
         _isLoading = false;
       });
+      unawaited(_markRoomReadIfNeeded(messages: messages));
       _scheduleScrollToLatest();
     } on AuthServiceException catch (error) {
       if (!mounted) {
@@ -164,6 +179,63 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Future<void> _pickAndSendImage() async {
+    final draft = await pickChatImage(context);
+    if (draft != null) {
+      await _sendMedia(draft);
+    }
+  }
+
+  Future<void> _recordAndSendVoice() async {
+    final draft = await recordVoiceNote(context);
+    if (draft != null) {
+      await _sendMedia(draft);
+    }
+  }
+
+  /// Photos and voice notes upload over HTTP; the reply is added at once
+  /// and the socket copy of it is merged by id.
+  Future<void> _sendMedia(ChatMediaDraft draft) async {
+    if (_roomId.isEmpty || _isSending) {
+      return;
+    }
+    setState(() => _isSending = true);
+    try {
+      final message = await ChatService.sendMedia(
+        _roomId,
+        type: draft.type,
+        filePath: draft.path,
+        mimeType: draft.mimeType,
+        durationSeconds: draft.durationSeconds,
+        clientMessageId: 'media-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _upsertMessage(message);
+        _messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      });
+      _scheduleScrollToLatest();
+    } on AuthServiceException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal mengirim file. Coba lagi.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSending = false);
+      }
+    }
+  }
+
   Future<void> _sendMessage() async {
     final draft = _messageController.text.trim();
     if (draft.isEmpty || _isSending) {
@@ -172,9 +244,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
     if (_shouldSuppressDuplicateSend(draft)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pesan yang sama baru saja dikirim.'),
-        ),
+        const SnackBar(content: Text('Pesan yang sama baru saja dikirim.')),
       );
       return;
     }
@@ -232,6 +302,9 @@ class _ChatScreenState extends State<ChatScreen> {
             createdAt: sentMessage.createdAt,
             roomStatus: sentMessage.roomStatus,
             clientMessageId: sentMessage.clientMessageId,
+            messageType: sentMessage.messageType,
+            media: sentMessage.media,
+            caption: sentMessage.caption,
           ),
         );
         _messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -306,6 +379,9 @@ class _ChatScreenState extends State<ChatScreen> {
             createdAt: sentMessage.createdAt,
             roomStatus: sentMessage.roomStatus,
             clientMessageId: sentMessage.clientMessageId,
+            messageType: sentMessage.messageType,
+            media: sentMessage.media,
+            caption: sentMessage.caption,
           ),
         );
         _messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -331,9 +407,9 @@ class _ChatScreenState extends State<ChatScreen> {
         _markFailed(messageKey);
         _isSending = false;
       });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Gagal mengirim ulang pesan: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal mengirim ulang pesan: $error')),
+      );
     }
   }
 
@@ -400,7 +476,9 @@ class _ChatScreenState extends State<ChatScreen> {
     return _OutgoingMessageState.sent;
   }
 
-  List<ChatMessageData> _mergeFetchedMessages(List<ChatMessageData> fetchedMessages) {
+  List<ChatMessageData> _mergeFetchedMessages(
+    List<ChatMessageData> fetchedMessages,
+  ) {
     final mergedMessages = <ChatMessageData>[...fetchedMessages];
     final existingKeys = <String>{
       for (final message in mergedMessages) _messageKeyOf(message),
@@ -459,9 +537,11 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     final sameText = latestOutgoing.text.trim() == normalizedDraft;
-    final recentEnough = DateTime.now().difference(latestOutgoing.createdAt) <=
+    final recentEnough =
+        DateTime.now().difference(latestOutgoing.createdAt) <=
         _duplicateSendWindow;
-    final hasIncomingAfterOutgoing = latestIncoming != null &&
+    final hasIncomingAfterOutgoing =
+        latestIncoming != null &&
         latestIncoming.createdAt.isAfter(latestOutgoing.createdAt);
     return sameText && recentEnough && !hasIncomingAfterOutgoing;
   }
@@ -485,6 +565,36 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!message.createdAt.isAfter(boundaryTime)) {
         _readMessageKeys.add(_messageKeyOf(message));
       }
+    }
+  }
+
+  Future<void> _markRoomReadIfNeeded({List<ChatMessageData>? messages}) async {
+    final source = messages ?? _messages;
+    ChatMessageData? latestIncomingMessage;
+    for (final message in source) {
+      if (_isCurrentUserMessage(message)) {
+        continue;
+      }
+      if (latestIncomingMessage == null ||
+          message.createdAt.isAfter(latestIncomingMessage.createdAt)) {
+        latestIncomingMessage = message;
+      }
+    }
+
+    if (latestIncomingMessage == null) {
+      return;
+    }
+
+    final nextMessageKey = _messageKeyOf(latestIncomingMessage);
+    if (nextMessageKey == _lastMarkedReadMessageKey) {
+      return;
+    }
+
+    try {
+      await ChatService.realtime.markRoomRead(_roomId);
+      _lastMarkedReadMessageKey = nextMessageKey;
+    } catch (_) {
+      // Ignore read receipt failures; polling or the next incoming message will retry.
     }
   }
 
@@ -555,9 +665,9 @@ class _ChatScreenState extends State<ChatScreen> {
         ? widget.session!.counterpartAvatarUrl
         : _host.imageUrl;
     final countryCode =
-      widget.session?.counterpartCountryCode.trim().isNotEmpty == true
-      ? widget.session!.counterpartCountryCode.trim().toUpperCase()
-      : _host.countryCode;
+        widget.session?.counterpartCountryCode.trim().isNotEmpty == true
+        ? widget.session!.counterpartCountryCode.trim().toUpperCase()
+        : _host.countryCode;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -639,6 +749,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 ],
               ),
             ),
+            if (_roomId.isNotEmpty) ChatTimerBar(roomId: _roomId, isUser: true),
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
@@ -660,7 +771,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       onRefresh: () =>
                           _loadMessages(forceRefresh: true, showLoading: false),
                       child: ListView.builder(
-                      controller: _scrollController,
+                        controller: _scrollController,
                         padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
                         itemCount: _messages.length,
                         itemBuilder: (context, index) {
@@ -674,12 +785,17 @@ class _ChatScreenState extends State<ChatScreen> {
                                 ? Alignment.centerRight
                                 : Alignment.centerLeft,
                             child: GestureDetector(
-                              onTap: isUser && outgoingState == _OutgoingMessageState.failed
+                              onTap:
+                                  isUser &&
+                                      outgoingState ==
+                                          _OutgoingMessageState.failed
                                   ? () => _retryMessage(message)
                                   : null,
                               child: Container(
                                 margin: const EdgeInsets.only(bottom: 14),
-                                constraints: const BoxConstraints(maxWidth: 280),
+                                constraints: const BoxConstraints(
+                                  maxWidth: 280,
+                                ),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 16,
                                   vertical: 12,
@@ -691,8 +807,12 @@ class _ChatScreenState extends State<ChatScreen> {
                                   borderRadius: BorderRadius.only(
                                     topLeft: const Radius.circular(22),
                                     topRight: const Radius.circular(22),
-                                    bottomLeft: Radius.circular(isUser ? 22 : 6),
-                                    bottomRight: Radius.circular(isUser ? 6 : 22),
+                                    bottomLeft: Radius.circular(
+                                      isUser ? 22 : 6,
+                                    ),
+                                    bottomRight: Radius.circular(
+                                      isUser ? 6 : 22,
+                                    ),
                                   ),
                                   boxShadow: isUser
                                       ? null
@@ -707,16 +827,19 @@ class _ChatScreenState extends State<ChatScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      message.text,
-                                      style: TextStyle(
+                                    ChatMessageContent(
+                                      message: message,
+                                      mine: isUser,
+                                      textStyle: TextStyle(
                                         color: isUser
                                             ? Colors.white
                                             : const Color(0xFF2B2826),
                                         fontSize: 15,
                                       ),
                                     ),
-                                    if (isUser && outgoingState == _OutgoingMessageState.failed)
+                                    if (isUser &&
+                                        outgoingState ==
+                                            _OutgoingMessageState.failed)
                                       const Padding(
                                         padding: EdgeInsets.only(top: 6),
                                         child: Text(
@@ -742,7 +865,9 @@ class _ChatScreenState extends State<ChatScreen> {
                                         ),
                                         if (isUser) ...[
                                           const SizedBox(width: 6),
-                                          _buildOutgoingStatusIcon(outgoingState!),
+                                          _buildOutgoingStatusIcon(
+                                            outgoingState!,
+                                          ),
                                         ],
                                       ],
                                     ),
@@ -755,103 +880,110 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     ),
             ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: Color(0xFFE9E4DE))),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _messageController,
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) => _sendMessage(),
-                          decoration: InputDecoration(
-                            hintText: 'Type a message...',
-                            filled: true,
-                            fillColor: const Color(0xFFF4F4F4),
-                            border: OutlineInputBorder(
+            ChatComposerGate(
+              roomId: _roomId,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: Color(0xFFE9E4DE))),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _messageController,
+                            textInputAction: TextInputAction.send,
+                            onSubmitted: (_) => _sendMessage(),
+                            decoration: InputDecoration(
+                              hintText: 'Type a message...',
+                              filled: true,
+                              fillColor: const Color(0xFFF4F4F4),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(999),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        FilledButton(
+                          onPressed: _sendMessage,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF2C2A29),
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(84, 48),
+                            shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(999),
-                              borderSide: BorderSide.none,
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      FilledButton(
-                        onPressed: _sendMessage,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF2C2A29),
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(84, 48),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
-                        child: _isSending
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    Colors.white,
+                          child: _isSending
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      Colors.white,
+                                    ),
                                   ),
+                                )
+                              : const Text('Send'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        TextButton.icon(
+                          onPressed: () {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Fitur gift belum tersedia di backend chat.',
                                 ),
-                              )
-                            : const Text('Send'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Fitur gift belum tersedia di backend chat.',
                               ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.card_giftcard_rounded,
-                          color: Color(0xFF4C4844),
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.card_giftcard_rounded,
+                            color: Color(0xFF4C4844),
+                          ),
+                          label: const Text(
+                            'Send Gift',
+                            style: TextStyle(color: Color(0xFF4C4844)),
+                          ),
                         ),
-                        label: const Text(
-                          'Send Gift',
-                          style: TextStyle(color: Color(0xFF4C4844)),
+                        const SizedBox(width: 8),
+                        TextButton.icon(
+                          onPressed: _isSending ? null : _pickAndSendImage,
+                          icon: const Icon(
+                            Icons.image_outlined,
+                            color: Color(0xFF4C4844),
+                          ),
+                          label: const Text(
+                            'Foto',
+                            style: TextStyle(color: Color(0xFF4C4844)),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      TextButton.icon(
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Fitur voice note belum tersedia di backend chat.',
-                              ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.mic_rounded,
-                          color: Color(0xFF4C4844),
+                        const SizedBox(width: 8),
+                        TextButton.icon(
+                          onPressed: _isSending ? null : _recordAndSendVoice,
+                          icon: const Icon(
+                            Icons.mic_rounded,
+                            color: Color(0xFF4C4844),
+                          ),
+                          label: const Text(
+                            'Voice Note',
+                            style: TextStyle(color: Color(0xFF4C4844)),
+                          ),
                         ),
-                        label: const Text(
-                          'Voice Note',
-                          style: TextStyle(color: Color(0xFF4C4844)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

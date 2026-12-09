@@ -1,10 +1,23 @@
 class ApiConfig {
   ApiConfig._();
 
-//static const String baseUrl = 'http://localhost:3000/api/v1';
-//static const String socketBaseUrl = 'http://localhost:3000';
-static const String baseUrl = 'http://103.119.51.149:3001/api/v1';
-static const String socketBaseUrl = 'http://103.119.51.149:3001';
+  //static const String baseUrl = 'http://localhost:3000/api/v1';
+  //static const String socketBaseUrl = 'http://localhost:3000';
+  static const String baseUrl = 'http://103.119.51.149:3000/api/v1';
+  static const String socketBaseUrl = 'http://103.119.51.149:3000';
+  static const bool enableLiveKit = bool.fromEnvironment(
+    'ENABLE_LIVEKIT',
+    defaultValue: true,
+  );
+
+  /// The "Web client" OAuth id from Firebase / Google Cloud, so Google
+  /// Sign-In gives an ID token the server can check. Empty: the Google
+  /// button explains that it is not set up yet. Not a secret.
+  static const String googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+    defaultValue:
+        '337178367552-d09j385vjm8sjd0bvn1ekrum7sg2emmp.apps.googleusercontent.com',
+  );
 
   static Uri get publicBaseUri => Uri.parse(socketBaseUrl);
 

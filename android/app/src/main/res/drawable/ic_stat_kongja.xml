@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Small status bar icon: the two Kongja bubbles in white, with the dots
+     and the play sign cut out. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="512"
+        android:pivotY="510"
+        android:scaleX="1.45"
+        android:scaleY="1.45">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M494,330 C470,272 424,236 364,236 C270,236 196,308 196,404 C196,474 226,532 270,584 C258,632 236,672 204,706 C262,704 314,684 352,660 C400,704 448,744 494,784 Z M264,440 a28,28 0 1,0 56,0 a28,28 0 1,0 -56,0 Z M336,440 a28,28 0 1,0 56,0 a28,28 0 1,0 -56,0 Z M408,440 a28,28 0 1,0 56,0 a28,28 0 1,0 -56,0 Z M530,330 C554,272 600,236 660,236 C754,236 828,308 828,404 C828,474 798,532 754,584 C766,632 788,672 820,706 C762,704 710,684 672,660 C624,704 576,744 530,784 Z M630,392 L630,488 L712,440 Z" />
+    </group>
+</vector>

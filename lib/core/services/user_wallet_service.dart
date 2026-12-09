@@ -1,4 +1,17 @@
+import 'dart:convert';
+
 import 'api_client.dart';
+
+/// What a redeemed voucher gave the user.
+class VoucherClaimResult {
+  const VoucherClaimResult({
+    required this.coinsAdded,
+    required this.newBalance,
+  });
+
+  final int coinsAdded;
+  final int newBalance;
+}
 
 class UserWalletService {
   UserWalletService._();
@@ -29,6 +42,115 @@ class UserWalletService {
     }
 
     return _extractAvailableCoinBalance(decoded);
+  }
+
+  /// Coins on hold for bookings and call sessions. They are still the user's,
+  /// but cannot be spent until they are paid out or refunded.
+  static Future<int> getHeldCoinBalance({bool forceRefresh = false}) async {
+    final decoded = await ApiClient.getJson(
+      '/wallets/user',
+      useCache: true,
+      forceRefresh: forceRefresh,
+      maxAge: _cacheMaxAge,
+    );
+
+    return _extractField(decoded, 'pending_coin_balance');
+  }
+
+  static int? peekCachedHeldCoinBalance() {
+    final decoded = ApiClient.peekCachedJson(
+      '/wallets/user',
+      maxAge: _cacheMaxAge,
+    );
+
+    return decoded == null
+        ? null
+        : _extractField(decoded, 'pending_coin_balance');
+  }
+
+  /// Redeems a 16 digit agency voucher code into the user's wallet.
+  /// Throws [ApiClientException] with a message ready to show the user.
+  static Future<VoucherClaimResult> claimVoucher(String code) async {
+    final digits = voucherDigits(code);
+    final response = await ApiClient.postJson(
+      '/wallets/user/claim-voucher',
+      body: {'voucher_code': digits},
+      authorized: true,
+    );
+
+    Object? decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      decoded = null;
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final serverMessage = decoded is Map ? decoded['message'] : null;
+      throw ApiClientException(
+        voucherErrorMessage(
+          response.statusCode,
+          serverMessage is List
+              ? serverMessage.join(' ')
+              : serverMessage?.toString(),
+        ),
+      );
+    }
+
+    // The balance changed: next reads must ask the server again.
+    ApiClient.invalidateCache('/wallets/user');
+
+    final data = decoded is Map ? decoded['data'] : null;
+    final wallet = data is Map ? data['wallet'] : null;
+    final voucher = data is Map ? data['voucher'] : null;
+    final transaction = data is Map ? data['transaction'] : null;
+    return VoucherClaimResult(
+      coinsAdded: _intValue(
+        (voucher is Map ? voucher['coin_amount'] : null) ??
+            (transaction is Map ? transaction['coin_amount'] : null),
+      ),
+      newBalance: _intValue(
+        wallet is Map ? wallet['available_coin_balance'] : null,
+      ),
+    );
+  }
+
+  /// Only the digits of what the user typed or pasted.
+  static String voucherDigits(String input) =>
+      input.replaceAll(RegExp(r'\D'), '');
+
+  /// The message to show when a voucher cannot be redeemed.
+  static String voucherErrorMessage(int status, String? serverMessage) {
+    switch (status) {
+      case 404:
+        return 'Kode voucher tidak ditemukan. Periksa lagi 16 angkanya.';
+      case 400:
+        if ((serverMessage ?? '').contains('no longer active')) {
+          return 'Kode voucher ini sudah dipakai atau tidak berlaku lagi.';
+        }
+        return 'Kode voucher harus 16 angka.';
+      case 429:
+        // The server already explains how long to wait, in Indonesian.
+        return serverMessage ??
+            'Terlalu banyak kode yang salah. Coba lagi nanti.';
+      case 401:
+        return 'Sesi login berakhir. Silakan masuk lagi.';
+      case 403:
+        return 'Hanya akun user yang bisa menukar voucher.';
+      default:
+        return 'Gagal menukar voucher. Coba lagi sebentar lagi.';
+    }
+  }
+
+  static int _extractField(dynamic decoded, String key) {
+    if (decoded is Map<String, dynamic>) {
+      final nestedData = decoded['data'];
+      if (nestedData is Map<String, dynamic> && nestedData.containsKey(key)) {
+        return _intValue(nestedData[key]);
+      }
+      return _intValue(decoded[key]);
+    }
+    return 0;
   }
 
   static int _extractAvailableCoinBalance(dynamic decoded) {

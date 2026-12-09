@@ -9,10 +9,14 @@
 //
 // Komponen reusable dibuat di folder components terpisah.
 
+import 'package:kongja/core/utils/country_code.dart';
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../shared/logout_flow.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -21,8 +25,11 @@ import '../../core/services/user_profile_service.dart';
 import '../../core/services/user_wallet_service.dart';
 import '../../shared/demo_schedule_store.dart';
 import '../shared/loading_splash.dart';
+import '../shared/report_problem_dialog.dart';
 import '../shared/review_composer_sheet.dart';
+import '../../core/services/review_service.dart';
 import 'user_ui_shared.dart';
+import '../shared/background_permissions_sheet.dart';
 
 class UserProfileScreen extends StatefulWidget {
   const UserProfileScreen({super.key, this.showBottomNav = true});
@@ -34,79 +41,49 @@ class UserProfileScreen extends StatefulWidget {
 }
 
 class _UserProfileScreenState extends State<UserProfileScreen> {
-  static const List<_ReadyToReviewTalent> _seedReadyToReviewTalents = [
-    _ReadyToReviewTalent(
-      name: 'Clara',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1512316609839-ce289d3eba0a?w=800',
-      sessionLabel: 'Offline meet finished',
-      dateLabel: 'Archived today',
-    ),
-    _ReadyToReviewTalent(
-      name: 'Mia',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=800',
-      sessionLabel: 'Message session completed',
-      dateLabel: 'Completed yesterday',
-    ),
-  ];
-  static const List<_AnonymousTalentReview> _anonymousTalentReviews = [
-    _AnonymousTalentReview(
-      animalEmoji: '🦊',
-      alias: 'Anonymous Fox',
-      tierLabel: 'Gold Talent',
-      rating: 5,
-      dateLabel: '2 days ago',
-      comment:
-          'Very respectful and easy to communicate with. The meetup details were clear and the experience felt comfortable from start to finish.',
-    ),
-    _AnonymousTalentReview(
-      animalEmoji: '🐼',
-      alias: 'Anonymous Panda',
-      tierLabel: 'Silver Talent',
-      rating: 4,
-      dateLabel: '5 days ago',
-      comment:
-          'Polite conversation and good energy throughout the session. I appreciated how organized the user was with schedule and location.',
-    ),
-    _AnonymousTalentReview(
-      animalEmoji: '🦁',
-      alias: 'Anonymous Lion',
-      tierLabel: 'Platinum Talent',
-      rating: 5,
-      dateLabel: '1 week ago',
-      comment:
-          'Friendly, punctual, and thoughtful. The whole interaction felt safe and well prepared.',
-    ),
-    _AnonymousTalentReview(
-      animalEmoji: '🐨',
-      alias: 'Anonymous Koala',
-      tierLabel: 'Bronze Talent',
-      rating: 4,
-      dateLabel: '2 weeks ago',
-      comment:
-          'Good overall experience. Fast replies and a very clear meetup plan made the session easier to manage.',
-    ),
+  /// Reviews this user received from talents. Anonymous both ways.
+  ReceivedReviews _receivedReviews = ReceivedReviews.empty;
+
+  List<_AnonymousTalentReview> get _anonymousTalentReviews => [
+    for (final review in _receivedReviews.reviews)
+      _AnonymousTalentReview(
+        animalEmoji: review.emoji,
+        alias: 'Anonim',
+        tierLabel: 'Talent',
+        rating: review.rating,
+        dateLabel: review.ageLabel(),
+        comment: review.comment,
+      ),
   ];
 
-  late List<_ReadyToReviewTalent> _readyToReviewTalents;
+  List<_ReadyToReviewTalent> _readyToReviewTalents = const [];
   final ImagePicker _imagePicker = ImagePicker();
   UserProfileData? _profile;
   bool _isLoadingProfile = false;
   int _availableCoinBalance = 0;
+  int _heldCoinBalance = 0;
 
   @override
   void initState() {
     super.initState();
-    _readyToReviewTalents = List<_ReadyToReviewTalent>.from(
-      _seedReadyToReviewTalents,
-    );
+    _loadReadyToReview();
+    _loadReceivedReviews();
     final cachedBalance = UserWalletService.peekCachedAvailableCoinBalance();
     if (cachedBalance != null) {
       _availableCoinBalance = cachedBalance;
     }
+    _heldCoinBalance = UserWalletService.peekCachedHeldCoinBalance() ?? 0;
     _loadProfile();
     _loadWalletBalance();
+    demoScheduleStore.coinChanges.addListener(_reloadWalletBalance);
+  }
+
+  void _reloadWalletBalance() => _loadWalletBalance(forceRefresh: true);
+
+  @override
+  void dispose() {
+    demoScheduleStore.coinChanges.removeListener(_reloadWalletBalance);
+    super.dispose();
   }
 
   Future<void> _loadProfile({bool forceRefresh = false}) async {
@@ -144,6 +121,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final balance = await UserWalletService.getAvailableCoinBalance(
         forceRefresh: forceRefresh,
       );
+      // Same cached response, so this costs no extra request.
+      final heldBalance = await UserWalletService.getHeldCoinBalance();
 
       if (!mounted) {
         return;
@@ -151,6 +130,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
       setState(() {
         _availableCoinBalance = balance;
+        _heldCoinBalance = heldBalance;
       });
     } catch (_) {
       if (!mounted) {
@@ -396,27 +376,20 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  Future<void> _handleLogout() async {
-    await AuthService.logoutCurrentSession();
+  Future<void> _handleLogout() => confirmAndLogout(context);
+
+  Future<void> _openTalentReviews() async {
+    await _loadReceivedReviews();
     if (!mounted) {
       return;
     }
-    Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-  }
-
-  Future<void> _openTalentReviews() async {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) {
-        final averageRating =
-            (_anonymousTalentReviews.fold<int>(
-                      0,
-                      (sum, review) => sum + review.rating,
-                    ) /
-                    _anonymousTalentReviews.length)
-                .toStringAsFixed(1);
+        final averageRating = _receivedReviews.averageLabel;
+        final reviewCount = _receivedReviews.reviewCount;
 
         return DraggableScrollableSheet(
           initialChildSize: 0.88,
@@ -504,14 +477,26 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                               Row(
                                 children: List.generate(
                                   5,
-                                  (index) => const Padding(
-                                    padding: EdgeInsets.only(right: 2),
+                                  (index) => Padding(
+                                    padding: const EdgeInsets.only(right: 2),
                                     child: Icon(
                                       Icons.star_rounded,
                                       size: 18,
-                                      color: Color(0xFFF1B62D),
+                                      color:
+                                          index <
+                                              _receivedReviews.averageRating
+                                                  .round()
+                                          ? const Color(0xFFF1B62D)
+                                          : const Color(0xFFE2D9D1),
                                     ),
                                   ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '$reviewCount review',
+                                style: const TextStyle(
+                                  color: Color(0xFF806B57),
                                 ),
                               ),
                             ],
@@ -532,6 +517,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: 18),
+                  if (reviewCount == 0)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        'Belum ada review dari talent.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Color(0xFF887F79)),
+                      ),
+                    ),
                   ..._anonymousTalentReviews.map(_reviewCard),
                 ],
               ),
@@ -540,6 +534,43 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         );
       },
     );
+  }
+
+  Future<void> _loadReceivedReviews() async {
+    try {
+      final reviews = await ReviewService.getReceivedReviews();
+      if (mounted) {
+        setState(() => _receivedReviews = reviews);
+      }
+    } catch (_) {
+      // Keep the last summary; it is loaded again next time.
+    }
+  }
+
+  /// Talents with a finished chat, call, video or meet that still need a review.
+  Future<void> _loadReadyToReview() async {
+    try {
+      final items = await ReviewService.getReadyToReview();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _readyToReviewTalents = [
+          for (final item in items)
+            _ReadyToReviewTalent(
+              accountId: item.accountId,
+              sessionId: item.sessionId,
+              sessionType: item.sessionType,
+              name: item.displayName,
+              avatarUrl: item.avatarUrl,
+              sessionLabel: item.sessionLabel,
+              dateLabel: item.dateLabel(),
+            ),
+        ];
+      });
+    } catch (_) {
+      // Keep the last list; it is loaded again next time.
+    }
   }
 
   Future<void> _submitTalentReview(_ReadyToReviewTalent talent) async {
@@ -558,6 +589,33 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       return;
     }
 
+    try {
+      await ReviewService.reviewTalent(
+        talent.accountId,
+        rating: result.rating,
+        comment: result.comment,
+        sessionId: talent.sessionId,
+        sessionType: talent.sessionType,
+      );
+    } on AuthServiceException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+      return;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal mengirim review. Coba lagi.')),
+        );
+      }
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+
     setState(() {
       _readyToReviewTalents = _readyToReviewTalents
           .where((item) => item != talent)
@@ -567,7 +625,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Review for ${talent.name} submitted with ${result.rating} stars.',
+          'Review untuk ${talent.name} terkirim (${result.rating} bintang).',
         ),
       ),
     );
@@ -592,7 +650,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final locationLabel = profile?.locationLabel.isNotEmpty == true
         ? profile!.locationLabel
         : 'Profile data loading...';
-    final countryCode = _countryCode(profile?.country ?? 'US');
+    final countryCode = countryCodeFor(country: profile?.country);
 
     return Scaffold(
       backgroundColor: userCreamBackground,
@@ -735,23 +793,23 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                       ),
                                       const SizedBox(height: 8),
                                       Row(
-                                        children: const [
-                                          Icon(
+                                        children: [
+                                          const Icon(
                                             Icons.star_rounded,
                                             size: 18,
                                             color: Color(0xFFF1B62D),
                                           ),
-                                          SizedBox(width: 4),
+                                          const SizedBox(width: 4),
                                           Text(
-                                            '4.8',
-                                            style: TextStyle(
+                                            _receivedReviews.averageLabel,
+                                            style: const TextStyle(
                                               fontWeight: FontWeight.w700,
                                             ),
                                           ),
-                                          SizedBox(width: 4),
+                                          const SizedBox(width: 4),
                                           Text(
-                                            '(24 reviews)',
-                                            style: TextStyle(
+                                            '(${_receivedReviews.reviewCount} review)',
+                                            style: const TextStyle(
                                               color: Color(0xFFAAA39C),
                                               fontSize: 12,
                                             ),
@@ -810,6 +868,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
+                                        if (_heldCoinBalance > 0) ...[
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Koin ditahan: ${_formatCoinBalance(_heldCoinBalance)}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Color(0xFF7B746E),
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),
@@ -833,13 +901,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       ValueListenableBuilder<List<DemoMeetRequest>>(
                         valueListenable: demoScheduleStore,
                         builder: (context, value, child) {
-                          final userSchedules =
-                              demoScheduleStore.requestsForUser(
-                                demoCurrentUserName,
-                              )..sort(
-                                (left, right) =>
-                                    right.date.compareTo(left.date),
-                              );
+                          final userSchedules = [...value]
+                            ..sort(
+                              (left, right) => right.date.compareTo(left.date),
+                            );
+                          // Open bookings need an action, so always show them
+                          // all, soonest first. Fill up to 3 with history.
+                          final openSchedules = userSchedules.reversed
+                              .where((request) => request.isOpen)
+                              .toList();
+                          final shownSchedules = [
+                            ...openSchedules,
+                            ...userSchedules
+                                .where((request) => !request.isOpen)
+                                .take(math.max(0, 3 - openSchedules.length)),
+                          ];
 
                           return Container(
                             width: double.infinity,
@@ -883,64 +959,88 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                     ),
                                   )
                                 else
-                                  ...userSchedules
-                                      .take(3)
-                                      .map(
-                                        (request) => Container(
-                                          margin: const EdgeInsets.only(
-                                            bottom: 12,
-                                          ),
-                                          padding: const EdgeInsets.all(14),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFFFFBF7),
-                                            borderRadius: BorderRadius.circular(
-                                              18,
-                                            ),
-                                            border: Border.all(
-                                              color: const Color(0xFFF0E6DA),
-                                            ),
-                                          ),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
+                                  ...shownSchedules.map(
+                                    (request) => Container(
+                                      margin: const EdgeInsets.only(bottom: 12),
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFFFBF7),
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(
+                                          color: const Color(0xFFF0E6DA),
+                                        ),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
                                             children: [
-                                              Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: Text(
-                                                      request.hostName,
-                                                      style: const TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        fontSize: 15,
-                                                      ),
-                                                    ),
+                                              Expanded(
+                                                child: Text(
+                                                  request.hostName,
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 15,
                                                   ),
-                                                  _scheduleStatusBadge(
-                                                    request.status,
-                                                  ),
-                                                ],
-                                              ),
-                                              const SizedBox(height: 6),
-                                              Text(
-                                                '${request.eventType} • ${request.dateLabel} • ${request.startTimeLabel}',
-                                                style: const TextStyle(
-                                                  color: Color(0xFF665E58),
-                                                  fontSize: 13,
                                                 ),
                                               ),
-                                              const SizedBox(height: 6),
-                                              Text(
-                                                request.statusDescription,
-                                                style: const TextStyle(
-                                                  color: Color(0xFF8D8781),
-                                                  fontSize: 12,
-                                                ),
+                                              _scheduleStatusBadge(
+                                                request.status,
                                               ),
                                             ],
                                           ),
-                                        ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            '${request.eventType} • ${request.dateLabel} • ${request.startTimeLabel}',
+                                            style: const TextStyle(
+                                              color: Color(0xFF665E58),
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            request.statusDescription,
+                                            style: const TextStyle(
+                                              color: Color(0xFF8D8781),
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                          if (request.canUserCancel)
+                                            Align(
+                                              alignment: Alignment.centerRight,
+                                              child: TextButton(
+                                                onPressed: () =>
+                                                    _cancelBooking(request),
+                                                child: const Text(
+                                                  'Cancel booking',
+                                                ),
+                                              ),
+                                            ),
+                                          if (request.canUserReport)
+                                            Align(
+                                              alignment: Alignment.centerRight,
+                                              child: TextButton(
+                                                onPressed: () =>
+                                                    _reportBooking(request),
+                                                child: const Text(
+                                                  'Laporkan masalah',
+                                                ),
+                                              ),
+                                            ),
+                                          if (request.canUserComplete)
+                                            Align(
+                                              alignment: Alignment.centerRight,
+                                              child: FilledButton(
+                                                onPressed: () =>
+                                                    _completeBooking(request),
+                                                child: const Text('Selesai'),
+                                              ),
+                                            ),
+                                        ],
                                       ),
+                                    ),
+                                  ),
                               ],
                             ),
                           );
@@ -992,6 +1092,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                               title: 'Membership',
                               subtitle: 'Upgrade to VIP',
                               onTap: () {},
+                            ),
+                            _divider(),
+                            _menuTile(
+                              icon: Icons.notifications_active_rounded,
+                              iconBg: const Color(0xFFE3F2FD),
+                              iconColor: const Color(0xFF3A7BD5),
+                              title: 'Notifikasi di HP',
+                              subtitle:
+                                  'Agar pesan masuk walau aplikasi ditutup',
+                              onTap: () => showBackgroundPermissionsSheet(
+                                context,
+                                receivesCalls: false,
+                              ),
                             ),
                             _divider(),
                             _menuTile(
@@ -1185,14 +1298,97 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            review.comment,
-            style: const TextStyle(color: Color(0xFF5F5751), height: 1.5),
+          if (review.comment.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              review.comment,
+              style: const TextStyle(color: Color(0xFF5F5751), height: 1.5),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _cancelBooking(DemoMeetRequest request) => _changeBooking(
+    request,
+    status: DemoMeetRequestStatus.cancelled,
+    title: 'Cancel this booking?',
+    details: '${request.coinsLabel} will be returned to your balance.',
+    confirmLabel: 'Cancel booking',
+    successMessage: 'Booking cancelled. Your coins were returned.',
+  );
+
+  Future<void> _completeBooking(DemoMeetRequest request) => _changeBooking(
+    request,
+    status: DemoMeetRequestStatus.completed,
+    title: 'Finish this booking?',
+    details:
+        '${request.coinsLabel} will be paid to ${request.hostName}. This cannot be undone.',
+    confirmLabel: 'Selesai',
+    successMessage: 'Booking completed.',
+  );
+
+  Future<void> _reportBooking(DemoMeetRequest request) async {
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (context) => ReportProblemDialog(request: request),
+    );
+    if (sent == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Laporan terkirim. Koin ditahan sampai admin memutuskan.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _changeBooking(
+    DemoMeetRequest request, {
+    required DemoMeetRequestStatus status,
+    required String title,
+    required String details,
+    required String confirmLabel,
+    required String successMessage,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text('${request.hostName} • ${request.dateLabel}\n\n$details'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Back'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(confirmLabel),
           ),
         ],
       ),
     );
+    if (confirmed != true) {
+      return;
+    }
+
+    var message = successMessage;
+    try {
+      await demoScheduleStore.changeStatus(request.id, status);
+    } catch (error) {
+      message = error is AuthServiceException
+          ? error.message
+          : 'Could not update the booking. Please try again.';
+      // The booking may have changed in the meantime.
+      demoScheduleStore.refresh().ignore();
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   Widget _scheduleStatusBadge(DemoMeetRequestStatus status) {
@@ -1243,30 +1439,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         ),
       ),
     );
-  }
-
-  String _countryCode(String country) {
-    final normalized = country.trim().toLowerCase();
-    const overrides = {
-      'indonesia': 'ID',
-      'united states': 'US',
-      'philippines': 'PH',
-      'thailand': 'TH',
-      'vietnam': 'VN',
-      'japan': 'JP',
-    };
-
-    final override = overrides[normalized];
-    if (override != null) {
-      return override;
-    }
-
-    final letters = normalized.replaceAll(RegExp(r'[^a-z]'), '');
-    if (letters.length >= 2) {
-      return letters.substring(0, 2).toUpperCase();
-    }
-
-    return 'US';
   }
 
   String _formatCoinBalance(int value) {
@@ -1417,12 +1589,18 @@ class _FullscreenAvatarFallback extends StatelessWidget {
 
 class _ReadyToReviewTalent {
   const _ReadyToReviewTalent({
+    required this.accountId,
+    this.sessionId = '',
+    this.sessionType = '',
     required this.name,
     required this.avatarUrl,
     required this.sessionLabel,
     required this.dateLabel,
   });
 
+  final String accountId;
+  final String sessionId;
+  final String sessionType;
   final String name;
   final String avatarUrl;
   final String sessionLabel;
@@ -1541,10 +1719,15 @@ class _ReadyToReviewTalentSheet extends StatelessWidget {
                       children: [
                         CircleAvatar(
                           radius: 26,
-                          backgroundImage: NetworkImage(talent.avatarUrl),
+                          backgroundImage: talent.avatarUrl.isEmpty
+                              ? null
+                              : NetworkImage(talent.avatarUrl),
+                          child: talent.avatarUrl.isEmpty
+                              ? const Icon(Icons.person_rounded)
+                              : null,
                         ),
                         const SizedBox(width: 12),
-                                  Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [

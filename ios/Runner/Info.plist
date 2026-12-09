@@ -27,13 +27,13 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Kongja membutuhkan akses kamera untuk mengambil foto profil Anda.</string>
+	<string>Kongja membutuhkan akses kamera untuk mengambil foto profil dan foto yang dikirim di chat.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Kongja membutuhkan akses mikrofon untuk mendukung panggilan suara dan video.</string>
+	<string>Kongja membutuhkan akses mikrofon untuk panggilan suara, video call dan pesan suara di chat.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Kongja membutuhkan izin untuk menyimpan hasil foto profil bila diperlukan oleh sistem.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Kongja membutuhkan akses galeri untuk memilih foto profil dari perangkat Anda.</string>
+	<string>Kongja membutuhkan akses galeri untuk memilih foto profil dan foto yang dikirim di chat.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

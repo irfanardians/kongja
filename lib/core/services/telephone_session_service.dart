@@ -1,3 +1,4 @@
+import 'package:kongja/core/utils/country_code.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -35,7 +36,6 @@ class TelephoneSessionService {
       body: {
         'talent_account_id': trimmedTalentAccountId,
         'channel_type': 'telephone',
-        'duration_minutes': 60,
       },
       authorized: true,
     );
@@ -85,7 +85,11 @@ class TelephoneSessionService {
 
     final candidates = <dynamic>[];
     if (decoded is Map<String, dynamic>) {
-      candidates.addAll([decoded['data'], decoded['items'], decoded['results']]);
+      candidates.addAll([
+        decoded['data'],
+        decoded['items'],
+        decoded['results'],
+      ]);
     } else {
       candidates.add(decoded);
     }
@@ -133,33 +137,39 @@ class TelephoneSessionService {
     );
   }
 
+  static Future<TelephoneLiveKitAccess> getLiveKitAccess(
+    String roomId, {
+    bool forceRefresh = true,
+    TelephoneLiveKitInfo? fallbackInfo,
+  }) async {
+    final trimmedRoomId = roomId.trim();
+    if (trimmedRoomId.isEmpty) {
+      throw const AuthServiceException('Room ID LiveKit tidak valid.');
+    }
+
+    final decoded = await ApiClient.getJson(
+      '/sessions/$trimmedRoomId/livekit-access',
+      useCache: true,
+      forceRefresh: forceRefresh,
+      maxAge: const Duration(seconds: 10),
+    );
+
+    final parsed = _parseLiveKitAccess(decoded, fallbackInfo: fallbackInfo);
+    if (parsed != null) {
+      return parsed;
+    }
+
+    throw const AuthServiceException(
+      'Akses LiveKit tidak ditemukan untuk sesi telephone ini.',
+    );
+  }
+
   static Future<TelephoneSessionDetail> ring(String roomId) async {
     return _postAction(roomId, '/call/$roomId/ring');
   }
 
   static Future<TelephoneSessionDetail> accept(String roomId) async {
     return _postAction(roomId, '/call/$roomId/accept');
-  }
-
-  static Future<TelephoneSessionDetail> confirmRequest(String roomId) async {
-    final trimmedRoomId = roomId.trim();
-    final response = await ApiClient.patchJson(
-      '/talent/meet-requests/$trimmedRoomId/confirm',
-      body: const {'duration_minutes': 60},
-      authorized: true,
-    );
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw AuthServiceException(
-        _extractMessage(
-          response.body,
-          fallback: 'Gagal mengonfirmasi sesi telephone.',
-        ),
-      );
-    }
-
-    invalidateCache(trimmedRoomId);
-    return getSessionDetail(trimmedRoomId, forceRefresh: true);
   }
 
   static Future<TelephoneSessionDetail> reject(String roomId) async {
@@ -174,11 +184,57 @@ class TelephoneSessionService {
     return _postAction(roomId, '/call/$roomId/end-transaction');
   }
 
+  /// Buys one more package for a telephone or video session. [expectedCoinAmount]
+  /// is the price the user saw; the server refuses if it has changed.
+  static Future<TelephoneSessionDetail> extend(
+    String roomId, {
+    required int expectedCoinAmount,
+  }) {
+    return _postAction(
+      roomId,
+      '/sessions/${roomId.trim()}/extend',
+      body: {'expected_coin_amount': expectedCoinAmount},
+    );
+  }
+
+  /// Reports a problem with a telephone or video session. The coins stay on hold
+  /// until an admin decides.
+  static Future<TelephoneSessionDetail> report(
+    String roomId, {
+    required String reason,
+    String details = '',
+  }) {
+    return _postAction(
+      roomId,
+      '/sessions/${roomId.trim()}/report',
+      body: {
+        'reason': reason,
+        if (details.trim().isNotEmpty) 'details': details.trim(),
+      },
+    );
+  }
+
+  static String extractMessage(String body, {required String fallback}) {
+    return _extractMessage(body, fallback: fallback);
+  }
+
+  static String extractFirstNonEmpty(
+    List<dynamic> values, {
+    String fallback = '',
+  }) {
+    return _firstNonEmpty(values, fallback: fallback);
+  }
+
+  static Map<String, dynamic> nestedMap(dynamic parent, String key) {
+    return _nestedMap(parent, key);
+  }
+
   static void invalidateCache([String? roomId]) {
     ApiClient.invalidateCache('/call-sessions');
     final trimmedRoomId = roomId?.trim() ?? '';
     if (trimmedRoomId.isNotEmpty) {
       ApiClient.invalidateCache('/sessions/$trimmedRoomId');
+      ApiClient.invalidateCache('/sessions/$trimmedRoomId/livekit-access');
     }
   }
 
@@ -241,11 +297,13 @@ class TelephoneSessionService {
 
   static Future<TelephoneSessionDetail> _postAction(
     String roomId,
-    String path,
-  ) async {
+    String path, {
+    Map<String, dynamic>? body,
+  }) async {
     final trimmedRoomId = roomId.trim();
     final response = await ApiClient.postJson(
       path,
+      body: body,
       authorized: true,
     );
 
@@ -256,7 +314,52 @@ class TelephoneSessionService {
     }
 
     invalidateCache(trimmedRoomId);
+    // Answering, extending, finishing and reporting move coins.
+    ApiClient.invalidateCache('/wallets/user');
     return getSessionDetail(trimmedRoomId, forceRefresh: true);
+  }
+
+  static TelephoneSessionListItem? parseVideoSessionListItem(dynamic value) {
+    if (value is! Map<String, dynamic>) {
+      return null;
+    }
+
+    final roomId = _extractRoomId(value);
+    if (roomId.isEmpty) {
+      return null;
+    }
+
+    final participant = _resolveCounterpart(value);
+    final channelType = _normalizeChannelType(
+      _firstNonEmpty([value['channel_type'], value['type']]),
+    );
+    if (channelType != 'video') {
+      return null;
+    }
+
+    return TelephoneSessionListItem(
+      roomId: roomId,
+      counterpartName: participant.name,
+      counterpartAvatarUrl: participant.avatarUrl,
+      counterpartAccountId: participant.accountId,
+      counterpartCountryCode: participant.countryCode,
+      status: _firstNonEmpty([value['status']], fallback: 'pending'),
+      callStatus: _firstNonEmpty([
+        _nestedMap(value, 'call_session')['status'],
+      ], fallback: 'idle'),
+      remainingDurationSeconds: _intValue(
+        _nestedMap(value, 'call_session')['remaining_duration_seconds'],
+      ),
+      validUntil: _dateTimeFromAny(
+        _nestedMap(value, 'call_session')['valid_until'],
+      ),
+      closedReason: _firstNonEmpty([
+        _nestedMap(value, 'call_session')['closed_reason'],
+      ]),
+      updatedAt: _dateTimeFromAny(
+        _firstNonEmpty([value['updated_at'], value['created_at']]),
+      ),
+    );
   }
 
   static TelephoneSessionListItem? _parseSessionListItem(dynamic value) {
@@ -270,10 +373,9 @@ class TelephoneSessionService {
     }
 
     final participant = _resolveCounterpart(value);
-    final channelType = _normalizeChannelType(_firstNonEmpty([
-      value['channel_type'],
-      value['type'],
-    ]));
+    final channelType = _normalizeChannelType(
+      _firstNonEmpty([value['channel_type'], value['type']]),
+    );
     if (channelType != 'telephone') {
       return null;
     }
@@ -298,10 +400,7 @@ class TelephoneSessionService {
         _nestedMap(value, 'call_session')['closed_reason'],
       ]),
       updatedAt: _dateTimeFromAny(
-        _firstNonEmpty([
-          value['updated_at'],
-          value['created_at'],
-        ]),
+        _firstNonEmpty([value['updated_at'], value['created_at']]),
       ),
     );
   }
@@ -320,13 +419,9 @@ class TelephoneSessionService {
       final participant = _resolveCounterpart(value);
       final callSession = _nestedMap(value, 'call_session');
       final permissions = _nestedMap(value, 'permissions');
-      final channelType = _normalizeChannelType(_firstNonEmpty([
-        value['channel_type'],
-        value['type'],
-      ]));
-      if (channelType != 'telephone') {
-        return null;
-      }
+      final liveKit = _nestedMap(value, 'livekit');
+      final billing = _nestedMap(value, 'billing');
+      final packageCoinAmount = billing['package_coin_amount'];
 
       return TelephoneSessionDetail(
         roomId: roomId,
@@ -334,9 +429,7 @@ class TelephoneSessionService {
         counterpartAvatarUrl: participant.avatarUrl,
         counterpartAccountId: participant.accountId,
         status: _firstNonEmpty([value['status']], fallback: 'pending'),
-        callStatus: _firstNonEmpty([
-          callSession['status'],
-        ], fallback: 'idle'),
+        callStatus: _firstNonEmpty([callSession['status']], fallback: 'idle'),
         allocatedDurationSeconds: _intValue(
           callSession['allocated_duration_seconds'],
         ),
@@ -345,11 +438,104 @@ class TelephoneSessionService {
         ),
         validUntil: _dateTimeFromAny(callSession['valid_until']),
         deadlineAt: _dateTimeFromAny(callSession['deadline_at']),
+        sessionEndsAt: _dateTimeFromAny(callSession['session_ends_at']),
         closedReason: _firstNonEmpty([callSession['closed_reason']]),
         canRing: _boolValue(permissions['can_ring']),
         canAccept: _boolValue(permissions['can_accept']),
         canEnd: _boolValue(permissions['can_end']),
         canEndTransaction: _boolValue(permissions['can_end_transaction']),
+        canReject: _boolValue(permissions['can_reject']),
+        canExtend: _boolValue(permissions['can_extend']),
+        canReport: _boolValue(permissions['can_report']),
+        ringExpiresAt: _dateTimeFromAny(callSession['ring_expires_at']),
+        billing: TelephoneSessionBilling(
+          coinStatus: _firstNonEmpty([
+            billing['coin_status'],
+          ], fallback: 'none'),
+          coinsHeld: _intValue(billing['coins_held']),
+          packageCoinAmount: packageCoinAmount == null
+              ? null
+              : _intValue(packageCoinAmount),
+          packageDurationSeconds: _intValue(
+            billing['package_duration_seconds'],
+          ),
+          isUnderReview: _boolValue(billing['is_under_review']),
+          reportDecision: _firstNonEmpty([billing['report_decision']]),
+        ),
+        liveKit: TelephoneLiveKitInfo(
+          enabled: _boolValue(liveKit['enabled']),
+          serverUrl: _firstNonEmpty([liveKit['server_url'], liveKit['url']]),
+          roomName: _firstNonEmpty([
+            liveKit['room_name'],
+            liveKit['name'],
+          ], fallback: roomId),
+          tokenEndpoint: _firstNonEmpty([
+            liveKit['token_endpoint'],
+            liveKit['access_endpoint'],
+          ]),
+          participantIdentity: _firstNonEmpty([
+            liveKit['participant_identity'],
+            liveKit['identity'],
+          ]),
+          audioOnly: _boolValue(liveKit['audio_only']) || liveKit.isEmpty,
+        ),
+      );
+    }
+
+    return null;
+  }
+
+  static TelephoneLiveKitAccess? _parseLiveKitAccess(
+    dynamic value, {
+    TelephoneLiveKitInfo? fallbackInfo,
+  }) {
+    if (value is Map<String, dynamic>) {
+      final nested = value['data'];
+      if (nested != null && !identical(nested, value)) {
+        final nestedParsed = _parseLiveKitAccess(
+          nested,
+          fallbackInfo: fallbackInfo,
+        );
+        if (nestedParsed != null) {
+          return nestedParsed;
+        }
+      }
+
+      final token = _firstNonEmpty([
+        value['access_token'],
+        value['participant_token'],
+        value['token'],
+        value['jwt'],
+      ]);
+      final liveKit = _nestedMap(value, 'livekit');
+      final serverUrl = _firstNonEmpty([
+        value['server_url'],
+        liveKit['server_url'],
+        fallbackInfo?.serverUrl,
+      ]);
+      final roomName = _firstNonEmpty([
+        value['room_name'],
+        liveKit['room_name'],
+        fallbackInfo?.roomName,
+      ]);
+
+      if (token.isEmpty || serverUrl.isEmpty || roomName.isEmpty) {
+        return null;
+      }
+
+      return TelephoneLiveKitAccess(
+        token: token,
+        serverUrl: serverUrl,
+        roomName: roomName,
+        participantIdentity: _firstNonEmpty([
+          value['participant_identity'],
+          liveKit['participant_identity'],
+          fallbackInfo?.participantIdentity,
+        ]),
+        audioOnly:
+            _boolValue(value['audio_only']) ||
+            _boolValue(liveKit['audio_only']) ||
+            (fallbackInfo?.audioOnly ?? false),
       );
     }
 
@@ -370,10 +556,7 @@ class TelephoneSessionService {
         .merge(
           _participantFromAny({
             'name': role == 'talent'
-                ? _firstNonEmpty([
-                    value['user_name'],
-                    value['customer_name'],
-                  ])
+                ? _firstNonEmpty([value['user_name'], value['customer_name']])
                 : _firstNonEmpty([
                     value['talent_name'],
                     value['talent_stage_name'],
@@ -400,10 +583,8 @@ class TelephoneSessionService {
                 ? _firstNonEmpty([
                     value['user_country_code'],
                     value['customer_country_code'],
-                  ], fallback: 'US')
-                : _firstNonEmpty([
-                    value['talent_country_code'],
-                  ], fallback: 'US'),
+                  ])
+                : _firstNonEmpty([value['talent_country_code']]),
           }),
         );
   }
@@ -424,14 +605,12 @@ class TelephoneSessionService {
         value['avatar'],
         value['image_url'],
       ]),
-      accountId: _firstNonEmpty([
-        value['account_id'],
-        value['id'],
-      ]),
-      countryCode: _firstNonEmpty([
-        value['country_code'],
-        value['phone_country_code'],
-      ], fallback: 'US'),
+      accountId: _firstNonEmpty([value['account_id'], value['id']]),
+      countryCode: countryCodeFor(
+        code: value['country_code'],
+        country: value['country'],
+        phoneCode: value['phone_country_code'],
+      ),
     );
   }
 
@@ -459,7 +638,13 @@ class TelephoneSessionService {
       return '';
     }
 
-    for (final nestedKey in const ['data', 'item', 'result', 'session', 'room']) {
+    for (final nestedKey in const [
+      'data',
+      'item',
+      'result',
+      'session',
+      'room',
+    ]) {
       final nestedValue = value[nestedKey];
       if (nestedValue == null || identical(nestedValue, value)) {
         continue;
@@ -614,6 +799,13 @@ class TelephoneSessionDetail {
     required this.canAccept,
     required this.canEnd,
     required this.canEndTransaction,
+    required this.liveKit,
+    this.canReject = false,
+    this.canExtend = false,
+    this.canReport = false,
+    this.ringExpiresAt,
+    this.sessionEndsAt,
+    this.billing = const TelephoneSessionBilling(),
   });
 
   final String roomId;
@@ -631,6 +823,82 @@ class TelephoneSessionDetail {
   final bool canAccept;
   final bool canEnd;
   final bool canEndTransaction;
+  final bool canReject;
+  final bool canExtend;
+  final bool canReport;
+  final DateTime? ringExpiresAt;
+
+  /// When the paid hour ends, connected or not. Counted from the talent's
+  /// first answer; null before that and for older sessions.
+  final DateTime? sessionEndsAt;
+  final TelephoneSessionBilling billing;
+  final TelephoneLiveKitInfo liveKit;
+}
+
+/// Coins of a telephone or video session. Coins are held from the first answer
+/// and only go to the talent when the user finishes, the time runs out, or the
+/// 24-hour validity ends.
+class TelephoneSessionBilling {
+  const TelephoneSessionBilling({
+    this.coinStatus = 'none',
+    this.coinsHeld = 0,
+    this.packageCoinAmount,
+    this.packageDurationSeconds = 3600,
+    this.isUnderReview = false,
+    this.reportDecision = '',
+  });
+
+  /// none, held, paid or refunded.
+  final String coinStatus;
+  final int coinsHeld;
+
+  /// Price of one package today, or null when the talent has no price.
+  final int? packageCoinAmount;
+  final int packageDurationSeconds;
+  final bool isUnderReview;
+  final String reportDecision;
+}
+
+class TelephoneLiveKitInfo {
+  const TelephoneLiveKitInfo({
+    required this.enabled,
+    required this.serverUrl,
+    required this.roomName,
+    required this.tokenEndpoint,
+    required this.participantIdentity,
+    required this.audioOnly,
+  });
+
+  const TelephoneLiveKitInfo.disabled()
+    : enabled = false,
+      serverUrl = '',
+      roomName = '',
+      tokenEndpoint = '',
+      participantIdentity = '',
+      audioOnly = true;
+
+  final bool enabled;
+  final String serverUrl;
+  final String roomName;
+  final String tokenEndpoint;
+  final String participantIdentity;
+  final bool audioOnly;
+}
+
+class TelephoneLiveKitAccess {
+  const TelephoneLiveKitAccess({
+    required this.token,
+    required this.serverUrl,
+    required this.roomName,
+    required this.participantIdentity,
+    required this.audioOnly,
+  });
+
+  final String token;
+  final String serverUrl;
+  final String roomName;
+  final String participantIdentity;
+  final bool audioOnly;
 }
 
 class _TelephoneParticipant {
@@ -714,7 +982,9 @@ class TelephoneCallRealtimeClient {
     await connect();
     final socket = _socket;
     if (socket == null || !socket.connected) {
-      throw const AuthServiceException('Koneksi realtime telephone belum siap.');
+      throw const AuthServiceException(
+        'Koneksi realtime telephone belum siap.',
+      );
     }
 
     if (_joinedRooms.add(trimmedRoomId)) {
@@ -744,9 +1014,12 @@ class TelephoneCallRealtimeClient {
       'call_ringing',
       'call_accepted',
       'call_rejected',
+      'call_missed',
       'call_ended',
       'call_auto_ended',
       'call_transaction_completed',
+      'call_extended',
+      'call_reported',
     ]) {
       socket.on(event, (dynamic payload) {
         _eventController.add(
@@ -799,6 +1072,8 @@ class TelephoneCallRealtimeClient {
         payload['room_id'],
         payload['session_id'],
         TelephoneSessionService._nestedMap(payload, 'data')['room_id'],
+        // Session events carry the whole room, whose id is the room id.
+        payload['id'],
       ]);
     }
     return '';

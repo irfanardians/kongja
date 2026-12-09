@@ -3,14 +3,21 @@ import 'dart:convert';
 // Flutter translation of cocoa/src/app/pages/RegisterTalent.tsx
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/services/auth_service.dart';
+import '../../core/utils/register_rules.dart';
+import '../shared/google_signup_banner.dart';
 import '../shared/loading_splash.dart';
+import '../shared/location_picker.dart';
 import 'talent_ui_shared.dart';
 
 class RegisterTalentScreen extends StatefulWidget {
-  const RegisterTalentScreen({super.key});
+  const RegisterTalentScreen({super.key, this.google});
+
+  /// Set when finishing a "Sign in with Google" for a new account.
+  final GoogleSignup? google;
 
   @override
   State<RegisterTalentScreen> createState() => _RegisterTalentScreenState();
@@ -31,7 +38,6 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
       TextEditingController();
   final TextEditingController stageNameController = TextEditingController();
   final TextEditingController bioController = TextEditingController();
-  final TextEditingController referralController = TextEditingController();
   final TextEditingController firstNameController = TextEditingController();
   final TextEditingController lastNameController = TextEditingController();
   final TextEditingController emailController = TextEditingController();
@@ -43,11 +49,23 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
   final TextEditingController cityController = TextEditingController();
   final TextEditingController countryController = TextEditingController();
   final TextEditingController postcodeController = TextEditingController();
+  late final RegisterLocationController _location = RegisterLocationController(
+    country: countryController,
+    phoneCode: phoneCountryCodeController,
+    city: cityController,
+  )..addListener(_locationChanged);
+
+  void _locationChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
   final List<String> selectedLanguages = [];
   final List<String> selectedSpecialties = [];
 
   final List<String> availableLanguages = [
+    'Indonesian',
     'English',
     'Spanish',
     'French',
@@ -72,6 +90,19 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
     'Business',
   ];
 
+  bool get _withGoogle => widget.google != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final google = widget.google;
+    if (google != null) {
+      emailController.text = google.email;
+      firstNameController.text = google.givenName;
+      lastNameController.text = google.familyName;
+    }
+  }
+
   @override
   void dispose() {
     usernameController.dispose();
@@ -79,7 +110,6 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
     confirmPasswordController.dispose();
     stageNameController.dispose();
     bioController.dispose();
-    referralController.dispose();
     firstNameController.dispose();
     lastNameController.dispose();
     emailController.dispose();
@@ -89,12 +119,26 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
     addressController.dispose();
     cityController.dispose();
     countryController.dispose();
+    _location.dispose();
     postcodeController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (passwordController.text != confirmPasswordController.text) {
+    if (usernameController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Username is required')));
+      return;
+    }
+    if (!_withGoogle && !isStrongPassword(passwordController.text)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(passwordRuleMessage)));
+      return;
+    }
+    if (!_withGoogle &&
+        passwordController.text != confirmPasswordController.text) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Passwords do not match')));
@@ -104,6 +148,12 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Stage name is required')));
+      return;
+    }
+    if (bioController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Bio is required')));
       return;
     }
     if (selectedLanguages.isEmpty) {
@@ -119,15 +169,22 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
       return;
     }
     if (birthDateController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Birth date is required')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Birth date is required')));
+      return;
+    }
+    final birthDate = _parseBirthDate();
+    if (birthDate == null || !isOldEnough(birthDate)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(minimumAgeMessage)));
       return;
     }
     if (selectedGender.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gender is required')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Gender is required')));
       return;
     }
     if (firstNameController.text.trim().isEmpty ||
@@ -138,15 +195,17 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
       return;
     }
     if (emailController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Email is required')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Email is required')));
       return;
     }
     if (phoneCountryCodeController.text.trim().isEmpty ||
         phoneNumberController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Phone country code and number are required')),
+        const SnackBar(
+          content: Text('Phone country code and number are required'),
+        ),
       );
       return;
     }
@@ -155,7 +214,9 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
         countryController.text.trim().isEmpty ||
         postcodeController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Address, city, country, and postcode are required')),
+        const SnackBar(
+          content: Text('Address, city, country, and postcode are required'),
+        ),
       );
       return;
     }
@@ -165,34 +226,24 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
       );
       return;
     }
-    if (_identityDocumentPath == null || _identityDocumentPath!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Identity document is required')),
-      );
-      return;
-    }
-    if (_selfieVerificationPath == null || _selfieVerificationPath!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Selfie verification is required')),
-      );
-      return;
-    }
     final confirmed = await _showConfirmationDialog(
       title: 'Konfirmasi Register',
       message: 'Apakah Anda yakin ingin membuat akun talent ini?',
     );
-    if (confirmed != true) {
+    if (confirmed != true || !mounted) {
       return;
     }
 
+    final RegisterResult result;
     try {
-      await AppLoadingOverlay.of(context).run<void>(() async {
-        await AuthService.registerTalent(
+      result = await AppLoadingOverlay.of(context).run<RegisterResult>(
+        () => AuthService.registerTalent(
           fields: _buildRegisterPayload(),
-          identityDocumentPath: _identityDocumentPath!,
-          selfieVerificationPath: _selfieVerificationPath!,
-        );
-      }, message: 'Membuat akun talent...');
+          identityDocumentPath: _identityDocumentPath,
+          selfieVerificationPath: _selfieVerificationPath,
+        ),
+        message: 'Membuat akun talent...',
+      );
     } on AuthServiceException catch (error) {
       if (!mounted) {
         return;
@@ -219,10 +270,22 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
       return;
     }
 
+    // Signed up with Google: the account is active and signed in.
+    if (result.login != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Akun talent berhasil dibuat.')),
+      );
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        '/talent-home',
+        (route) => false,
+      );
+      return;
+    }
+
     await _showRegisterResultDialog(
-      title: 'Verifikasi Email Dikirim',
-      message:
-          'Verifikasi sudah dikirim ke email Anda. Mohon verifikasi terlebih dahulu agar akun bisa aktif.',
+      title: result.title,
+      message: result.message,
     );
 
     if (!mounted) {
@@ -279,6 +342,8 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                 padding: const EdgeInsets.all(24),
                 child: Column(
                   children: [
+                    if (widget.google != null)
+                      GoogleSignupBanner(signup: widget.google!),
                     TalentSectionCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -298,77 +363,80 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                               Icons.person_outline_rounded,
                             ),
                           ),
-                          const SizedBox(height: 14),
-                          TextField(
-                            controller: passwordController,
-                            obscureText: !showPassword,
-                            onChanged: (_) => setState(() {}),
-                            decoration:
-                                _inputDecoration(
-                                  'Password',
-                                  Icons.lock_outline_rounded,
-                                ).copyWith(
-                                  suffixIcon: IconButton(
-                                    onPressed: () => setState(
-                                      () => showPassword = !showPassword,
-                                    ),
-                                    icon: Icon(
-                                      showPassword
-                                          ? Icons.visibility_off_rounded
-                                          : Icons.visibility_rounded,
-                                    ),
-                                  ),
-                                ),
-                          ),
-                          const SizedBox(height: 14),
-                          TextField(
-                            controller: confirmPasswordController,
-                            obscureText: !showConfirmPassword,
-                            onChanged: (_) => setState(() {}),
-                            decoration:
-                                _inputDecoration(
-                                  'Confirm Password',
-                                  Icons.lock_outline_rounded,
-                                ).copyWith(
-                                  suffixIcon: IconButton(
-                                    onPressed: () => setState(
-                                      () => showConfirmPassword =
-                                          !showConfirmPassword,
-                                    ),
-                                    icon: Icon(
-                                      showConfirmPassword
-                                          ? Icons.visibility_off_rounded
-                                          : Icons.visibility_rounded,
+                          // Google sign-ups have no password.
+                          if (!_withGoogle) ...[
+                            const SizedBox(height: 14),
+                            TextField(
+                              controller: passwordController,
+                              obscureText: !showPassword,
+                              onChanged: (_) => setState(() {}),
+                              decoration:
+                                  _inputDecoration(
+                                    'Password',
+                                    Icons.lock_outline_rounded,
+                                  ).copyWith(
+                                    suffixIcon: IconButton(
+                                      onPressed: () => setState(
+                                        () => showPassword = !showPassword,
+                                      ),
+                                      icon: Icon(
+                                        showPassword
+                                            ? Icons.visibility_off_rounded
+                                            : Icons.visibility_rounded,
+                                      ),
                                     ),
                                   ),
-                                ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Icon(
-                                passwordsMatch
-                                    ? Icons.check_circle
-                                    : Icons.error_outline_rounded,
-                                size: 14,
-                                color: passwordsMatch
-                                    ? const Color(0xFF2FA655)
-                                    : const Color(0xFFD94B58),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                passwordsMatch
-                                    ? 'Passwords match'
-                                    : 'Passwords do not match',
-                                style: TextStyle(
-                                  fontSize: 12,
+                            ),
+                            const SizedBox(height: 14),
+                            TextField(
+                              controller: confirmPasswordController,
+                              obscureText: !showConfirmPassword,
+                              onChanged: (_) => setState(() {}),
+                              decoration:
+                                  _inputDecoration(
+                                    'Confirm Password',
+                                    Icons.lock_outline_rounded,
+                                  ).copyWith(
+                                    suffixIcon: IconButton(
+                                      onPressed: () => setState(
+                                        () => showConfirmPassword =
+                                            !showConfirmPassword,
+                                      ),
+                                      icon: Icon(
+                                        showConfirmPassword
+                                            ? Icons.visibility_off_rounded
+                                            : Icons.visibility_rounded,
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Icon(
+                                  passwordsMatch
+                                      ? Icons.check_circle
+                                      : Icons.error_outline_rounded,
+                                  size: 14,
                                   color: passwordsMatch
                                       ? const Color(0xFF2FA655)
                                       : const Color(0xFFD94B58),
                                 ),
-                              ),
-                            ],
-                          ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  passwordsMatch
+                                      ? 'Passwords match'
+                                      : 'Passwords do not match',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: passwordsMatch
+                                        ? const Color(0xFF2FA655)
+                                        : const Color(0xFFD94B58),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -416,6 +484,10 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           TextField(
                             controller: bioController,
                             maxLines: 4,
+                            onChanged: (_) => setState(() {}),
+                            inputFormatters: [
+                              LengthLimitingTextInputFormatter(500),
+                            ],
                             decoration: _inputDecoration(
                               'Bio / Description',
                               Icons.person_outline_rounded,
@@ -433,19 +505,15 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             ),
                           ),
                           const SizedBox(height: 14),
-                          TextField(
-                            controller: referralController,
-                            decoration: _inputDecoration(
-                              'Referral Agency (Optional)',
-                              Icons.business_rounded,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
                           DropdownButtonFormField<String>(
                             value: selectedYearsOfExperience.isEmpty
                                 ? null
                                 : selectedYearsOfExperience,
                             items: const [
+                              DropdownMenuItem(
+                                value: '0',
+                                child: Text('Less than 1 year'),
+                              ),
                               DropdownMenuItem(
                                 value: '1',
                                 child: Text('1 year'),
@@ -494,7 +562,9 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           ),
                           const SizedBox(height: 14),
                           DropdownButtonFormField<String>(
-                            value: selectedGender.isEmpty ? null : selectedGender,
+                            value: selectedGender.isEmpty
+                                ? null
+                                : selectedGender,
                             items: const [
                               DropdownMenuItem(
                                 value: 'Male',
@@ -541,13 +611,15 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             readOnly: true,
                             onTap: _pickBirthDate,
                             decoration: _inputDecoration(
-                              'Birth Date (DD/MM/YYYY)',
+                              'Birth Date (18+)',
                               Icons.calendar_today_rounded,
                             ),
                           ),
                           const SizedBox(height: 14),
                           TextField(
                             controller: emailController,
+                            // The email Google proved.
+                            readOnly: _withGoogle,
                             keyboardType: TextInputType.emailAddress,
                             decoration: _inputDecoration(
                               'Email Address',
@@ -556,11 +628,29 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           ),
                           const SizedBox(height: 14),
                           TextField(
+                            controller: countryController,
+                            readOnly: true,
+                            onTap: () => _location.pickCountry(context),
+                            decoration:
+                                _inputDecoration(
+                                  'Country',
+                                  Icons.public_rounded,
+                                ).copyWith(
+                                  suffixIcon: const Icon(
+                                    Icons.keyboard_arrow_down,
+                                  ),
+                                ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
                             controller: phoneCountryCodeController,
-                            decoration: _inputDecoration(
-                              'Phone Country Code',
-                              Icons.add_call,
-                            ),
+                            decoration:
+                                _inputDecoration(
+                                  'Phone Country Code',
+                                  Icons.add_call,
+                                ).copyWith(
+                                  helperText: 'Terisi otomatis dari negara.',
+                                ),
                           ),
                           const SizedBox(height: 14),
                           TextField(
@@ -588,27 +678,28 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           ),
                           const SizedBox(height: 14),
                           TextField(
+                            controller: cityController,
+                            readOnly: true,
+                            onTap: () => _location.pickCity(context),
+                            decoration:
+                                _inputDecoration(
+                                  _location.selectedCountry == null
+                                      ? 'City (pilih negara dulu)'
+                                      : 'City',
+                                  Icons.location_city_outlined,
+                                ).copyWith(
+                                  suffixIcon: const Icon(
+                                    Icons.keyboard_arrow_down,
+                                  ),
+                                ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
                             controller: addressController,
                             maxLines: 3,
                             decoration: _inputDecoration(
                               'Address',
                               Icons.home_outlined,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          TextField(
-                            controller: cityController,
-                            decoration: _inputDecoration(
-                              'City',
-                              Icons.location_city_outlined,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          TextField(
-                            controller: countryController,
-                            decoration: _inputDecoration(
-                              'Country',
-                              Icons.public_rounded,
                             ),
                           ),
                           const SizedBox(height: 14),
@@ -710,17 +801,21 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           const SizedBox(height: 14),
                           _uploadTile(
                             Icons.badge_outlined,
-                            'Upload Identity Card',
-                            'Required for verification',
-                            selectedLabel: _selectedFileName(_identityDocumentPath),
+                            'Upload Identity Card (Optional)',
+                            'Used for verification',
+                            selectedLabel: _selectedFileName(
+                              _identityDocumentPath,
+                            ),
                             onPressed: _pickIdentityDocument,
                           ),
                           const SizedBox(height: 12),
                           _uploadTile(
                             Icons.camera_alt_rounded,
-                            'Upload Selfie Verification',
+                            'Upload Selfie Verification (Optional)',
                             'Take a selfie holding your ID',
-                            selectedLabel: _selectedFileName(_selfieVerificationPath),
+                            selectedLabel: _selectedFileName(
+                              _selfieVerificationPath,
+                            ),
                             onPressed: _pickSelfieVerification,
                           ),
                         ],
@@ -779,7 +874,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
       context: context,
       initialDate: initialDate,
       firstDate: DateTime(1900),
-      lastDate: DateTime.now(),
+      lastDate: latestAllowedBirthDate(),
     );
 
     if (picked == null) {
@@ -798,11 +893,12 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
   Map<String, String> _buildRegisterPayload() {
     return {
       'username': usernameController.text.trim(),
-      'password': passwordController.text,
-      'confirm_password': confirmPasswordController.text,
+      if (!_withGoogle) 'password': passwordController.text,
+      if (!_withGoogle) 'confirm_password': confirmPasswordController.text,
+      if (widget.google != null)
+        'google_signup_token': widget.google!.signupToken,
       'stage_name': stageNameController.text.trim(),
       'bio': bioController.text.trim(),
-      'referral_agency': referralController.text.trim(),
       'years_of_experience': selectedYearsOfExperience,
       'first_name': firstNameController.text.trim(),
       'last_name': lastNameController.text.trim(),

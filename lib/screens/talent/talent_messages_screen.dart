@@ -1,11 +1,14 @@
+import 'package:kongja/core/utils/country_code.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/services/chat_notification_service.dart';
 import '../../core/services/chat_service.dart';
 import '../../core/services/telephone_session_service.dart';
-import '../shared/activity_session_screen.dart';
+import '../../core/services/video_session_service.dart';
 import '../shared/telephone_session_screen.dart';
+import '../shared/video_session_screen.dart';
 import '../user/user_ui_shared.dart';
 import '../shared/loading_splash.dart';
 import 'talent_chat_screen.dart';
@@ -28,6 +31,7 @@ class _TalentActivity {
     this.remainingLabel,
     this.chatSession,
     this.telephoneSession,
+    this.videoSession,
   });
 
   final int id;
@@ -43,6 +47,7 @@ class _TalentActivity {
   final String? remainingLabel;
   final ChatSessionSummary? chatSession;
   final TelephoneSessionListItem? telephoneSession;
+  final TelephoneSessionListItem? videoSession;
 }
 
 class TalentMessagesScreen extends StatefulWidget {
@@ -61,50 +66,8 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
   Timer? _refreshTimer;
   List<ChatSessionSummary> _chatSessions = const [];
   List<TelephoneSessionListItem> _telephoneSessions = const [];
+  List<TelephoneSessionListItem> _videoSessions = const [];
   bool _isLoadingSessions = false;
-
-  final activities = const [
-    _TalentActivity(
-      id: 2,
-      name: 'Mike Chen',
-      message: 'Phone call still running.',
-      time: '15 min ago',
-      avatar:
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100',
-      unread: 1,
-      status: 'active',
-      lastEarning: '35 coins',
-      type: _TalentActivityType.phone,
-      countryCode: 'US',
-      remainingLabel: '8 min left',
-    ),
-    _TalentActivity(
-      id: 3,
-      name: 'Emma Wilson',
-      message: 'Video session is live now.',
-      time: '1 hr ago',
-      avatar:
-          'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100',
-      unread: 0,
-      status: 'active',
-      lastEarning: '120 coins',
-      type: _TalentActivityType.video,
-      countryCode: 'GB',
-      remainingLabel: '14 min left',
-    ),
-    _TalentActivity(
-      id: 5,
-      name: 'Lisa Anderson',
-      message: 'Thanks for your time',
-      time: '3 hrs ago',
-      avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100',
-      unread: 0,
-      status: 'archived',
-      lastEarning: '95 coins',
-      type: _TalentActivityType.video,
-      countryCode: 'CA',
-    ),
-  ];
 
   @override
   void initState() {
@@ -125,10 +88,37 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
       _loadActivities(forceRefresh: true);
     });
     unawaited(ChatService.realtime.connect());
+    ChatNotificationService.pendingChatRoom.addListener(_openPendingChatRoom);
+  }
+
+  /// Room the last refresh was made for, so a missing room reloads only once.
+  String _pendingRefreshedFor = '';
+
+  /// Opens the chat a notification was tapped for, once the list has it.
+  void _openPendingChatRoom() {
+    final roomId = ChatNotificationService.pendingChatRoom.value ?? '';
+    if (roomId.isEmpty || !mounted) {
+      return;
+    }
+    final session = _chatSessions
+        .where((item) => item.roomId == roomId)
+        .firstOrNull;
+    if (session == null) {
+      if (_pendingRefreshedFor != roomId) {
+        _pendingRefreshedFor = roomId;
+        unawaited(_loadActivities(forceRefresh: true));
+      }
+      return;
+    }
+    ChatNotificationService.pendingChatRoom.value = null;
+    unawaited(_handleActivityTap(_chatActivityFromSession(session)));
   }
 
   @override
   void dispose() {
+    ChatNotificationService.pendingChatRoom.removeListener(
+      _openPendingChatRoom,
+    );
     WidgetsBinding.instance.removeObserver(_lifecycleObserver);
     talentTabRouteNotifier.removeListener(_handleTabVisibilityChanged);
     _sessionSubscription?.cancel();
@@ -138,12 +128,14 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
   }
 
   late final WidgetsBindingObserver _lifecycleObserver =
-      _TalentMessagesLifecycleObserver(onResumed: () {
-        if (!mounted) {
-          return;
-        }
-        _loadActivities(forceRefresh: true);
-      });
+      _TalentMessagesLifecycleObserver(
+        onResumed: () {
+          if (!mounted) {
+            return;
+          }
+          _loadActivities(forceRefresh: true);
+        },
+      );
 
   void _handleTabVisibilityChanged() {
     if (!mounted || talentTabRouteNotifier.value != '/talent-messages') {
@@ -155,12 +147,18 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
   Future<void> _loadActivities({bool forceRefresh = false}) async {
     setState(() => _isLoadingSessions = true);
     try {
-      final results = await Future.wait<dynamic>([
-        ChatService.getChatSessions(forceRefresh: forceRefresh),
-        TelephoneSessionService.getSessions(forceRefresh: forceRefresh),
-      ]);
-      final sessions = results[0] as List<ChatSessionSummary>;
-      final telephoneSessions = results[1] as List<TelephoneSessionListItem>;
+      // Each list loads on its own: one failing must not hide the others.
+      final (sessions, telephoneSessions, videoSessions) = await (
+        ChatService.getChatSessions(
+          forceRefresh: forceRefresh,
+        ).catchError((Object _) => _chatSessions),
+        TelephoneSessionService.getSessions(
+          forceRefresh: forceRefresh,
+        ).catchError((Object _) => _telephoneSessions),
+        VideoSessionService.getVideoSessions(
+          forceRefresh: forceRefresh,
+        ).catchError((Object _) => _videoSessions),
+      ).wait;
       if (!mounted) {
         return;
       }
@@ -168,8 +166,10 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
       setState(() {
         _chatSessions = sessions;
         _telephoneSessions = telephoneSessions;
+        _videoSessions = videoSessions;
         _isLoadingSessions = false;
       });
+      _openPendingChatRoom();
     } catch (_) {
       if (!mounted) {
         return;
@@ -180,9 +180,9 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
 
   _TalentActivity _chatActivityFromSession(ChatSessionSummary session) {
     final normalizedStatus = session.status.trim().toLowerCase();
-    final isOpenable = session.isActiveNow;
+    final isOpenable = session.isOpen;
 
-    final statusLabel = !session.isActiveNow
+    final statusLabel = !isOpenable
         ? 'Chat expired'
         : switch (normalizedStatus) {
             'pending' => 'Menunggu balasan talent',
@@ -208,9 +208,7 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
       status: isOpenable ? 'active' : 'archived',
       lastEarning: isOpenable ? 'Realtime chat' : 'Expired chat',
       type: _activityTypeFromChannel(session.channelType),
-      countryCode: session.counterpartCountryCode.trim().isNotEmpty
-          ? session.counterpartCountryCode.trim().toUpperCase()
-          : 'US',
+      countryCode: countryCodeFor(code: session.counterpartCountryCode),
       remainingLabel: statusLabel,
       chatSession: session,
     );
@@ -228,10 +226,14 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
     }
   }
 
-  _TalentActivity _telephoneActivityFromSession(TelephoneSessionListItem session) {
+  _TalentActivity _telephoneActivityFromSession(
+    TelephoneSessionListItem session,
+  ) {
     final now = DateTime.now();
-    final isExpired = session.validUntil != null && now.isAfter(session.validUntil!);
-    final isCompleted = session.status.trim().toLowerCase() == 'completed' ||
+    final isExpired =
+        session.validUntil != null && now.isAfter(session.validUntil!);
+    final isCompleted =
+        session.status.trim().toLowerCase() == 'completed' ||
         session.closedReason.trim().toLowerCase() == 'manual_end_transaction';
     final isArchived = isExpired || isCompleted;
 
@@ -239,11 +241,12 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
       'ringing' => 'User sedang memanggil.',
       'ongoing' => 'Telephone call sedang aktif.',
       'ended' => 'Panggilan selesai, kuota masih tersisa.',
-      _ => isArchived
-          ? 'Sesi telephone sudah tidak aktif.'
-          : (session.status.trim().toLowerCase() == 'pending'
-                ? 'Menunggu konfirmasi talent.'
-                : 'Sesi telephone siap dipakai.'),
+      _ =>
+        isArchived
+            ? 'Sesi telephone sudah tidak aktif.'
+            : (session.status.trim().toLowerCase() == 'pending'
+                  ? 'Menunggu konfirmasi talent.'
+                  : 'Sesi telephone siap dipakai.'),
     };
 
     return _TalentActivity(
@@ -258,13 +261,52 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
       status: isArchived ? 'archived' : 'active',
       lastEarning: isArchived ? 'Telephone archived' : 'Telephone session',
       type: _TalentActivityType.phone,
-      countryCode: session.counterpartCountryCode.trim().isNotEmpty
-          ? session.counterpartCountryCode.trim().toUpperCase()
-          : 'US',
+      countryCode: countryCodeFor(code: session.counterpartCountryCode),
       remainingLabel: isExpired
           ? 'Sesi hangus 24 jam'
           : 'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
       telephoneSession: session,
+    );
+  }
+
+  _TalentActivity _videoActivityFromSession(TelephoneSessionListItem session) {
+    final now = DateTime.now();
+    final isExpired =
+        session.validUntil != null && now.isAfter(session.validUntil!);
+    final isCompleted =
+        session.status.trim().toLowerCase() == 'completed' ||
+        session.closedReason.trim().toLowerCase() == 'manual_end_transaction';
+    final isArchived = isExpired || isCompleted;
+
+    final message = switch (session.callStatus.trim().toLowerCase()) {
+      'ringing' => 'User sedang memanggil video call.',
+      'ongoing' => 'Video call sedang aktif.',
+      'ended' => 'Video call selesai, kuota masih tersisa.',
+      _ =>
+        isArchived
+            ? 'Sesi video sudah tidak aktif.'
+            : (session.status.trim().toLowerCase() == 'pending'
+                  ? 'Menunggu konfirmasi talent.'
+                  : 'Sesi video siap dipakai.'),
+    };
+
+    return _TalentActivity(
+      id: session.roomId.hashCode,
+      name: session.counterpartName.trim().isNotEmpty
+          ? session.counterpartName
+          : 'Video User',
+      message: message,
+      time: _activityTimeLabel(session.updatedAt),
+      avatar: session.counterpartAvatarUrl,
+      unread: 0,
+      status: isArchived ? 'archived' : 'active',
+      lastEarning: isArchived ? 'Video archived' : 'Video session',
+      type: _TalentActivityType.video,
+      countryCode: countryCodeFor(code: session.counterpartCountryCode),
+      remainingLabel: isExpired
+          ? 'Sesi hangus 24 jam'
+          : 'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
+      videoSession: session,
     );
   }
 
@@ -302,7 +344,9 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
         if (telephoneSession == null) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Session telephone untuk aktivitas ini belum tersedia.'),
+              content: Text(
+                'Session telephone untuk aktivitas ini belum tersedia.',
+              ),
             ),
           );
           return;
@@ -322,19 +366,31 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
         }
         await _loadActivities(forceRefresh: true);
       case _TalentActivityType.video:
+        final videoSession = activity.videoSession;
+        if (videoSession == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Session video untuk aktivitas ini belum tersedia.',
+              ),
+            ),
+          );
+          return;
+        }
         await Navigator.of(context).push(
           buildLoadingSplashRoute<void>(
             settings: const RouteSettings(name: '/talent-video-session'),
-            builder: (context) => ActivitySessionScreen(
-              peerName: activity.name,
-              peerAvatar: activity.avatar,
-              sessionMode: ActivitySessionMode.video,
-              contextLabel: 'Video session with ${activity.name}',
-              statusLabel: 'Video call is active',
-              trailingLabel: activity.lastEarning,
+            builder: (context) => VideoSessionScreen(
+              roomId: videoSession.roomId,
+              fallbackPeerName: activity.name,
+              fallbackPeerAvatar: activity.avatar,
             ),
           ),
         );
+        if (!mounted) {
+          return;
+        }
+        await _loadActivities(forceRefresh: true);
     }
   }
 
@@ -405,9 +461,9 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
   Widget build(BuildContext context) {
     final query = _searchController.text.toLowerCase();
     final allActivities = <_TalentActivity>[
+      ..._videoSessions.map(_videoActivityFromSession),
       ..._telephoneSessions.map(_telephoneActivityFromSession),
       ..._chatSessions.map(_chatActivityFromSession),
-      ...activities.where((activity) => activity.type != _TalentActivityType.phone),
     ];
     final filtered = allActivities.where((activity) {
       final matchesTab = activeTab == 'all' || activity.status == activeTab;
@@ -495,8 +551,7 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
                       ? const Center(child: CircularProgressIndicator())
                       : filtered.isEmpty
                       ? RefreshIndicator(
-                            onRefresh: () =>
-                              _loadActivities(forceRefresh: true),
+                          onRefresh: () => _loadActivities(forceRefresh: true),
                           child: ListView(
                             padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                             children: const [
@@ -511,8 +566,7 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
                           ),
                         )
                       : RefreshIndicator(
-                            onRefresh: () =>
-                              _loadActivities(forceRefresh: true),
+                          onRefresh: () => _loadActivities(forceRefresh: true),
                           child: ListView.separated(
                             padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                             itemCount: filtered.length,

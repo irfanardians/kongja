@@ -11,10 +11,16 @@
 import 'package:flutter/material.dart';
 
 import '../../core/services/auth_service.dart';
+import '../../core/utils/register_rules.dart';
+import '../shared/google_signup_banner.dart';
 import '../shared/loading_splash.dart';
+import '../shared/location_picker.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.google});
+
+  /// Set when finishing a "Sign in with Google" for a new account.
+  final GoogleSignup? google;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -37,6 +43,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController _countryController = TextEditingController();
   final TextEditingController _cityController = TextEditingController();
   final TextEditingController _postcodeController = TextEditingController();
+  late final RegisterLocationController _location = RegisterLocationController(
+    country: _countryController,
+    phoneCode: _phoneCountryCodeController,
+    city: _cityController,
+  );
 
   // Semua field register
   String username = '';
@@ -82,6 +93,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _bindController(_postcodeController, (value) => postcode = value);
 
     phoneCountryCode = _phoneCountryCodeController.text;
+    _location.addListener(_locationChanged);
+
+    final google = widget.google;
+    if (google != null) {
+      _emailController.text = google.email;
+      _firstNameController.text = google.givenName;
+      _lastNameController.text = google.familyName;
+      _callNameController.text = google.givenName;
+    }
+  }
+
+  bool get _withGoogle => widget.google != null;
+
+  void _locationChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   void _bindController(
@@ -114,7 +142,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   DateTime _initialDateOfBirth() {
-    return DateTime.tryParse(dateOfBirth) ?? DateTime.now();
+    return DateTime.tryParse(dateOfBirth) ?? DateTime(2000, 1, 1);
   }
 
   @override
@@ -132,6 +160,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _addressController.dispose();
     _countryController.dispose();
     _cityController.dispose();
+    _location.dispose();
     _postcodeController.dispose();
     super.dispose();
   }
@@ -149,12 +178,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
       title: 'Konfirmasi Register',
       message: 'Apakah Anda yakin ingin membuat akun ini?',
     );
-    if (confirmed != true) {
+    if (confirmed != true || !mounted) {
       return;
     }
 
     try {
-      await AppLoadingOverlay.of(context).run<void>(
+      final result = await AppLoadingOverlay.of(context).run<RegisterResult>(
         () => AuthService.registerUser(_buildRegisterPayload()),
         message: 'Membuat akun user...',
       );
@@ -163,10 +192,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
         return;
       }
 
+      // Signed up with Google: the account is active and signed in.
+      if (result.login != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Akun berhasil dibuat. Selamat datang!'),
+          ),
+        );
+        Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+        return;
+      }
+
       await _showRegisterResultDialog(
-        title: 'Verifikasi Email Dikirim',
-        message:
-            'Verifikasi sudah dikirim ke email Anda. Mohon verifikasi terlebih dahulu agar akun bisa aktif.',
+        title: result.title,
+        message: result.message,
       );
 
       if (!mounted) {
@@ -193,10 +232,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Map<String, dynamic> _buildRegisterPayload() {
+    final google = widget.google;
     return {
       'username': username.trim(),
-      'password': password,
-      'confirm_password': confirmPassword,
+      if (google == null) 'password': password,
+      if (google == null) 'confirm_password': confirmPassword,
+      if (google != null) 'google_signup_token': google.signupToken,
       'first_name': firstName.trim(),
       'last_name': lastName.trim(),
       'call_name': callName.trim(),
@@ -232,8 +273,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   String? _validateForm() {
     if (username.trim().isEmpty ||
-        password.isEmpty ||
-        confirmPassword.isEmpty ||
+        (!_withGoogle && (password.isEmpty || confirmPassword.isEmpty)) ||
         firstName.trim().isEmpty ||
         lastName.trim().isEmpty ||
         callName.trim().isEmpty ||
@@ -249,8 +289,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return 'Semua field wajib diisi.';
     }
 
-    if (password != confirmPassword) {
+    if (!_withGoogle && !isStrongPassword(password)) {
+      return passwordRuleMessage;
+    }
+
+    if (!_withGoogle && password != confirmPassword) {
       return 'Passwords do not match!';
+    }
+
+    final birthDate = DateTime.tryParse(dateOfBirth);
+    if (birthDate == null || !isOldEnough(birthDate)) {
+      return minimumAgeMessage;
     }
 
     if (!agree) {
@@ -385,6 +434,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (widget.google != null)
+                          GoogleSignupBanner(signup: widget.google!),
                         // Account Credentials
                         Container(
                           decoration: BoxDecoration(
@@ -411,33 +462,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 required: true,
                                 hint: 'Choose a username',
                               ),
-                              const SizedBox(height: 12),
+                              // Google sign-ups have no password.
+                              if (!_withGoogle) const SizedBox(height: 12),
                               // Password
-                              _buildPasswordField(
-                                label: 'Password',
-                                controller: _passwordController,
-                                onChanged: (_) => setState(() {}),
-                                show: showPassword,
-                                toggleShow: () => setState(
-                                  () => showPassword = !showPassword,
+                              if (!_withGoogle)
+                                _buildPasswordField(
+                                  label: 'Password',
+                                  controller: _passwordController,
+                                  onChanged: (_) => setState(() {}),
+                                  show: showPassword,
+                                  toggleShow: () => setState(
+                                    () => showPassword = !showPassword,
+                                  ),
+                                  required: true,
+                                  hint: 'Enter password',
                                 ),
-                                required: true,
-                                hint: 'Enter password',
-                              ),
-                              const SizedBox(height: 12),
+                              if (!_withGoogle) const SizedBox(height: 12),
                               // Confirm Password
-                              _buildPasswordField(
-                                label: 'Confirm Password',
-                                controller: _confirmPasswordController,
-                                onChanged: (_) => setState(() {}),
-                                show: showConfirmPassword,
-                                toggleShow: () => setState(
-                                  () => showConfirmPassword =
-                                      !showConfirmPassword,
+                              if (!_withGoogle)
+                                _buildPasswordField(
+                                  label: 'Confirm Password',
+                                  controller: _confirmPasswordController,
+                                  onChanged: (_) => setState(() {}),
+                                  show: showConfirmPassword,
+                                  toggleShow: () => setState(
+                                    () => showConfirmPassword =
+                                        !showConfirmPassword,
+                                  ),
+                                  required: true,
+                                  hint: 'Re-enter password',
                                 ),
-                                required: true,
-                                hint: 'Re-enter password',
-                              ),
                               if (password.isNotEmpty &&
                                   confirmPassword.isNotEmpty &&
                                   password != confirmPassword)
@@ -572,16 +626,28 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 required: true,
                                 hint: 'DD/MM/YYYY',
                                 isDate: true,
-                                helper: 'Cannot be changed later',
+                                helper:
+                                    'Minimum age is 18. Cannot be changed later',
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
                                 label: 'Email Address',
                                 controller: _emailController,
+                                readOnly: _withGoogle,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.email_outlined,
                                 required: true,
                                 hint: 'Enter your email',
+                              ),
+                              const SizedBox(height: 12),
+                              _buildTextField(
+                                label: 'Country',
+                                controller: _countryController,
+                                onChanged: (_) => setState(() {}),
+                                icon: Icons.public,
+                                required: true,
+                                hint: 'Pilih negara',
+                                onTap: () => _location.pickCountry(context),
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
@@ -591,6 +657,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 icon: Icons.add_call,
                                 required: true,
                                 hint: 'Contoh: +62',
+                                helper: 'Terisi otomatis dari negara.',
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
@@ -625,6 +692,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ),
                               const SizedBox(height: 16),
                               _buildTextField(
+                                label: 'City',
+                                controller: _cityController,
+                                onChanged: (_) => setState(() {}),
+                                icon: Icons.location_city,
+                                required: true,
+                                hint: _location.selectedCountry == null
+                                    ? 'Pilih negara dulu'
+                                    : 'Pilih kota',
+                                onTap: () => _location.pickCity(context),
+                              ),
+                              const SizedBox(height: 12),
+                              _buildTextField(
                                 label: 'Address',
                                 controller: _addressController,
                                 onChanged: (_) => setState(() {}),
@@ -632,24 +711,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 required: true,
                                 hint: 'Enter your full address',
                                 isMultiline: true,
-                              ),
-                              const SizedBox(height: 12),
-                              _buildTextField(
-                                label: 'City',
-                                controller: _cityController,
-                                onChanged: (_) => setState(() {}),
-                                icon: Icons.location_city,
-                                required: true,
-                                hint: 'Enter your city',
-                              ),
-                              const SizedBox(height: 12),
-                              _buildTextField(
-                                label: 'Country',
-                                controller: _countryController,
-                                onChanged: (_) => setState(() {}),
-                                icon: Icons.public,
-                                required: true,
-                                hint: 'Enter your country',
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
@@ -792,6 +853,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
     String? helper,
     bool isMultiline = false,
     bool isDate = false,
+    VoidCallback? onTap,
+    bool readOnly = false,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -829,7 +892,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           context: context,
                           initialDate: _initialDateOfBirth(),
                           firstDate: DateTime(1900),
-                          lastDate: DateTime(2100),
+                          lastDate: latestAllowedBirthDate(),
                         );
                         if (picked != null) {
                           _setDateOfBirth(picked);
@@ -837,9 +900,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         }
                       },
                     )
+                  : onTap != null
+                  ? TextField(
+                      controller: controller,
+                      readOnly: true,
+                      onTap: onTap,
+                      decoration: InputDecoration(
+                        hintText: hint,
+                        border: InputBorder.none,
+                        suffixIcon: const Icon(Icons.keyboard_arrow_down),
+                      ),
+                    )
                   : TextField(
                       controller: controller,
                       onChanged: onChanged,
+                      readOnly: readOnly,
                       decoration: InputDecoration(
                         hintText: hint,
                         border: InputBorder.none,

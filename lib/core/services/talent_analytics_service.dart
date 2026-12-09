@@ -1,0 +1,207 @@
+import 'api_client.dart';
+
+/// Coins a talent received on one WIB day.
+class DailyEarning {
+  const DailyEarning(this.date, this.coins);
+
+  final DateTime date;
+  final int coins;
+}
+
+/// One condition of a tier, written by the server: new kinds of conditions
+/// show up here without an app update.
+class TierCondition {
+  const TierCondition({
+    required this.key,
+    required this.label,
+    required this.current,
+    required this.target,
+    required this.unit,
+    required this.met,
+  });
+
+  final String key;
+  final String label;
+  final num current;
+  final num target;
+  final String unit;
+  final bool met;
+
+  static TierCondition? tryParse(Object? json) {
+    if (json is! Map) {
+      return null;
+    }
+    final label = json['label']?.toString() ?? '';
+    if (label.isEmpty) {
+      return null;
+    }
+    return TierCondition(
+      key: json['key']?.toString() ?? '',
+      label: label,
+      current: (json['current'] as num?) ?? 0,
+      target: (json['target'] as num?) ?? 0,
+      unit: json['unit']?.toString() ?? '',
+      met: json['met'] == true,
+    );
+  }
+}
+
+/// What a talent needs for one tier. [matchAll]: every condition, otherwise
+/// any one is enough. Not [decided] yet: no conditions.
+class TierRequirement {
+  const TierRequirement({
+    required this.level,
+    required this.decided,
+    required this.reached,
+    required this.met,
+    this.memberDays,
+    this.coinsLast30Days,
+    this.conditions = const [],
+    this.matchAll = false,
+    this.note,
+  });
+
+  /// From the server. Empty from an older server: use the two fields above.
+  final List<TierCondition> conditions;
+  final bool matchAll;
+  final String? note;
+
+  final String level;
+  final bool decided;
+
+  /// The talent is already at this tier or above.
+  final bool reached;
+  final bool met;
+  final int? memberDays;
+  final int? coinsLast30Days;
+
+  factory TierRequirement.fromJson(Map<String, dynamic> json) =>
+      TierRequirement(
+        level: json['level']?.toString() ?? '',
+        decided: json['decided'] == true,
+        reached: json['reached'] == true,
+        met: json['met'] == true,
+        memberDays: (json['member_days'] as num?)?.toInt(),
+        coinsLast30Days: (json['coins_last_30_days'] as num?)?.toInt(),
+        conditions: [
+          for (final item in (json['conditions'] as List? ?? const []))
+            ?TierCondition.tryParse(item),
+        ],
+        matchAll: json['match'] == 'all',
+        note: switch (json['note']?.toString().trim()) {
+          final String text when text.isNotEmpty => text,
+          _ => null,
+        },
+      );
+}
+
+/// Whose coins they are: the talent's own, and what went to its agency.
+class TalentCoins {
+  const TalentCoins({
+    this.personalBalance = 0,
+    this.pendingWithdraw = 0,
+    this.personalLast30Days = 0,
+    this.agencyLast30Days = 0,
+    this.agencyName,
+  });
+
+  /// The talent's own coins, theirs to withdraw.
+  final int personalBalance;
+  final int pendingWithdraw;
+  final int personalLast30Days;
+
+  /// Earned in the last 30 days but paid to the agency.
+  final int agencyLast30Days;
+
+  /// Null: a personal talent.
+  final String? agencyName;
+
+  bool get inAgency => agencyName != null;
+
+  factory TalentCoins.fromJson(Object? json) {
+    if (json is! Map) {
+      return const TalentCoins();
+    }
+    final agency = json['agency'];
+    final name = agency is Map ? agency['agency_name']?.toString() : null;
+    int number(Object? value) => (value as num?)?.toInt() ?? 0;
+    return TalentCoins(
+      personalBalance: number(json['personal_balance']),
+      pendingWithdraw: number(json['pending_withdraw']),
+      personalLast30Days: number(json['personal_last_30_days']),
+      agencyLast30Days: number(json['agency_last_30_days']),
+      agencyName: name == null || name.trim().isEmpty ? null : name,
+    );
+  }
+}
+
+class TalentAnalytics {
+  const TalentAnalytics({
+    this.coins = const TalentCoins(),
+    required this.week,
+    required this.month,
+    required this.currentLevel,
+    required this.memberDays,
+    required this.coinsLast30Days,
+    required this.requirements,
+    this.keep,
+  });
+
+  /// What it takes to stay in the current tier. Null: it never drops.
+  final TierCondition? keep;
+
+  /// The last 7 and 30 days, oldest first; today is last.
+  final List<DailyEarning> week;
+  final List<DailyEarning> month;
+  final String currentLevel;
+  final int memberDays;
+  final int coinsLast30Days;
+  final List<TierRequirement> requirements;
+  final TalentCoins coins;
+
+  int get weekTotal => week.fold(0, (sum, day) => sum + day.coins);
+  int get monthTotal => month.fold(0, (sum, day) => sum + day.coins);
+
+  factory TalentAnalytics.fromJson(Map<String, dynamic> json) {
+    final earnings = json['earnings'] is Map<String, dynamic>
+        ? json['earnings'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final tier = json['tier'] is Map<String, dynamic>
+        ? json['tier'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    List<DailyEarning> days(Object? list) => [
+      for (final item in (list as List? ?? const []))
+        if (item is Map && DateTime.tryParse('${item['date']}') != null)
+          DailyEarning(
+            DateTime.parse('${item['date']}'),
+            (item['coins'] as num?)?.toInt() ?? 0,
+          ),
+    ];
+    return TalentAnalytics(
+      coins: TalentCoins.fromJson(json['coins']),
+      week: days(earnings['week']),
+      month: days(earnings['month']),
+      currentLevel: tier['current_level']?.toString() ?? 'bronze',
+      memberDays: (tier['member_days'] as num?)?.toInt() ?? 0,
+      coinsLast30Days: (tier['coins_last_30_days'] as num?)?.toInt() ?? 0,
+      requirements: [
+        for (final item in (tier['requirements'] as List? ?? const []))
+          if (item is Map<String, dynamic>) TierRequirement.fromJson(item),
+      ],
+      keep: TierCondition.tryParse(tier['keep']),
+    );
+  }
+}
+
+class TalentAnalyticsService {
+  TalentAnalyticsService._();
+
+  static Future<TalentAnalytics> load() async {
+    final decoded = await ApiClient.getJson('/wallets/talent/analytics');
+    final data = decoded is Map<String, dynamic> ? decoded['data'] : null;
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Analytics tidak terbaca');
+    }
+    return TalentAnalytics.fromJson(data);
+  }
+}

@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/auth_service.dart';
 import '../../core/services/talent_profile_service.dart';
+import '../shared/background_permissions_sheet.dart';
+import '../shared/call_test_card.dart';
 import '../shared/loading_splash.dart';
+import 'talent_agency_screen.dart';
 import 'talent_ui_shared.dart';
 
 class TalentSettingsScreen extends StatefulWidget {
@@ -43,6 +46,7 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
   late bool _isReferralCodeLocked;
 
   final List<String> availableLanguages = [
+    'Indonesian',
     'English',
     'Spanish',
     'French',
@@ -188,20 +192,19 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
     }
 
     try {
-      final profile = await AppLoadingOverlay.of(context).run<TalentProfileData>(
-        () async {
-          return TalentProfileService.updateBasicSettings(
-            callName: _callNameController.text.trim(),
-            email: _emailController.text.trim(),
-            phoneCountryCode: _phoneCountryCodeController.text.trim(),
-            phone: _phoneController.text.trim(),
-            address: _addressController.text.trim(),
-            city: _cityController.text.trim(),
-            country: _countryController.text.trim(),
-            postcode: _postcodeController.text.trim(),
-          );
-        },
-      );
+      final profile = await AppLoadingOverlay.of(context)
+          .run<TalentProfileData>(() async {
+            return TalentProfileService.updateBasicSettings(
+              callName: _callNameController.text.trim(),
+              email: _emailController.text.trim(),
+              phoneCountryCode: _phoneCountryCodeController.text.trim(),
+              phone: _phoneController.text.trim(),
+              address: _addressController.text.trim(),
+              city: _cityController.text.trim(),
+              country: _countryController.text.trim(),
+              postcode: _postcodeController.text.trim(),
+            );
+          });
 
       if (!mounted) {
         return;
@@ -265,9 +268,9 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
   }
 
   Future<void> _changePassword() async {
-    final currentPassword = _currentPasswordController.text.trim();
-    final newPassword = _newPasswordController.text.trim();
-    final confirmPassword = _confirmPasswordController.text.trim();
+    final currentPassword = _currentPasswordController.text;
+    final newPassword = _newPasswordController.text;
+    final confirmPassword = _confirmPasswordController.text;
 
     if (currentPassword.isEmpty ||
         newPassword.isEmpty ||
@@ -280,9 +283,7 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
 
     if (newPassword != confirmPassword) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Konfirmasi password baru tidak cocok.'),
-        ),
+        const SnackBar(content: Text('Konfirmasi password baru tidak cocok.')),
       );
       return;
     }
@@ -335,9 +336,9 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
     } catch (error) {
       if (!mounted) {
         return;
@@ -440,6 +441,39 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                         children: [
                           if (activeTab == 'basic') ...[
                             TalentSectionCard(
+                              child: ListTile(
+                                key: const ValueKey('talent-agency-entry'),
+                                contentPadding: EdgeInsets.zero,
+                                leading: const CircleAvatar(
+                                  backgroundColor: Color(0xFFFDE7C8),
+                                  child: Icon(
+                                    Icons.business_rounded,
+                                    color: talentAmberDark,
+                                  ),
+                                ),
+                                title: const Text(
+                                  'Agency saya',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                subtitle: const Text(
+                                  'Lihat agency dan undangan bergabung',
+                                ),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () async {
+                                  await Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const TalentAgencyScreen(),
+                                    ),
+                                  );
+                                  if (mounted) {
+                                    _loadProfile(forceRefresh: true);
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            TalentSectionCard(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -454,7 +488,9 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                   if (_isLoadingProfile && _profile == null)
                                     const Padding(
                                       padding: EdgeInsets.only(bottom: 14),
-                                      child: LinearProgressIndicator(minHeight: 3),
+                                      child: LinearProgressIndicator(
+                                        minHeight: 3,
+                                      ),
                                     ),
                                   TalentField(
                                     label: 'Call Name (Nickname)',
@@ -538,25 +574,33 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                   TalentField(
                                     label: 'First Name',
                                     icon: Icons.person_outline_rounded,
-                                    initialValue: _displayValue(_profile?.firstName ?? ''),
+                                    initialValue: _displayValue(
+                                      _profile?.firstName ?? '',
+                                    ),
                                     enabled: false,
                                   ),
                                   TalentField(
                                     label: 'Last Name',
                                     icon: Icons.person_outline_rounded,
-                                    initialValue: _displayValue(_profile?.lastName ?? ''),
+                                    initialValue: _displayValue(
+                                      _profile?.lastName ?? '',
+                                    ),
                                     enabled: false,
                                   ),
                                   TalentField(
                                     label: 'Gender',
                                     icon: Icons.groups_rounded,
-                                    initialValue: _displayValue(_profile?.gender ?? ''),
+                                    initialValue: _displayValue(
+                                      _profile?.gender ?? '',
+                                    ),
                                     enabled: false,
                                   ),
                                   TalentField(
                                     label: 'Date of Birth',
                                     icon: Icons.calendar_month_outlined,
-                                    initialValue: _displayValue(_profile?.dateOfBirth ?? ''),
+                                    initialValue: _displayValue(
+                                      _profile?.dateOfBirth ?? '',
+                                    ),
                                     enabled: false,
                                   ),
                                 ],
@@ -832,6 +876,22 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                 ],
                               ),
                             ),
+                            const SizedBox(height: 14),
+                            OutlinedButton.icon(
+                              onPressed: () => showBackgroundPermissionsSheet(
+                                context,
+                                receivesCalls: true,
+                              ),
+                              icon: const Icon(Icons.shield_outlined),
+                              label: const Text(
+                                'Izin panggilan & notifikasi di HP',
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            const CallTestCard(),
                           ],
                           const SizedBox(height: 18),
                           SizedBox(

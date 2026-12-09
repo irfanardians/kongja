@@ -9,18 +9,27 @@
 //
 // Komponen reusable dibuat di folder components terpisah.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../shared/logout_flow.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/auth/auth_session.dart';
 import '../../core/services/auth_service.dart';
+import '../../core/services/review_service.dart';
+import '../../core/services/talent_payout_service.dart';
+import '../../core/services/talent_availability_service.dart';
 import '../../core/services/talent_profile_service.dart';
 import '../../shared/demo_schedule_store.dart';
 import '../shared/loading_splash.dart';
 import '../shared/review_composer_sheet.dart';
+import 'talent_portfolio_section.dart';
+import 'talent_withdraw_widgets.dart';
 import 'talent_ui_shared.dart';
 
 class TalentProfileScreen extends StatefulWidget {
@@ -35,34 +44,17 @@ class TalentProfileScreen extends StatefulWidget {
 
 class _TalentProfileScreenState extends State<TalentProfileScreen> {
   // TODO: Ambil data profile talent dari backend
-  static const String _currentTalentHostName = 'Clara';
-  static const int _totalEarnedCoins = 45230;
   static const int _maxPortfolioPhotos = 5;
   static const String _defaultTalentAvatarUrl =
       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200';
-  static const List<_ReadyToReviewUser> _seedReadyToReviewUsers = [
-    _ReadyToReviewUser(
-      name: 'Sarah Johnson',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100',
-      sessionLabel: 'Dinner companion',
-      dateLabel: 'Completed today',
-    ),
-    _ReadyToReviewUser(
-      name: 'Mike Chen',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100',
-      sessionLabel: 'City walk meet-up',
-      dateLabel: 'Completed yesterday',
-    ),
-  ];
   final ImagePicker _imagePicker = ImagePicker();
-  late List<_ReadyToReviewUser> _readyToReviewUsers;
-  late List<_PaymentHistoryItem> _paymentHistoryItems;
+  List<_ReadyToReviewUser> _readyToReviewUsers = const [];
   bool isOnline = true;
-  int coinBalance = 4580;
-  double rating = 4.8;
-  int reviews = 234;
+  /// From the server; 0 until it answers.
+  int coinBalance = 0;
+
+  /// Reviews this talent received from users. Anonymous both ways.
+  ReceivedReviews _receivedReviews = ReceivedReviews.empty;
   String _displayName = 'Talent';
   String _email = '-';
   _TalentPhoto profilePhoto = const _TalentPhoto.network(
@@ -73,12 +65,9 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _readyToReviewUsers = List<_ReadyToReviewUser>.from(
-      _seedReadyToReviewUsers,
-    );
-    _paymentHistoryItems = List<_PaymentHistoryItem>.from(
-      _TalentPaymentHistorySheet.seedItems,
-    );
+    _loadReadyToReview();
+    _loadReceivedReviews();
+    _loadWallet();
     final cachedProfile = TalentProfileService.peekCachedMyProfile();
     if (cachedProfile != null) {
       _applyProfile(cachedProfile);
@@ -87,13 +76,12 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
   }
 
   void _applyProfile(TalentProfileData profile) {
-    final fullName = [profile.firstName, profile.lastName]
-        .where((part) => part.trim().isNotEmpty)
-        .join(' ')
-        .trim();
+    final fullName = [
+      profile.firstName,
+      profile.lastName,
+    ].where((part) => part.trim().isNotEmpty).join(' ').trim();
 
     isOnline = profile.isOnline;
-    rating = profile.averageRating;
     _displayName = fullName.isNotEmpty
         ? fullName
         : (profile.stageName.isNotEmpty ? profile.stageName : 'Talent');
@@ -124,7 +112,19 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     }
   }
 
+  Future<void> _loadWallet() async {
+    try {
+      final wallet = await TalentPayoutService.fetchWallet();
+      if (mounted) {
+        setState(() => coinBalance = wallet.available);
+      }
+    } catch (_) {
+      // Keep the last known balance; the server checks it again anyway.
+    }
+  }
+
   Future<void> _refreshProfileData() async {
+    unawaited(_loadWallet());
     try {
       final profile = await TalentProfileService.refreshRelatedData();
 
@@ -142,12 +142,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
 
   List<_TalentPhoto> _mapPortfolioPhotos(List<TalentPortfolioPhoto> photos) {
     return photos
-        .map(
-          (photo) => _TalentPhoto.network(
-            photo.url,
-            mediaId: photo.mediaId,
-          ),
-        )
+        .map((photo) => _TalentPhoto.network(photo.url, mediaId: photo.mediaId))
         .toList(growable: false);
   }
 
@@ -165,11 +160,17 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       return;
     }
 
+    final source = await _choosePortfolioSource('Tambah foto portfolio');
+    if (source == null || !mounted) {
+      return;
+    }
     XFile? pickedFile;
     try {
       pickedFile = await _imagePicker.pickImage(
-        source: ImageSource.gallery,
+        source: source,
         imageQuality: 88,
+        maxWidth: 2048,
+        maxHeight: 2048,
       );
     } on PlatformException catch (error) {
       if (!mounted) {
@@ -186,9 +187,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
         return;
       }
       scaffoldMessenger.showSnackBar(
-        const SnackBar(
-          content: Text('Gagal membuka galeri di perangkat ini.'),
-        ),
+        const SnackBar(content: Text('Gagal membuka galeri di perangkat ini.')),
       );
       return;
     }
@@ -202,16 +201,22 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Add Portfolio Photo'),
-          content: const Text('Tambahkan foto ini ke portfolio Anda?'),
+          title: const Text('Tambah Foto Portfolio'),
+          content: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: Image.file(File(selectedFile.path), fit: BoxFit.cover),
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: const Text('Cancel'),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Add Photo'),
+              child: const Text('Tambahkan'),
             ),
           ],
         );
@@ -223,10 +228,11 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     }
 
     try {
-      final profile = await AppLoadingOverlay.of(context).run<TalentProfileData>(
-        () => TalentProfileService.uploadPortfolioPhoto(selectedFile.path),
-        message: 'Mengunggah foto portfolio...',
-      );
+      final profile = await AppLoadingOverlay.of(context)
+          .run<TalentProfileData>(
+            () => TalentProfileService.uploadPortfolioPhoto(selectedFile.path),
+            message: 'Mengunggah foto portfolio...',
+          );
 
       if (!mounted) {
         return;
@@ -256,6 +262,179 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     }
   }
 
+  /// Camera or gallery, for a portfolio photo.
+  Future<ImageSource?> _choosePortfolioSource(String title) {
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 16,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Pilih dari galeri'),
+                onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Ambil foto'),
+                onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Puts a new photo in the place of photo [index]. Returns whether it
+  /// changed.
+  Future<bool> _replacePortfolioPhotoAt(int index) async {
+    if (index < 0 || index >= portfolioPhotos.length) {
+      return false;
+    }
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    final photo = portfolioPhotos[index];
+    if (photo.mediaId.isEmpty) {
+      scaffoldMessenger.showSnackBar(
+        const SnackBar(content: Text('Foto ini belum tersimpan di server.')),
+      );
+      return false;
+    }
+
+    final source = await _choosePortfolioSource('Ganti foto ${index + 1}');
+    if (source == null || !mounted) {
+      return false;
+    }
+    XFile? pickedFile;
+    try {
+      pickedFile = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 88,
+        maxWidth: 2048,
+        maxHeight: 2048,
+      );
+    } on PlatformException catch (error) {
+      if (mounted) {
+        scaffoldMessenger.showSnackBar(
+          SnackBar(content: Text(error.message ?? 'Akses foto tidak tersedia.')),
+        );
+      }
+      return false;
+    } catch (_) {
+      if (mounted) {
+        scaffoldMessenger.showSnackBar(
+          const SnackBar(content: Text('Gagal membuka foto di perangkat ini.')),
+        );
+      }
+      return false;
+    }
+    if (pickedFile == null || !mounted) {
+      return false;
+    }
+
+    final selectedFile = pickedFile;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Ganti Foto Portfolio'),
+        content: Row(
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: PortfolioImage(
+                    photo: PortfolioPhotoItem(
+                      source: photo.value,
+                      isLocal: photo.isLocal,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: Icon(Icons.arrow_forward_rounded, color: Colors.black45),
+            ),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: Image.file(File(selectedFile.path), fit: BoxFit.cover),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Ganti'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return false;
+    }
+
+    try {
+      final profile = await AppLoadingOverlay.of(context)
+          .run<TalentProfileData>(
+            () => TalentProfileService.replacePortfolioPhoto(
+              photo.mediaId,
+              selectedFile.path,
+            ),
+            message: 'Mengganti foto portfolio...',
+          );
+      if (!mounted) {
+        return false;
+      }
+      setState(() {
+        portfolioPhotos = _mapPortfolioPhotos(profile.portfolioPhotos);
+      });
+      scaffoldMessenger.showSnackBar(
+        const SnackBar(content: Text('Foto portfolio berhasil diganti.')),
+      );
+      return true;
+    } on AuthServiceException catch (error) {
+      if (mounted) {
+        scaffoldMessenger.showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        scaffoldMessenger.showSnackBar(
+          const SnackBar(
+            content: Text('Gagal mengganti foto portfolio. Coba lagi.'),
+          ),
+        );
+      }
+    }
+    return false;
+  }
+
   Future<bool> _deletePortfolioPhotoAt(int index) async {
     if (index < 0 || index >= portfolioPhotos.length) {
       return false;
@@ -276,16 +455,21 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Delete Portfolio Photo'),
-          content: const Text('Hapus foto ini dari portfolio Anda?'),
+          title: const Text('Hapus Foto Portfolio'),
+          content: const Text(
+            'Foto ini akan hilang dari profilmu dan tidak bisa dikembalikan.',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: const Text('Cancel'),
             ),
-            TextButton(
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD94841),
+              ),
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Delete'),
+              child: const Text('Hapus'),
             ),
           ],
         );
@@ -297,10 +481,11 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     }
 
     try {
-      final profile = await AppLoadingOverlay.of(context).run<TalentProfileData>(
-        () => TalentProfileService.deletePortfolioPhoto(photo.mediaId),
-        message: 'Menghapus foto portfolio...',
-      );
+      final profile = await AppLoadingOverlay.of(context)
+          .run<TalentProfileData>(
+            () => TalentProfileService.deletePortfolioPhoto(photo.mediaId),
+            message: 'Menghapus foto portfolio...',
+          );
 
       if (!mounted) {
         return false;
@@ -465,10 +650,11 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     }
 
     try {
-      final profile = await AppLoadingOverlay.of(context).run<TalentProfileData>(
-        () => TalentProfileService.uploadAvatar(selectedFile.path),
-        message: 'Mengunggah foto profil...',
-      );
+      final profile = await AppLoadingOverlay.of(context)
+          .run<TalentProfileData>(
+            () => TalentProfileService.uploadAvatar(selectedFile.path),
+            message: 'Mengunggah foto profil...',
+          );
 
       if (!mounted) {
         return;
@@ -588,7 +774,6 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
           builder: (context, setModalState) {
             final photoCount = portfolioPhotos.length;
             final currentPhoto = portfolioPhotos[currentIndex];
-            final canAddMorePhotos = photoCount < _maxPortfolioPhotos;
 
             return SafeArea(
               child: Stack(
@@ -605,7 +790,14 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                           minScale: 1,
                           maxScale: 4,
                           child: Center(
-                            child: photo.buildImage(fit: BoxFit.contain),
+                            child: PortfolioImage(
+                              photo: PortfolioPhotoItem(
+                                source: photo.value,
+                                isLocal: photo.isLocal,
+                              ),
+                              fit: BoxFit.contain,
+                              dark: true,
+                            ),
                           ),
                         );
                       },
@@ -648,67 +840,96 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                   ),
                   Positioned(
                     right: 20,
-                    bottom: 28,
+                    bottom: 24,
                     left: 20,
-                    child: Row(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (canAddMorePhotos)
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () async {
-                                Navigator.of(context).pop();
-                                await _pickPortfolioPhoto();
-                              },
-                              icon: const Icon(
-                                Icons.add_photo_alternate_outlined,
+                        // Which photo this is, as dots.
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (var dot = 0; dot < photoCount; dot++)
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
+                                width: dot == currentIndex ? 18 : 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: dot == currentIndex
+                                      ? Colors.white
+                                      : Colors.white38,
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
                               ),
-                              label: const Text('Add Photo'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                side: BorderSide(
-                                  color: Colors.white.withValues(alpha: 0.7),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: currentPhoto.mediaId.isEmpty
+                                    ? null
+                                    : () async {
+                                        final changed =
+                                            await _replacePortfolioPhotoAt(
+                                              currentIndex,
+                                            );
+                                        if (changed && context.mounted) {
+                                          Navigator.of(context).pop();
+                                        }
+                                      },
+                                icon: const Icon(
+                                  Icons.flip_camera_ios_outlined,
                                 ),
-                                backgroundColor: Colors.white.withValues(
-                                  alpha: 0.08,
-                                ),
-                                minimumSize: const Size.fromHeight(54),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
+                                label: const Text('Ganti'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  side: BorderSide(
+                                    color: Colors.white.withValues(alpha: 0.7),
+                                  ),
+                                  backgroundColor: Colors.white.withValues(
+                                    alpha: 0.08,
+                                  ),
+                                  minimumSize: const Size.fromHeight(52),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        if (canAddMorePhotos) const SizedBox(width: 12),
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: currentPhoto.mediaId.isEmpty
-                                ? null
-                                : () async {
-                                    final deleted =
-                                        await _deletePortfolioPhotoAt(
-                                          currentIndex,
-                                        );
-                                    if (deleted && mounted) {
-                                      Navigator.of(context).pop();
-                                    }
-                                  },
-                            icon: const Icon(Icons.delete_outline_rounded),
-                            label: Text(
-                              currentPhoto.mediaId.isEmpty
-                                  ? 'Delete Unavailable'
-                                  : 'Delete Photo',
-                            ),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFFD94841),
-                              foregroundColor: Colors.white,
-                              disabledBackgroundColor: Colors.white24,
-                              disabledForegroundColor: Colors.white70,
-                              minimumSize: const Size.fromHeight(54),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(18),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: currentPhoto.mediaId.isEmpty
+                                    ? null
+                                    : () async {
+                                        final deleted =
+                                            await _deletePortfolioPhotoAt(
+                                              currentIndex,
+                                            );
+                                        if (deleted && context.mounted) {
+                                          Navigator.of(context).pop();
+                                        }
+                                      },
+                                icon: const Icon(Icons.delete_outline_rounded),
+                                label: const Text('Hapus'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFFD94841),
+                                  foregroundColor: Colors.white,
+                                  disabledBackgroundColor: Colors.white24,
+                                  disabledForegroundColor: Colors.white70,
+                                  minimumSize: const Size.fromHeight(52),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
                       ],
                     ),
@@ -736,6 +957,43 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     );
   }
 
+  Future<void> _loadReceivedReviews() async {
+    try {
+      final reviews = await ReviewService.getReceivedReviews();
+      if (mounted) {
+        setState(() => _receivedReviews = reviews);
+      }
+    } catch (_) {
+      // Keep the last summary; it is loaded again next time.
+    }
+  }
+
+  /// Users with a finished chat, call, video or meet that still need a review.
+  Future<void> _loadReadyToReview() async {
+    try {
+      final items = await ReviewService.getReadyToReview();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _readyToReviewUsers = [
+          for (final item in items)
+            _ReadyToReviewUser(
+              accountId: item.accountId,
+              sessionId: item.sessionId,
+              sessionType: item.sessionType,
+              name: item.displayName,
+              avatarUrl: item.avatarUrl,
+              sessionLabel: item.sessionLabel,
+              dateLabel: item.dateLabel(),
+            ),
+        ];
+      });
+    } catch (_) {
+      // Keep the last list; it is loaded again next time.
+    }
+  }
+
   Future<void> _submitUserReview(_ReadyToReviewUser user) async {
     final result = await showReviewComposerSheet(
       context: context,
@@ -752,6 +1010,33 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       return;
     }
 
+    try {
+      await ReviewService.reviewUser(
+        user.accountId,
+        rating: result.rating,
+        comment: result.comment,
+        sessionId: user.sessionId,
+        sessionType: user.sessionType,
+      );
+    } on AuthServiceException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+      return;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal mengirim review. Coba lagi.')),
+        );
+      }
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+
     setState(() {
       _readyToReviewUsers = _readyToReviewUsers
           .where((item) => item != user)
@@ -761,28 +1046,48 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Review for ${user.name} submitted with ${result.rating} stars.',
+          'Review untuk ${user.name} terkirim (${result.rating} bintang).',
         ),
       ),
     );
   }
 
   Future<void> _openReceivedReviewsSheet() async {
+    await _loadReceivedReviews();
+    if (!mounted) {
+      return;
+    }
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => const _TalentReviewsSheet(),
+      builder: (context) => _TalentReviewsSheet(reviews: _receivedReviews),
     );
   }
 
+  Future<void> _loadSchedule() async {
+    final accountId = AuthSession.instance.accountId;
+    try {
+      final (dates, _) = await (
+        TalentAvailabilityService.getUnavailableDatesForTalent(accountId),
+        demoScheduleStore.refresh(),
+      ).wait;
+      demoScheduleStore.setBackendUnavailableDates(
+        talentAccountId: accountId,
+        dates: dates,
+      );
+    } catch (_) {
+      // Keep showing the last known schedule.
+    }
+  }
+
   Future<void> _openScheduleAvailabilitySheet() async {
+    _loadSchedule();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) =>
-          const _TalentMeetScheduleSheet(hostName: _currentTalentHostName),
+      builder: (context) => _TalentMeetScheduleSheet(hostName: _displayName),
     );
   }
 
@@ -791,47 +1096,35 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _TalentPaymentHistorySheet(
-        items: _paymentHistoryItems,
-        totalEarnedCoins: _totalEarnedCoins,
+      builder: (context) => _TalentProfileSheetFrame(
+        title: 'Riwayat Withdraw',
+        subtitle: 'Status pencairan koin ke rekening kamu',
+        child: TalentWithdrawHistory(onChanged: _loadWallet),
       ),
     );
+    await _loadWallet();
   }
 
   Future<void> _openWithdrawSheet() async {
-    final result = await showModalBottomSheet<_WithdrawRequestResult>(
+    final result = await showModalBottomSheet<WithdrawRequestItem>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _TalentWithdrawSheet(
-        availableCoins: coinBalance,
+      builder: (context) => _TalentProfileSheetFrame(
+        title: 'Withdraw Koin',
+        subtitle: 'Cairkan koin ke rekening bank atau e-wallet kamu.',
+        child: TalentWithdrawForm(availableCoins: coinBalance),
       ),
     );
-
+    await _loadWallet();
     if (result == null || !mounted) {
       return;
     }
-
-    setState(() {
-      coinBalance -= result.coinAmount;
-      _paymentHistoryItems = [
-        _PaymentHistoryItem(
-          title: 'Withdraw to ${result.methodName}',
-          signedCoins: -result.coinAmount,
-          status: 'Pending',
-          dateLabel: formatDemoDate(DateTime.now()),
-          accent: const Color(0xFFD97706),
-          detailLabel: '${result.accountName} • ${result.accountNumber}',
-          cashLabel: result.cashAmountLabel,
-        ),
-        ..._paymentHistoryItems,
-      ];
-    });
-
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Withdraw ${_formatCoins(result.coinAmount)} coins ke ${result.methodName} sedang diproses.',
+          'Withdraw ${_formatCoins(result.coinAmount)} koin ke '
+          '${result.payoutAccount.providerName} sedang diproses.',
         ),
       ),
     );
@@ -853,518 +1146,404 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
               padding: EdgeInsets.zero,
               child: Column(
                 children: [
-                // Header
-                Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xFFB45309), Color(0xFFF59E42)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.vertical(
-                      bottom: Radius.circular(32),
-                    ),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(24, 48, 24, 48),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'My Profile',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
+                  // Header
+                  Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Color(0xFFB45309), Color(0xFFF59E42)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.settings, color: Colors.white),
-                        onPressed: () {
-                          navigateToTalentTab(context, '/talent-settings');
-                        },
+                      borderRadius: BorderRadius.vertical(
+                        bottom: Radius.circular(32),
                       ),
-                    ],
-                  ),
-                ),
-
-                // Profile Card
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Container(
-                    transform: Matrix4.translationValues(0, -40, 0),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(color: Colors.black12, blurRadius: 8),
-                      ],
                     ),
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Stack(
-                              children: [
-                                GestureDetector(
-                                  onTap: _openProfilePhotoPreview,
-                                  child: CircleAvatar(
-                                    radius: 40,
-                                    backgroundImage: profilePhoto.provider,
-                                  ),
-                                ),
-                                Positioned(
-                                  bottom: 0,
-                                  right: 0,
-                                  child: InkWell(
-                                    onTap: _pickProfilePhoto,
-                                    borderRadius: BorderRadius.circular(20),
-                                    child: Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: BoxDecoration(
-                                        color: Colors.amber,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: Colors.white,
-                                          width: 3,
-                                        ),
-                                      ),
-                                      child: const Icon(
-                                        Icons.camera_alt,
-                                        color: Colors.white,
-                                        size: 18,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  top: 0,
-                                  left: 0,
-                                  child: Container(
-                                    width: 20,
-                                    height: 20,
-                                    decoration: BoxDecoration(
-                                      color: isOnline
-                                          ? Colors.green
-                                          : Colors.grey,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Colors.white,
-                                        width: 3,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          _displayName,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 20,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      IconButton(
-                                        icon: const Icon(
-                                          Icons.edit,
-                                          color: Colors.amber,
-                                        ),
-                                        visualDensity: VisualDensity.compact,
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(
-                                          minWidth: 28,
-                                          minHeight: 28,
-                                        ),
-                                        onPressed: () {},
-                                      ),
-                                    ],
-                                  ),
-                                  Text(
-                                    _email,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.black54,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.star,
-                                        color: Colors.amber,
-                                        size: 18,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        '$rating',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      const Text(
-                                        '•',
-                                        style: TextStyle(color: Colors.black26),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        '$reviews reviews',
-                                        style: const TextStyle(
-                                          color: Colors.black54,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // Stats Grid
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 8,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Your Stats',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          _statCard(
-                            Icons.account_balance_wallet,
-                            'Total Earnings',
-                            '🪙 45,230',
-                          ),
-                          const SizedBox(width: 12),
-                          _statCard(Icons.access_time, 'Total Hours', '582h'),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          _statCard(Icons.chat, 'Total Chats', '1,234'),
-                          const SizedBox(width: 12),
-                          _statCard(
-                            Icons.remove_red_eye,
-                            'Profile Views',
-                            '12.5k',
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Portfolio
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 8,
-                  ),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(color: Colors.black12, blurRadius: 4),
-                      ],
-                    ),
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: const [
-                                Icon(Icons.photo_library, color: Colors.amber),
-                                SizedBox(width: 8),
-                                Text(
-                                  'My Portfolio',
-                                  style: TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                              ],
-                            ),
-                            TextButton(
-                              onPressed:
-                                  portfolioPhotos.length < _maxPortfolioPhotos
-                                  ? _pickPortfolioPhoto
-                                  : null,
-                              child: Text(
-                                portfolioPhotos.length < _maxPortfolioPhotos
-                                    ? '+ Add Photos'
-                                    : 'Max 5 Photos',
-                                style: const TextStyle(color: Colors.amber),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        if (portfolioPhotos.isEmpty)
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFF8EE),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: const Color(0xFFF2DFC1),
-                              ),
-                            ),
-                            child: Column(
-                              children: [
-                                const Icon(
-                                  Icons.photo_library_outlined,
-                                  color: Colors.amber,
-                                  size: 28,
-                                ),
-                                const SizedBox(height: 8),
-                                const Text(
-                                  'Belum ada foto portfolio',
-                                  style: TextStyle(fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(height: 4),
-                                const Text(
-                                  'Tambahkan hingga 5 foto untuk ditampilkan di profil Anda.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.black54,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                OutlinedButton.icon(
-                                  onPressed: _pickPortfolioPhoto,
-                                  icon: const Icon(
-                                    Icons.add_photo_alternate_outlined,
-                                  ),
-                                  label: const Text('Add Photo'),
-                                ),
-                              ],
-                            ),
-                          )
-                        else
-                          SizedBox(
-                            height: 70,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: portfolioPhotos.length,
-                              separatorBuilder: (context, idx) =>
-                                  const SizedBox(width: 8),
-                              itemBuilder: (context, idx) {
-                                final photo = portfolioPhotos[idx];
-                                return InkWell(
-                                  onTap: () => _openPortfolioPreview(idx),
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: SizedBox(
-                                      width: 70,
-                                      height: 70,
-                                      child: photo.buildImage(fit: BoxFit.cover),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            '${portfolioPhotos.length} / $_maxPortfolioPhotos photos • Users can view your portfolio on your profile',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.black54,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // Coin Balance
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 8,
-                  ),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF22C55E), Color(0xFF059669)],
-                      ),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    padding: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.fromLTRB(24, 48, 24, 48),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Available Balance',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 13,
-                              ),
-                            ),
-                            Text(
-                              '🪙 $coinBalance Coins',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 22,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: Colors.green,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              onPressed: coinBalance <= 0
-                                  ? null
-                                  : _openWithdrawSheet,
-                              child: const Text('Withdraw Earnings'),
-                            ),
-                          ],
+                        const Text(
+                          'My Profile',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
                         ),
-                        const Icon(
-                          Icons.account_balance_wallet,
-                          color: Colors.white,
-                          size: 40,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // Menu Items
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 8,
-                  ),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(color: Colors.black12, blurRadius: 4),
-                      ],
-                    ),
-                    child: Column(
-                      children: [
-                        _menuTile(
-                          Icons.rate_review_rounded,
-                          'Ready to Review Users',
-                          _readyToReviewUsers.isEmpty
-                              ? 'No users are waiting for a review right now'
-                              : '${_readyToReviewUsers.length} user${_readyToReviewUsers.length == 1 ? '' : 's'} waiting for your review',
-                          badgeCount: _readyToReviewUsers.length,
-                          onTap: _openReviewsSheet,
-                        ),
-                        _menuTile(
-                          Icons.reviews_rounded,
-                          'Reviews',
-                          'See reviews written by users about you',
-                          onTap: _openReceivedReviewsSheet,
-                        ),
-                        _menuTile(
-                          Icons.access_time,
-                          'Schedule & Availability',
-                          'See meet schedules and availability',
-                          onTap: _openScheduleAvailabilitySheet,
-                        ),
-                        _menuTile(
-                          Icons.account_balance_wallet,
-                          'Payment History',
-                          'View earned coins and withdrawal status',
-                          onTap: _openPaymentHistorySheet,
-                        ),
-                        _menuTile(
-                          Icons.settings,
-                          'Settings',
-                          'Privacy & preferences',
-                          onTap: () {
+                        IconButton(
+                          icon: const Icon(Icons.settings, color: Colors.white),
+                          onPressed: () {
                             navigateToTalentTab(context, '/talent-settings');
                           },
                         ),
                       ],
                     ),
                   ),
-                ),
 
-                // Logout
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 24,
-                  ),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red[50],
-                        foregroundColor: Colors.red,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
+                  // Profile Card
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Container(
+                      transform: Matrix4.translationValues(0, -40, 0),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(color: Colors.black12, blurRadius: 8),
+                        ],
                       ),
-                      icon: const Icon(Icons.logout),
-                      label: const Text('Logout'),
-                      onPressed: () async {
-                        await AuthService.logoutCurrentSession();
-                        if (!context.mounted) {
-                          return;
-                        }
-                        Navigator.pushNamedAndRemoveUntil(
-                          context,
-                          '/login',
-                          (route) => false,
-                        );
-                      },
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Stack(
+                                children: [
+                                  GestureDetector(
+                                    onTap: _openProfilePhotoPreview,
+                                    child: CircleAvatar(
+                                      radius: 40,
+                                      backgroundImage: profilePhoto.provider,
+                                    ),
+                                  ),
+                                  Positioned(
+                                    bottom: 0,
+                                    right: 0,
+                                    child: InkWell(
+                                      onTap: _pickProfilePhoto,
+                                      borderRadius: BorderRadius.circular(20),
+                                      child: Container(
+                                        width: 32,
+                                        height: 32,
+                                        decoration: BoxDecoration(
+                                          color: Colors.amber,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: Colors.white,
+                                            width: 3,
+                                          ),
+                                        ),
+                                        child: const Icon(
+                                          Icons.camera_alt,
+                                          color: Colors.white,
+                                          size: 18,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 0,
+                                    left: 0,
+                                    child: Container(
+                                      width: 20,
+                                      height: 20,
+                                      decoration: BoxDecoration(
+                                        color: isOnline
+                                            ? Colors.green
+                                            : Colors.grey,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white,
+                                          width: 3,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            _displayName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        IconButton(
+                                          icon: const Icon(
+                                            Icons.edit,
+                                            color: Colors.amber,
+                                          ),
+                                          visualDensity: VisualDensity.compact,
+                                          padding: EdgeInsets.zero,
+                                          constraints: const BoxConstraints(
+                                            minWidth: 28,
+                                            minHeight: 28,
+                                          ),
+                                          onPressed: () {},
+                                        ),
+                                      ],
+                                    ),
+                                    Text(
+                                      _email,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.black54,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.star,
+                                          color: Colors.amber,
+                                          size: 18,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          _receivedReviews.averageLabel,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        const Text(
+                                          '•',
+                                          style: TextStyle(
+                                            color: Colors.black26,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          '${_receivedReviews.reviewCount} review',
+                                          style: const TextStyle(
+                                            color: Colors.black54,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
+
+                  // Stats Grid
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 8,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Your Stats',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            _statCard(
+                              Icons.account_balance_wallet,
+                              'Total Earnings',
+                              '🪙 45,230',
+                            ),
+                            const SizedBox(width: 12),
+                            _statCard(Icons.access_time, 'Total Hours', '582h'),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            _statCard(Icons.chat, 'Total Chats', '1,234'),
+                            const SizedBox(width: 12),
+                            _statCard(
+                              Icons.remove_red_eye,
+                              'Profile Views',
+                              '12.5k',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Portfolio
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 8,
+                    ),
+                    child: TalentPortfolioSection(
+                      photos: [
+                        for (final photo in portfolioPhotos)
+                          PortfolioPhotoItem(
+                            source: photo.value,
+                            isLocal: photo.isLocal,
+                            mediaId: photo.mediaId,
+                          ),
+                      ],
+                      maxPhotos: _maxPortfolioPhotos,
+                      onAdd: _pickPortfolioPhoto,
+                      onOpen: _openPortfolioPreview,
+                      onReplace: _replacePortfolioPhotoAt,
+                      onDelete: _deletePortfolioPhotoAt,
+                    ),
+                  ),
+
+                  // Coin Balance
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 8,
+                    ),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF22C55E), Color(0xFF059669)],
+                        ),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      padding: const EdgeInsets.all(20),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Available Balance',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              Text(
+                                '🪙 ${_formatCoins(coinBalance)} Coins',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 22,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: Colors.green,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                onPressed: coinBalance <= 0
+                                    ? null
+                                    : _openWithdrawSheet,
+                                child: const Text('Withdraw Earnings'),
+                              ),
+                            ],
+                          ),
+                          const Icon(
+                            Icons.account_balance_wallet,
+                            color: Colors.white,
+                            size: 40,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // Menu Items
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 8,
+                    ),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(color: Colors.black12, blurRadius: 4),
+                        ],
+                      ),
+                      child: Column(
+                        children: [
+                          _menuTile(
+                            Icons.rate_review_rounded,
+                            'Ready to Review Users',
+                            _readyToReviewUsers.isEmpty
+                                ? 'No users are waiting for a review right now'
+                                : '${_readyToReviewUsers.length} user${_readyToReviewUsers.length == 1 ? '' : 's'} waiting for your review',
+                            badgeCount: _readyToReviewUsers.length,
+                            onTap: _openReviewsSheet,
+                          ),
+                          _menuTile(
+                            Icons.reviews_rounded,
+                            'Reviews',
+                            'See reviews written by users about you',
+                            onTap: _openReceivedReviewsSheet,
+                          ),
+                          _menuTile(
+                            Icons.access_time,
+                            'Schedule & Availability',
+                            'See meet schedules and availability',
+                            onTap: _openScheduleAvailabilitySheet,
+                          ),
+                          _menuTile(
+                            Icons.account_balance_wallet,
+                            'Riwayat Withdraw',
+                            'Status pencairan koin dan rekening tujuan',
+                            onTap: _openPaymentHistorySheet,
+                          ),
+                          _menuTile(
+                            Icons.settings,
+                            'Settings',
+                            'Privacy & preferences',
+                            onTap: () {
+                              navigateToTalentTab(context, '/talent-settings');
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // Logout
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 24,
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.red[50],
+                          foregroundColor: Colors.red,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        icon: const Icon(Icons.logout),
+                        label: const Text('Logout'),
+                        onPressed: () => confirmAndLogout(context),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1461,12 +1640,18 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
 
 class _ReadyToReviewUser {
   const _ReadyToReviewUser({
+    required this.accountId,
+    this.sessionId = '',
+    this.sessionType = '',
     required this.name,
     required this.avatarUrl,
     required this.sessionLabel,
     required this.dateLabel,
   });
 
+  final String accountId;
+  final String sessionId;
+  final String sessionType;
   final String name;
   final String avatarUrl;
   final String sessionLabel;
@@ -1474,12 +1659,9 @@ class _ReadyToReviewUser {
 }
 
 class _TalentPhoto {
-  const _TalentPhoto.network(this.value, {this.mediaId = ''})
-    : isLocal = false;
+  const _TalentPhoto.network(this.value, {this.mediaId = ''}) : isLocal = false;
 
-  const _TalentPhoto.file(this.value)
-    : isLocal = true,
-      mediaId = '';
+  const _TalentPhoto.file(this.value) : isLocal = true, mediaId = '';
 
   final String value;
   final bool isLocal;
@@ -1656,7 +1838,12 @@ class _TalentReadyToReviewSheet extends StatelessWidget {
                           children: [
                             CircleAvatar(
                               radius: 24,
-                              backgroundImage: NetworkImage(user.avatarUrl),
+                              backgroundImage: user.avatarUrl.isEmpty
+                                  ? null
+                                  : NetworkImage(user.avatarUrl),
+                              child: user.avatarUrl.isEmpty
+                                  ? const Icon(Icons.person_rounded)
+                                  : null,
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -1700,7 +1887,9 @@ class _TalentReadyToReviewSheet extends StatelessWidget {
                               ),
                               onPressed: () {
                                 Navigator.pop(context);
-                                WidgetsBinding.instance.addPostFrameCallback((_) {
+                                WidgetsBinding.instance.addPostFrameCallback((
+                                  _,
+                                ) {
                                   onReviewTap(user);
                                 });
                               },
@@ -1722,54 +1911,15 @@ class _TalentReadyToReviewSheet extends StatelessWidget {
 }
 
 class _TalentReviewsSheet extends StatelessWidget {
-  const _TalentReviewsSheet();
+  const _TalentReviewsSheet({required this.reviews});
 
-  static const List<_TalentReviewItem> _reviews = [
-    _TalentReviewItem(
-      name: 'Sarah Johnson',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100',
-      rating: 5,
-      comment:
-          'Amazing conversation. Jessica is kind, attentive, and always makes the chat feel natural.',
-      dateLabel: '2 days ago',
-      chatDuration: '45 min',
-      coinsEarned: 120,
-    ),
-    _TalentReviewItem(
-      name: 'Mike Chen',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100',
-      rating: 5,
-      comment:
-          'Great listener and very friendly. I would definitely chat again.',
-      dateLabel: '3 days ago',
-      chatDuration: '30 min',
-      coinsEarned: 80,
-    ),
-    _TalentReviewItem(
-      name: 'Emma Wilson',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100',
-      rating: 4,
-      comment:
-          'Pleasant and genuine conversation. The session felt very comfortable.',
-      dateLabel: '5 days ago',
-      chatDuration: '25 min',
-      coinsEarned: 65,
-    ),
-  ];
+  final ReceivedReviews reviews;
 
   @override
   Widget build(BuildContext context) {
-    final average =
-        (_reviews.fold<int>(0, (sum, item) => sum + item.rating) /
-                _reviews.length)
-            .toStringAsFixed(1);
-
     return _TalentProfileSheetFrame(
       title: 'Reviews',
-      subtitle: 'Reviews written by users about your sessions',
+      subtitle: 'Review dari user, ditampilkan tanpa nama dan foto',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1785,7 +1935,7 @@ class _TalentReviewsSheet extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      average,
+                      reviews.averageLabel,
                       style: const TextStyle(
                         fontSize: 36,
                         fontWeight: FontWeight.w800,
@@ -1795,25 +1945,46 @@ class _TalentReviewsSheet extends StatelessWidget {
                     Row(
                       children: List.generate(
                         5,
-                        (index) => const Icon(
+                        (index) => Icon(
                           Icons.star_rounded,
                           size: 18,
-                          color: Color(0xFFF1B62D),
+                          color: index < reviews.averageRating.round()
+                              ? const Color(0xFFF1B62D)
+                              : const Color(0xFFE1D8CF),
                         ),
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${_reviews.length} total reviews',
+                      '${reviews.reviewCount} review',
                       style: const TextStyle(color: Colors.black54),
                     ),
                   ],
+                ),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: Column(
+                    children: [
+                      for (var stars = 5; stars >= 1; stars--)
+                        _ratingBar(stars, reviews.breakdown[stars] ?? 0),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 16),
-          ..._reviews.map(
+          if (reviews.reviewCount == 0)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Text(
+                  'Belum ada review dari user.',
+                  style: TextStyle(color: Colors.black54),
+                ),
+              ),
+            ),
+          ...reviews.reviews.map(
             (review) => Container(
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.all(16),
@@ -1827,36 +1998,33 @@ class _TalentReviewsSheet extends StatelessWidget {
                   Row(
                     children: [
                       CircleAvatar(
-                        backgroundImage: NetworkImage(review.avatarUrl),
                         radius: 22,
+                        backgroundColor: const Color(0xFFFFF1E2),
+                        child: Text(
+                          review.emoji,
+                          style: const TextStyle(fontSize: 22),
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              review.name,
-                              style: const TextStyle(
+                            const Text(
+                              'Anonim',
+                              style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 15,
                               ),
                             ),
                             Text(
-                              review.dateLabel,
+                              review.ageLabel(),
                               style: const TextStyle(
                                 color: Colors.black54,
                                 fontSize: 12,
                               ),
                             ),
                           ],
-                        ),
-                      ),
-                      Text(
-                        '🪙 ${review.coinsEarned}',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFFB45309),
                         ),
                       ),
                     ],
@@ -1874,18 +2042,54 @@ class _TalentReviewsSheet extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    review.comment,
-                    style: const TextStyle(color: Colors.black87, height: 1.45),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Chat duration: ${review.chatDuration}',
-                    style: const TextStyle(fontSize: 12, color: Colors.black54),
-                  ),
+                  if (review.comment.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      review.comment,
+                      style: const TextStyle(
+                        color: Colors.black87,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
                 ],
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ratingBar(int stars, int count) {
+    final share = reviews.reviewCount == 0 ? 0.0 : count / reviews.reviewCount;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 14,
+            child: Text('$stars', style: const TextStyle(fontSize: 12)),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: share,
+                minHeight: 6,
+                backgroundColor: const Color(0xFFF1EAE2),
+                color: const Color(0xFFF1B62D),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 22,
+            child: Text(
+              '$count',
+              textAlign: TextAlign.right,
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
             ),
           ),
         ],
@@ -1907,8 +2111,11 @@ class _TalentMeetScheduleSheet extends StatelessWidget {
       child: ValueListenableBuilder<List<DemoMeetRequest>>(
         valueListenable: demoScheduleStore,
         builder: (context, _, __) {
-          final meetRequests = demoScheduleStore.requestsForHost(hostName);
-          final holidayDates = demoScheduleStore.holidayDatesForHost(hostName);
+          final meetRequests = demoScheduleStore.value;
+          final holidayDates = demoScheduleStore.holidayDatesForHost(
+            hostName,
+            talentAccountId: AuthSession.instance.accountId,
+          );
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1940,7 +2147,9 @@ class _TalentMeetScheduleSheet extends StatelessWidget {
                         Row(
                           children: [
                             CircleAvatar(
-                              backgroundImage: NetworkImage(request.userAvatar),
+                              backgroundImage: request.userAvatar.isEmpty
+                                  ? null
+                                  : NetworkImage(request.userAvatar),
                               radius: 22,
                             ),
                             const SizedBox(width: 12),
@@ -2036,537 +2245,6 @@ class _TalentMeetScheduleSheet extends StatelessWidget {
   }
 }
 
-class _TalentPaymentHistorySheet extends StatelessWidget {
-  const _TalentPaymentHistorySheet({
-    required this.items,
-    required this.totalEarnedCoins,
-  });
-
-  static const List<_PaymentHistoryItem> seedItems = [
-    _PaymentHistoryItem(
-      title: 'Voice Call Earnings',
-      signedCoins: 320,
-      status: 'Completed',
-      dateLabel: 'Apr 17, 2026',
-      accent: Color(0xFF2BAE66),
-    ),
-    _PaymentHistoryItem(
-      title: 'Offline Meet Earnings',
-      signedCoins: 500,
-      status: 'Completed',
-      dateLabel: 'Apr 15, 2026',
-      accent: Color(0xFF2BAE66),
-    ),
-    _PaymentHistoryItem(
-      title: 'Withdraw to Bank',
-      signedCoins: -1000,
-      status: 'Pending',
-      dateLabel: 'Apr 13, 2026',
-      accent: Color(0xFFD97706),
-      cashLabel: 'Rp 100.000',
-      detailLabel: 'BCA • 0147 8892 10',
-    ),
-    _PaymentHistoryItem(
-      title: 'Video Call Earnings',
-      signedCoins: 260,
-      status: 'Completed',
-      dateLabel: 'Apr 11, 2026',
-      accent: Color(0xFF2BAE66),
-    ),
-    _PaymentHistoryItem(
-      title: 'Withdraw to Bank',
-      signedCoins: -2000,
-      status: 'Rejected',
-      dateLabel: 'Apr 08, 2026',
-      accent: Color(0xFFD54343),
-      cashLabel: 'Rp 200.000',
-      detailLabel: 'Mandiri • 1340 1122 08',
-    ),
-  ];
-
-  final List<_PaymentHistoryItem> items;
-  final int totalEarnedCoins;
-
-  @override
-  Widget build(BuildContext context) {
-    final pendingWithdrawCoins = items
-        .where((item) => item.signedCoins < 0 && item.status == 'Pending')
-        .fold<int>(0, (sum, item) => sum + item.signedCoins.abs());
-
-    return _TalentProfileSheetFrame(
-      title: 'Payment History',
-      subtitle: 'Track earned coins and withdrawal status',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: _HistorySummaryCard(
-                  title: 'Earned Coins',
-                  value: '🪙 ${_formatCoins(totalEarnedCoins)}',
-                  accent: const Color(0xFF2BAE66),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _HistorySummaryCard(
-                  title: 'Pending Withdraw',
-                  value: '🪙 ${_formatCoins(pendingWithdrawCoins)}',
-                  accent: const Color(0xFFD97706),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          ...items.map(
-            (item) => Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: item.accent.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      item.signedCoins > 0
-                          ? Icons.arrow_downward_rounded
-                          : Icons.arrow_upward_rounded,
-                      color: item.accent,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.title,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        if (item.detailLabel != null) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            item.detailLabel!,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.black54,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 3),
-                        Text(
-                          item.dateLabel,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.black54,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        item.coinLabel,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: item.accent,
-                        ),
-                      ),
-                      if (item.cashLabel != null) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          item.cashLabel!,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.black54,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 3),
-                      Text(
-                        item.status,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.black54,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TalentWithdrawSheet extends StatefulWidget {
-  const _TalentWithdrawSheet({required this.availableCoins});
-
-  final int availableCoins;
-
-  @override
-  State<_TalentWithdrawSheet> createState() => _TalentWithdrawSheetState();
-}
-
-class _TalentWithdrawSheetState extends State<_TalentWithdrawSheet> {
-  static const List<int> _withdrawOptions = [500, 1000, 2000, 4000];
-  static const List<_WithdrawMethod> _methods = [
-    _WithdrawMethod(
-      id: 'bank_bca',
-      name: 'Bank BCA',
-      description: 'Transfer ke rekening bank utama',
-      icon: Icons.account_balance_rounded,
-    ),
-    _WithdrawMethod(
-      id: 'bank_mandiri',
-      name: 'Bank Mandiri',
-      description: 'Pencairan ke rekening Mandiri',
-      icon: Icons.account_balance_wallet_rounded,
-    ),
-    _WithdrawMethod(
-      id: 'dana',
-      name: 'DANA',
-      description: 'E-wallet payout instan',
-      icon: Icons.wallet_rounded,
-    ),
-  ];
-
-  late int _selectedCoins;
-  late _WithdrawMethod _selectedMethod;
-  final TextEditingController _accountNameController =
-      TextEditingController(text: 'Jessica Martinez');
-  final TextEditingController _accountNumberController =
-      TextEditingController(text: '0812 8899 2211');
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedCoins = _withdrawOptions.firstWhere(
-      (amount) => amount <= widget.availableCoins,
-      orElse: () => widget.availableCoins,
-    );
-    _selectedMethod = _methods.first;
-  }
-
-  @override
-  void dispose() {
-    _accountNameController.dispose();
-    _accountNumberController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cashAmount = _coinsToRupiah(_selectedCoins);
-
-    return _TalentProfileSheetFrame(
-      title: 'Withdraw Earnings',
-      subtitle: 'Convert your coins into cash and send them to your payout account.',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFEAF8EF), Color(0xFFDFF7E8)],
-              ),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Available balance',
-                  style: TextStyle(color: Color(0xFF5C7B66)),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '🪙 ${_formatCoins(widget.availableCoins)}',
-                  style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF1F7A45),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Estimated payout: ${_formatRupiah(cashAmount)}',
-                  style: const TextStyle(
-                    color: Color(0xFF35684A),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Conversion rate: 1 coin = Rp 100',
-                  style: TextStyle(color: Color(0xFF5C7B66), fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'Choose amount',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: _withdrawOptions
-                .where((amount) => amount <= widget.availableCoins)
-                .map(
-                  (amount) => _amountChip(
-                    amount: amount,
-                    selected: _selectedCoins == amount,
-                  ),
-                )
-                .toList(),
-          ),
-          if (widget.availableCoins < _withdrawOptions.first) ...[
-            const SizedBox(height: 10),
-            const Text(
-              'Minimum withdraw is 500 coins.',
-              style: TextStyle(color: Color(0xFFD54343), fontSize: 12),
-            ),
-          ],
-          const SizedBox(height: 20),
-          const Text(
-            'Withdraw to',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
-          ..._methods.map((method) {
-            final selected = _selectedMethod.id == method.id;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: InkWell(
-                onTap: () => setState(() => _selectedMethod = method),
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: selected ? const Color(0xFFFFF6EA) : Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: selected
-                          ? const Color(0xFFB45309)
-                          : const Color(0xFFE8E1D8),
-                      width: 2,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF1E3),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Icon(method.icon, color: const Color(0xFFB45309)),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              method.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              method.description,
-                              style: const TextStyle(
-                                color: Color(0xFF7D746D),
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(
-                        selected
-                            ? Icons.radio_button_checked_rounded
-                            : Icons.radio_button_off_rounded,
-                        color: selected
-                            ? const Color(0xFFB45309)
-                            : const Color(0xFFCFC5BC),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _accountNameController,
-            decoration: InputDecoration(
-              labelText: 'Account holder',
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _accountNumberController,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: 'Account number / wallet number',
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'You will receive',
-                        style: TextStyle(color: Color(0xFF7D746D)),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _formatRupiah(cashAmount),
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Text(
-                  '🪙 ${_formatCoins(_selectedCoins)}',
-                  style: const TextStyle(
-                    color: Color(0xFFB45309),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: widget.availableCoins < 500 ? null : _submit,
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFB45309),
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(54),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-              ),
-              child: const Text('Confirm Withdraw'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _amountChip({required int amount, required bool selected}) {
-    return InkWell(
-      onTap: () => setState(() => _selectedCoins = amount),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFFB45309) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected ? const Color(0xFFB45309) : const Color(0xFFE8E1D8),
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '🪙 ${_formatCoins(amount)}',
-              style: TextStyle(
-                color: selected ? Colors.white : const Color(0xFF2C2420),
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _formatRupiah(_coinsToRupiah(amount)),
-              style: TextStyle(
-                color: selected ? Colors.white70 : const Color(0xFF7D746D),
-                fontSize: 12,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _submit() {
-    final accountName = _accountNameController.text.trim();
-    final accountNumber = _accountNumberController.text.trim();
-
-    if (accountName.isEmpty || accountNumber.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Lengkapi nama pemilik dan nomor akun tujuan.'),
-        ),
-      );
-      return;
-    }
-
-    Navigator.pop(
-      context,
-      _WithdrawRequestResult(
-        coinAmount: _selectedCoins,
-        methodName: _selectedMethod.name,
-        accountName: accountName,
-        accountNumber: accountNumber,
-        cashAmountLabel: _formatRupiah(_coinsToRupiah(_selectedCoins)),
-      ),
-    );
-  }
-}
-
 Widget _profileEmptyState({
   required IconData icon,
   required String title,
@@ -2654,124 +2332,6 @@ Widget _meetStatusBadge(DemoMeetRequestStatus status) {
   );
 }
 
-class _TalentReviewItem {
-  const _TalentReviewItem({
-    required this.name,
-    required this.avatarUrl,
-    required this.rating,
-    required this.comment,
-    required this.dateLabel,
-    required this.chatDuration,
-    required this.coinsEarned,
-  });
-
-  final String name;
-  final String avatarUrl;
-  final int rating;
-  final String comment;
-  final String dateLabel;
-  final String chatDuration;
-  final int coinsEarned;
-}
-
-class _PaymentHistoryItem {
-  const _PaymentHistoryItem({
-    required this.title,
-    required this.signedCoins,
-    required this.status,
-    required this.dateLabel,
-    required this.accent,
-    this.detailLabel,
-    this.cashLabel,
-  });
-
-  final String title;
-  final int signedCoins;
-  final String status;
-  final String dateLabel;
-  final Color accent;
-  final String? detailLabel;
-  final String? cashLabel;
-
-  String get coinLabel {
-    final prefix = signedCoins >= 0 ? '+' : '-';
-    return '$prefix🪙 ${_formatCoins(signedCoins.abs())}';
-  }
-}
-
-class _WithdrawMethod {
-  const _WithdrawMethod({
-    required this.id,
-    required this.name,
-    required this.description,
-    required this.icon,
-  });
-
-  final String id;
-  final String name;
-  final String description;
-  final IconData icon;
-}
-
-class _WithdrawRequestResult {
-  const _WithdrawRequestResult({
-    required this.coinAmount,
-    required this.methodName,
-    required this.accountName,
-    required this.accountNumber,
-    required this.cashAmountLabel,
-  });
-
-  final int coinAmount;
-  final String methodName;
-  final String accountName;
-  final String accountNumber;
-  final String cashAmountLabel;
-}
-
-class _HistorySummaryCard extends StatelessWidget {
-  const _HistorySummaryCard({
-    required this.title,
-    required this.value,
-    required this.accent,
-  });
-
-  final String title;
-  final String value;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(color: Colors.black54, fontSize: 12),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 18,
-              color: accent,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-int _coinsToRupiah(int coins) => coins * 100;
-
 String _formatCoins(int value) {
   final digits = value.toString();
   final buffer = StringBuffer();
@@ -2785,6 +2345,3 @@ String _formatCoins(int value) {
   return buffer.toString();
 }
 
-String _formatRupiah(int value) {
-  return 'Rp ${_formatCoins(value)}';
-}

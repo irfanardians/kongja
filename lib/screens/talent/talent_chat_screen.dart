@@ -1,6 +1,10 @@
+import 'package:kongja/core/utils/country_code.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../shared/chat_media.dart';
+import '../shared/chat_timer.dart';
 
 import '../../core/auth/auth_session.dart';
 import '../../core/config/api_config.dart';
@@ -91,6 +95,9 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
             createdAt: event.createdAt,
             roomStatus: event.roomStatus,
             clientMessageId: event.clientMessageId,
+            messageType: event.messageType,
+            media: event.media,
+            caption: event.caption,
           ),
         );
         _messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -100,7 +107,9 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
       }
       _scheduleScrollToLatest();
     });
-    _readReceiptSubscription = ChatService.realtime.readReceiptStream.listen((event) {
+    _readReceiptSubscription = ChatService.realtime.readReceiptStream.listen((
+      event,
+    ) {
       if (!mounted || event.roomId != widget.session.roomId) {
         return;
       }
@@ -131,7 +140,9 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
         final mergedMessages = _mergeFetchedMessages(messages);
         _messages
           ..clear()
-          ..addAll(mergedMessages..sort((a, b) => a.createdAt.compareTo(b.createdAt)));
+          ..addAll(
+            mergedMessages..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
+          );
         _reconcileMessageStates();
         _isLoading = false;
       });
@@ -191,6 +202,9 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
             createdAt: sentMessage.createdAt,
             roomStatus: sentMessage.roomStatus,
             clientMessageId: sentMessage.clientMessageId,
+            messageType: sentMessage.messageType,
+            media: sentMessage.media,
+            caption: sentMessage.caption,
           ),
         );
         _messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -216,9 +230,66 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
         _markFailed(messageKey);
         _isSending = false;
       });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Gagal mengirim ulang pesan: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal mengirim ulang pesan: $error')),
+      );
+    }
+  }
+
+  Future<void> _pickAndSendImage() async {
+    final draft = await pickChatImage(context);
+    if (draft != null) {
+      await _sendMedia(draft);
+    }
+  }
+
+  Future<void> _recordAndSendVoice() async {
+    final draft = await recordVoiceNote(context);
+    if (draft != null) {
+      await _sendMedia(draft);
+    }
+  }
+
+  /// Photos and voice notes upload over HTTP; the reply is added at once
+  /// and the socket copy of it is merged by id.
+  Future<void> _sendMedia(ChatMediaDraft draft) async {
+    if (widget.session.roomId.isEmpty || _isSending) {
+      return;
+    }
+    setState(() => _isSending = true);
+    try {
+      final message = await ChatService.sendMedia(
+        widget.session.roomId,
+        type: draft.type,
+        filePath: draft.path,
+        mimeType: draft.mimeType,
+        durationSeconds: draft.durationSeconds,
+        clientMessageId: 'media-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _upsertMessage(message);
+        _messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      });
+      _scheduleScrollToLatest();
+    } on AuthServiceException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal mengirim file. Coba lagi.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSending = false);
+      }
     }
   }
 
@@ -230,9 +301,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
 
     if (_shouldSuppressDuplicateSend(draft)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pesan yang sama baru saja dikirim.'),
-        ),
+        const SnackBar(content: Text('Pesan yang sama baru saja dikirim.')),
       );
       return;
     }
@@ -281,6 +350,9 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
             createdAt: sentMessage.createdAt,
             roomStatus: sentMessage.roomStatus,
             clientMessageId: sentMessage.clientMessageId,
+            messageType: sentMessage.messageType,
+            media: sentMessage.media,
+            caption: sentMessage.caption,
           ),
         );
         _messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -408,14 +480,18 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
     }
 
     final sameText = latestOutgoing.text.trim() == normalizedDraft;
-    final recentEnough = DateTime.now().difference(latestOutgoing.createdAt) <=
+    final recentEnough =
+        DateTime.now().difference(latestOutgoing.createdAt) <=
         _duplicateSendWindow;
-    final hasIncomingAfterOutgoing = latestIncoming != null &&
+    final hasIncomingAfterOutgoing =
+        latestIncoming != null &&
         latestIncoming.createdAt.isAfter(latestOutgoing.createdAt);
     return sameText && recentEnough && !hasIncomingAfterOutgoing;
   }
 
-  List<ChatMessageData> _mergeFetchedMessages(List<ChatMessageData> fetchedMessages) {
+  List<ChatMessageData> _mergeFetchedMessages(
+    List<ChatMessageData> fetchedMessages,
+  ) {
     final mergedMessages = <ChatMessageData>[...fetchedMessages];
     final existingKeys = <String>{
       for (final message in mergedMessages) _messageKeyOf(message),
@@ -564,12 +640,12 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
         ? widget.session.status
         : 'active';
     final avatarUrl = widget.session.counterpartAvatarUrl.trim().isNotEmpty
-      ? widget.session.counterpartAvatarUrl
-      : '';
-    final countryCode =
-      widget.session.counterpartCountryCode.trim().isNotEmpty
-      ? widget.session.counterpartCountryCode.trim().toUpperCase()
-      : 'US';
+        ? widget.session.counterpartAvatarUrl
+        : '';
+    final countryCode = countryCodeFor(
+      code: widget.session.counterpartCountryCode,
+      country: widget.session.counterpartCountry,
+    );
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -651,6 +727,8 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                 ],
               ),
             ),
+            if (widget.session.roomId.isNotEmpty)
+              ChatTimerBar(roomId: widget.session.roomId, isUser: false),
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
@@ -665,7 +743,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                       onRefresh: () =>
                           _loadMessages(forceRefresh: true, showLoading: false),
                       child: ListView.builder(
-                      controller: _scrollController,
+                        controller: _scrollController,
                         padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
                         itemCount: _messages.length,
                         itemBuilder: (context, index) {
@@ -679,12 +757,17 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                                 ? Alignment.centerRight
                                 : Alignment.centerLeft,
                             child: GestureDetector(
-                              onTap: isTalent && outgoingState == _OutgoingMessageState.failed
+                              onTap:
+                                  isTalent &&
+                                      outgoingState ==
+                                          _OutgoingMessageState.failed
                                   ? () => _retryMessage(message)
                                   : null,
                               child: Container(
                                 margin: const EdgeInsets.only(bottom: 14),
-                                constraints: const BoxConstraints(maxWidth: 280),
+                                constraints: const BoxConstraints(
+                                  maxWidth: 280,
+                                ),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 16,
                                   vertical: 12,
@@ -716,16 +799,19 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      message.text,
-                                      style: TextStyle(
+                                    ChatMessageContent(
+                                      message: message,
+                                      mine: isTalent,
+                                      textStyle: TextStyle(
                                         color: isTalent
                                             ? Colors.white
                                             : const Color(0xFF2B2826),
                                         fontSize: 15,
                                       ),
                                     ),
-                                    if (isTalent && outgoingState == _OutgoingMessageState.failed)
+                                    if (isTalent &&
+                                        outgoingState ==
+                                            _OutgoingMessageState.failed)
                                       const Padding(
                                         padding: EdgeInsets.only(top: 6),
                                         child: Text(
@@ -751,7 +837,9 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                                         ),
                                         if (isTalent) ...[
                                           const SizedBox(width: 6),
-                                          _buildOutgoingStatusIcon(outgoingState!),
+                                          _buildOutgoingStatusIcon(
+                                            outgoingState!,
+                                          ),
                                         ],
                                       ],
                                     ),
@@ -764,55 +852,74 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                       ),
                     ),
             ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: Color(0xFFE9E4DE))),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _messageController,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _sendMessage(),
-                      decoration: InputDecoration(
-                        hintText: 'Type a message...',
-                        filled: true,
-                        fillColor: const Color(0xFFF4F4F4),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide: BorderSide.none,
+            ChatComposerGate(
+              roomId: widget.session.roomId,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: Color(0xFFE9E4DE))),
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Kirim foto',
+                      onPressed: _isSending ? null : _pickAndSendImage,
+                      icon: const Icon(
+                        Icons.image_outlined,
+                        color: Color(0xFF4C4844),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Pesan suara',
+                      onPressed: _isSending ? null : _recordAndSendVoice,
+                      icon: const Icon(
+                        Icons.mic_none_rounded,
+                        color: Color(0xFF4C4844),
+                      ),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _messageController,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => _sendMessage(),
+                        decoration: InputDecoration(
+                          hintText: 'Type a message...',
+                          filled: true,
+                          fillColor: const Color(0xFFF4F4F4),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide.none,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  FilledButton(
-                    onPressed: _sendMessage,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF2C2A29),
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(84, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
+                    const SizedBox(width: 10),
+                    FilledButton(
+                      onPressed: _sendMessage,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF2C2A29),
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(84, 48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                       ),
-                    ),
-                    child: _isSending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                Colors.white,
+                      child: _isSending
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Colors.white,
+                                ),
                               ),
-                            ),
-                          )
-                        : const Text('Send'),
-                  ),
-                ],
+                            )
+                          : const Text('Send'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
