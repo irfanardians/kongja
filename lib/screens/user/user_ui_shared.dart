@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/services/chat_service.dart';
+import '../../core/services/talent_interest_service.dart';
 import '../../core/services/telephone_session_service.dart';
 import '../../core/l10n/app_language.dart';
 
@@ -491,6 +492,7 @@ class UserHostCard extends StatelessWidget {
         onTap: onTap,
         onLongPress: () {
           HapticFeedback.mediumImpact();
+          TalentInterestService.preview(host.accountId);
           showUserHostPreview(context, host, onOpen: onTap);
         },
         child: _HostCardFace(host: host, nameLimit: nameLimit),

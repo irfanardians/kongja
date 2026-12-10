@@ -11,6 +11,7 @@
 //
 // Untuk pengembangan backend, pastikan response sesuai kebutuhan UI.
 
+import '../../core/services/talent_interest_service.dart';
 import '../shared/coin_text.dart';
 import 'dart:async';
 
@@ -739,6 +740,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                               title: Text(city),
                                               selected: selectedCity == city,
                                               onTap: () {
+                                                // Helps order Home to the
+                                                // cities this user looks for.
+                                                if (city != cities.first) {
+                                                  TalentInterestService.searchCity(
+                                                    city,
+                                                  );
+                                                }
                                                 setState(() {
                                                   selectedCity = city;
                                                   citySearchQuery = city;
