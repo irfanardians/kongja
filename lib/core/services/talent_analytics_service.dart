@@ -135,9 +135,44 @@ class TalentCoins {
   }
 }
 
+/// All-time numbers for the talent's own profile.
+class TalentLifetimeStats {
+  const TalentLifetimeStats({
+    this.totalEarnings = 0,
+    this.totalHours = 0,
+    this.totalChats = 0,
+    this.timesBooked = 0,
+  });
+
+  /// Coins received from users, ever.
+  final int totalEarnings;
+
+  /// Hours of paid sessions and meetups.
+  final double totalHours;
+
+  /// Chats the talent answered.
+  final int totalChats;
+
+  /// Paid orders: calls, video calls, meetups (and chats once paid).
+  final int timesBooked;
+
+  factory TalentLifetimeStats.fromJson(Object? json) {
+    if (json is! Map) {
+      return const TalentLifetimeStats();
+    }
+    return TalentLifetimeStats(
+      totalEarnings: (json['total_earnings'] as num?)?.toInt() ?? 0,
+      totalHours: (json['total_hours'] as num?)?.toDouble() ?? 0,
+      totalChats: (json['total_chats'] as num?)?.toInt() ?? 0,
+      timesBooked: (json['times_booked'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class TalentAnalytics {
   const TalentAnalytics({
     this.coins = const TalentCoins(),
+    this.lifetime = const TalentLifetimeStats(),
     required this.week,
     required this.month,
     required this.currentLevel,
@@ -158,6 +193,7 @@ class TalentAnalytics {
   final int coinsLast30Days;
   final List<TierRequirement> requirements;
   final TalentCoins coins;
+  final TalentLifetimeStats lifetime;
 
   int get weekTotal => week.fold(0, (sum, day) => sum + day.coins);
   int get monthTotal => month.fold(0, (sum, day) => sum + day.coins);
@@ -179,6 +215,7 @@ class TalentAnalytics {
     ];
     return TalentAnalytics(
       coins: TalentCoins.fromJson(json['coins']),
+      lifetime: TalentLifetimeStats.fromJson(json['lifetime']),
       week: days(earnings['week']),
       month: days(earnings['month']),
       currentLevel: tier['current_level']?.toString() ?? 'bronze',

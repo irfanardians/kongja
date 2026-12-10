@@ -45,7 +45,7 @@ void main() {
       expect(items.single.accountId, 'talent-b');
       expect(items.single.displayName, 'Nara');
       expect(items.single.avatarUrl, '');
-      expect(items.single.sessionLabel, 'Chat & Telepon selesai');
+      expect(items.single.sessionLabel, 'Obrolan & Telepon selesai');
       final finished = items.single.lastFinishedAt!;
       expect(items.single.dateLabel(now: finished), 'Selesai hari ini');
       expect(
@@ -165,11 +165,19 @@ void main() {
   );
 
   test('talent profile reviews: summary from the list, anonymous', () {
-    final reviews = ReviewService.talentReviewsFromJson([
-      {'id': 'a', 'rating': 5, 'review': 'Seru', 'reviewer_display_name': 'Anonim'},
-      {'id': 'b', 'rating': 4, 'review': ''},
-      {'id': 'c', 'rating': 4},
-    ], {'average_rating': '1.0', 'review_count': 99});
+    final reviews = ReviewService.talentReviewsFromJson(
+      [
+        {
+          'id': 'a',
+          'rating': 5,
+          'review': 'Seru',
+          'reviewer_display_name': 'Anonim',
+        },
+        {'id': 'b', 'rating': 4, 'review': ''},
+        {'id': 'c', 'rating': 4},
+      ],
+      {'average_rating': '1.0', 'review_count': 99},
+    );
     expect(reviews.reviewCount, 3);
     expect(reviews.averageLabel, '4.3');
     expect(reviews.breakdown[4], 2);

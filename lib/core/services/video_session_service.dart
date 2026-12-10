@@ -8,6 +8,7 @@ import 'api_client.dart';
 import 'auth_service.dart';
 import 'chat_service.dart';
 import 'telephone_session_service.dart';
+import '../l10n/app_language.dart';
 
 typedef VideoSessionDetail = TelephoneSessionDetail;
 typedef VideoLiveKitInfo = TelephoneLiveKitInfo;
@@ -27,8 +28,11 @@ class VideoSessionService {
       channelType: 'video',
     );
     if (session.roomId.trim().isEmpty) {
-      throw const AuthServiceException(
-        'Sesi video berhasil dibuat tetapi room ID tidak ditemukan.',
+      throw AuthServiceException(
+        tr(
+          'The video session was created, but its room ID was not found.',
+          'Sesi video berhasil dibuat tetapi ruang ID tidak ditemukan.',
+        ),
       );
     }
 
@@ -155,7 +159,10 @@ class VideoSessionService {
       throw AuthServiceException(
         TelephoneSessionService.extractMessage(
           response.body,
-          fallback: 'Aksi sesi video gagal.',
+          fallback: tr(
+            'Video session action failed.',
+            'Aksi sesi video gagal.',
+          ),
         ),
       );
     }
@@ -234,7 +241,12 @@ class VideoCallRealtimeClient {
     await connect();
     final socket = _socket;
     if (socket == null || !socket.connected) {
-      throw const AuthServiceException('Koneksi realtime video belum siap.');
+      throw AuthServiceException(
+        tr(
+          'The realtime video connection is not ready.',
+          'Koneksi waktu nyata video belum siap.',
+        ),
+      );
     }
 
     if (_joinedRooms.add(trimmedRoomId)) {
@@ -273,7 +285,12 @@ class VideoCallRealtimeClient {
       socket.off('error', onError);
       if (!completer.isCompleted) {
         completer.completeError(
-          AuthServiceException('Koneksi realtime video gagal: $error'),
+          AuthServiceException(
+            tr(
+              'Realtime video connection failed: $error',
+              'Koneksi waktu nyata video gagal: $error',
+            ),
+          ),
         );
       }
     };
@@ -288,7 +305,12 @@ class VideoCallRealtimeClient {
         socket.off('connect', onConnect);
         socket.off('connect_error', onError);
         socket.off('error', onError);
-        throw const AuthServiceException('Timeout koneksi realtime video.');
+        throw AuthServiceException(
+          tr(
+            'The realtime video connection timed out.',
+            'Waktu habis koneksi waktu nyata video.',
+          ),
+        );
       },
     );
   }
@@ -315,6 +337,9 @@ class VideoCallRealtimeClient {
     for (final event in const [
       'video_call_missed',
       'video_call_extended',
+      'video_call_extension_requested',
+      'video_call_extension_rejected',
+      'video_call_extension_failed',
       'video_call_reported',
     ]) {
       socket.on(event, (payload) {

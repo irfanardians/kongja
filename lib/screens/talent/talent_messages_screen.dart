@@ -10,9 +10,10 @@ import '../../core/services/video_session_service.dart';
 import '../shared/telephone_session_screen.dart';
 import '../shared/video_session_screen.dart';
 import '../user/user_ui_shared.dart';
-import '../shared/loading_splash.dart';
 import 'talent_chat_screen.dart';
 import 'talent_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
+import '../shared/skeleton.dart';
 
 enum _TalentActivityType { message, phone, video }
 
@@ -183,30 +184,38 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
     final isOpenable = session.isOpen;
 
     final statusLabel = !isOpenable
-        ? 'Chat expired'
+        ? tr('Chat expired', 'Obrolan kedaluwarsa')
         : switch (normalizedStatus) {
-            'pending' => 'Menunggu balasan talent',
-            'confirmed' => 'Chat aktif',
-            'active' => 'Chat aktif',
-            '' => 'Chat aktif',
-            _ => 'Chat aktif',
+            'pending' => tr(
+              'Waiting for the talent\'s reply',
+              'Menunggu balasan talent',
+            ),
+            'confirmed' => tr('Chat active', 'Obrolan aktif'),
+            'active' => tr('Chat active', 'Obrolan aktif'),
+            '' => tr('Chat active', 'Obrolan aktif'),
+            _ => tr('Chat active', 'Obrolan aktif'),
           };
 
     return _TalentActivity(
       id: session.roomId.hashCode,
       name: session.counterpartName.trim().isNotEmpty
           ? session.counterpartName
-          : 'Chat User',
+          : tr('User', 'Pengguna'),
       message: session.lastMessageText.trim().isNotEmpty
           ? session.lastMessageText
-          : 'User memulai room chat baru.',
+          : tr(
+              'The user started a new chat room.',
+              'Pengguna memulai ruang obrolan baru.',
+            ),
       time: session.lastMessageTimeLabel.trim().isNotEmpty
           ? session.lastMessageTimeLabel
-          : 'Baru saja',
+          : tr('Just now', 'Baru saja'),
       avatar: session.counterpartAvatarUrl,
       unread: session.unreadCount,
       status: isOpenable ? 'active' : 'archived',
-      lastEarning: isOpenable ? 'Realtime chat' : 'Expired chat',
+      lastEarning: isOpenable
+          ? tr('Realtime chat', 'Obrolan waktu nyata')
+          : tr('Expired chat', 'Obrolan kedaluwarsa'),
       type: _activityTypeFromChannel(session.channelType),
       countryCode: countryCodeFor(code: session.counterpartCountryCode),
       remainingLabel: statusLabel,
@@ -238,33 +247,50 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
     final isArchived = isExpired || isCompleted;
 
     final message = switch (session.callStatus.trim().toLowerCase()) {
-      'ringing' => 'User sedang memanggil.',
-      'ongoing' => 'Telephone call sedang aktif.',
-      'ended' => 'Panggilan selesai, kuota masih tersisa.',
+      'ringing' => tr('The user is calling.', 'Pengguna sedang memanggil.'),
+      'ongoing' => tr('The call is active.', 'Panggilan telepon sedang aktif.'),
+      'ended' => tr(
+        'Call finished, time remains.',
+        'Panggilan selesai, kuota masih tersisa.',
+      ),
       _ =>
         isArchived
-            ? 'Sesi telephone sudah tidak aktif.'
+            ? tr(
+                'The call session is no longer active.',
+                'Sesi telepon sudah tidak aktif.',
+              )
             : (session.status.trim().toLowerCase() == 'pending'
-                  ? 'Menunggu konfirmasi talent.'
-                  : 'Sesi telephone siap dipakai.'),
+                  ? tr(
+                      'Waiting for the talent\'s confirmation.',
+                      'Menunggu konfirmasi talent.',
+                    )
+                  : tr(
+                      'The call session is ready.',
+                      'Sesi telepon siap dipakai.',
+                    )),
     };
 
     return _TalentActivity(
       id: session.roomId.hashCode,
       name: session.counterpartName.trim().isNotEmpty
           ? session.counterpartName
-          : 'Telephone User',
+          : tr('Telephone User', 'Telepon Pengguna'),
       message: message,
       time: _activityTimeLabel(session.updatedAt),
       avatar: session.counterpartAvatarUrl,
       unread: 0,
       status: isArchived ? 'archived' : 'active',
-      lastEarning: isArchived ? 'Telephone archived' : 'Telephone session',
+      lastEarning: isArchived
+          ? tr('Telephone archived', 'Telepon diarsipkan')
+          : tr('Telephone session', 'Sesi telepon'),
       type: _TalentActivityType.phone,
       countryCode: countryCodeFor(code: session.counterpartCountryCode),
       remainingLabel: isExpired
-          ? 'Sesi hangus 24 jam'
-          : 'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
+          ? tr('Session expires in 24 hours', 'Sesi hangus 24 jam')
+          : tr(
+              '${_durationLabel(session.remainingDurationSeconds)} left',
+              'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
+            ),
       telephoneSession: session,
     );
   }
@@ -279,33 +305,56 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
     final isArchived = isExpired || isCompleted;
 
     final message = switch (session.callStatus.trim().toLowerCase()) {
-      'ringing' => 'User sedang memanggil video call.',
-      'ongoing' => 'Video call sedang aktif.',
-      'ended' => 'Video call selesai, kuota masih tersisa.',
+      'ringing' => tr(
+        'The user is video calling.',
+        'Pengguna sedang memanggil panggilan video.',
+      ),
+      'ongoing' => tr(
+        'The video call is active.',
+        'Panggilan video sedang aktif.',
+      ),
+      'ended' => tr(
+        'Video call finished, time remains.',
+        'Panggilan video selesai, kuota masih tersisa.',
+      ),
       _ =>
         isArchived
-            ? 'Sesi video sudah tidak aktif.'
+            ? tr(
+                'The video session is no longer active.',
+                'Sesi video sudah tidak aktif.',
+              )
             : (session.status.trim().toLowerCase() == 'pending'
-                  ? 'Menunggu konfirmasi talent.'
-                  : 'Sesi video siap dipakai.'),
+                  ? tr(
+                      'Waiting for the talent\'s confirmation.',
+                      'Menunggu konfirmasi talent.',
+                    )
+                  : tr(
+                      'The video session is ready.',
+                      'Sesi video siap dipakai.',
+                    )),
     };
 
     return _TalentActivity(
       id: session.roomId.hashCode,
       name: session.counterpartName.trim().isNotEmpty
           ? session.counterpartName
-          : 'Video User',
+          : tr('Video User', 'Video Pengguna'),
       message: message,
       time: _activityTimeLabel(session.updatedAt),
       avatar: session.counterpartAvatarUrl,
       unread: 0,
       status: isArchived ? 'archived' : 'active',
-      lastEarning: isArchived ? 'Video archived' : 'Video session',
+      lastEarning: isArchived
+          ? tr('Video archived', 'Video diarsipkan')
+          : tr('Video session', 'Sesi video'),
       type: _TalentActivityType.video,
       countryCode: countryCodeFor(code: session.counterpartCountryCode),
       remainingLabel: isExpired
-          ? 'Sesi hangus 24 jam'
-          : 'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
+          ? tr('Session expires in 24 hours', 'Sesi hangus 24 jam')
+          : tr(
+              '${_durationLabel(session.remainingDurationSeconds)} left',
+              'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
+            ),
       videoSession: session,
     );
   }
@@ -315,7 +364,10 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${_typeLabel(activity.type)} with ${activity.name} is no longer active.',
+            tr(
+              '${_typeLabel(activity.type)} with ${activity.name} is no longer active.',
+              '${_typeLabel(activity.type)} dengan ${activity.name} sudah tidak aktif.',
+            ),
           ),
         ),
       );
@@ -327,14 +379,19 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
         final session = activity.chatSession;
         if (session == null) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Room chat untuk aktivitas ini belum tersedia.'),
+            SnackBar(
+              content: Text(
+                tr(
+                  'The chat room for this activity is not available yet.',
+                  'Ruang obrolan untuk aktivitas ini belum tersedia.',
+                ),
+              ),
             ),
           );
           return;
         }
         await Navigator.of(context).push(
-          buildLoadingSplashRoute<void>(
+          MaterialPageRoute<void>(
             settings: const RouteSettings(name: '/talent-chat-session'),
             builder: (context) => TalentChatScreen(session: session),
           ),
@@ -343,16 +400,19 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
         final telephoneSession = activity.telephoneSession;
         if (telephoneSession == null) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                'Session telephone untuk aktivitas ini belum tersedia.',
+                tr(
+                  'The call session for this activity is not available yet.',
+                  'Sesi telepon untuk aktivitas ini belum tersedia.',
+                ),
               ),
             ),
           );
           return;
         }
         await Navigator.of(context).push(
-          buildLoadingSplashRoute<void>(
+          MaterialPageRoute<void>(
             settings: const RouteSettings(name: '/talent-phone-session'),
             builder: (context) => TelephoneSessionScreen(
               roomId: telephoneSession.roomId,
@@ -369,16 +429,19 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
         final videoSession = activity.videoSession;
         if (videoSession == null) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                'Session video untuk aktivitas ini belum tersedia.',
+                tr(
+                  'The video session for this activity is not available yet.',
+                  'Sesi video untuk aktivitas ini belum tersedia.',
+                ),
               ),
             ),
           );
           return;
         }
         await Navigator.of(context).push(
-          buildLoadingSplashRoute<void>(
+          MaterialPageRoute<void>(
             settings: const RouteSettings(name: '/talent-video-session'),
             builder: (context) => VideoSessionScreen(
               roomId: videoSession.roomId,
@@ -397,11 +460,11 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
   String _typeLabel(_TalentActivityType type) {
     switch (type) {
       case _TalentActivityType.message:
-        return 'Message';
+        return tr('Message', 'Pesan');
       case _TalentActivityType.phone:
-        return 'Phone';
+        return tr('Phone', 'Telepon');
       case _TalentActivityType.video:
-        return 'Video Call';
+        return tr('Video Call', 'Panggilan Video');
     }
   }
 
@@ -433,28 +496,34 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
 
   String _activityTimeLabel(DateTime? value) {
     if (value == null) {
-      return 'Baru saja';
+      return tr('Just now', 'Baru saja');
     }
 
     final difference = DateTime.now().difference(value);
     if (difference.inMinutes < 1) {
-      return 'Baru saja';
+      return tr('Just now', 'Baru saja');
     }
     if (difference.inHours < 1) {
-      return '${difference.inMinutes} min ago';
+      return tr(
+        '${difference.inMinutes} min ago',
+        '${difference.inMinutes} mnt lalu',
+      );
     }
     if (difference.inDays < 1) {
-      return '${difference.inHours} hr ago';
+      return tr(
+        '${difference.inHours} hr ago',
+        '${difference.inHours} jam lalu',
+      );
     }
-    return '${difference.inDays} day ago';
+    return tr('${difference.inDays} day ago', '${difference.inDays} hari lalu');
   }
 
   String _durationLabel(int totalSeconds) {
     final minutes = (totalSeconds / 60).ceil();
     if (minutes <= 0) {
-      return '00 min';
+      return tr('00 min', '00 mnt');
     }
-    return '$minutes min';
+    return tr('$minutes min', '$minutes mnt');
   }
 
   @override
@@ -501,8 +570,8 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Activity',
+                      Text(
+                        tr('Activity', 'Aktivitas'),
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 28,
@@ -514,7 +583,10 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
                         controller: _searchController,
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
-                          hintText: 'Search activity...',
+                          hintText: tr(
+                            'Search activity...',
+                            'Cari aktivitas...',
+                          ),
                           prefixIcon: const Icon(
                             Icons.search_rounded,
                             color: Color(0xFFA79F97),
@@ -538,9 +610,9 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
                       padding: const EdgeInsets.all(6),
                       child: Row(
                         children: [
-                          _tabButton('all', 'All'),
-                          _tabButton('active', 'Active'),
-                          _tabButton('archived', 'Archived'),
+                          _tabButton('all', tr('All', 'Semua')),
+                          _tabButton('active', tr('Active', 'Aktif')),
+                          _tabButton('archived', tr('Archived', 'Arsip')),
                         ],
                       ),
                     ),
@@ -548,24 +620,29 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
                 ),
                 Expanded(
                   child: _isLoadingSessions && filtered.isEmpty
-                      ? const Center(child: CircularProgressIndicator())
+                      ? const SkeletonList()
                       : filtered.isEmpty
-                      ? RefreshIndicator(
+                      ? SkeletonRefresh(
+                          background: talentBg,
                           onRefresh: () => _loadActivities(forceRefresh: true),
                           child: ListView(
                             padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                            children: const [
+                            children: [
                               SizedBox(height: 160),
                               Center(
                                 child: Text(
-                                  'Belum ada room chat.',
+                                  tr(
+                                    'No chat rooms yet.',
+                                    'Belum ada ruang obrolan.',
+                                  ),
                                   style: TextStyle(color: Color(0xFF8B837D)),
                                 ),
                               ),
                             ],
                           ),
                         )
-                      : RefreshIndicator(
+                      : SkeletonRefresh(
+                          background: talentBg,
                           onRefresh: () => _loadActivities(forceRefresh: true),
                           child: ListView.separated(
                             padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
@@ -757,8 +834,11 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
                                                   ),
                                                   child: Text(
                                                     activity.status == 'active'
-                                                        ? 'Active'
-                                                        : 'Archived',
+                                                        ? tr('Active', 'Aktif')
+                                                        : tr(
+                                                            'Archived',
+                                                            'Arsip',
+                                                          ),
                                                     style: TextStyle(
                                                       fontSize: 11,
                                                       fontWeight:
@@ -779,8 +859,14 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
                                                   activity.status == 'active'
                                                       ? (activity
                                                                 .remainingLabel ??
-                                                            'Realtime update aktif')
-                                                      : 'Archived activity',
+                                                            tr(
+                                                              'Realtime updates on',
+                                                              'Waktu nyata pembaruan aktif',
+                                                            ))
+                                                      : tr(
+                                                          'Archived activity',
+                                                          'Aktivitas diarsipkan',
+                                                        ),
                                                   style: TextStyle(
                                                     fontSize: 12,
                                                     color:

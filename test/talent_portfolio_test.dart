@@ -70,6 +70,6 @@ void main() {
     await pumpSection(tester, 5);
     expect(find.text('5 / 5'), findsOneWidget);
     expect(find.byIcon(Icons.add_photo_alternate_outlined), findsNothing);
-    expect(find.textContaining('Portfolio penuh'), findsOneWidget);
+    expect(find.textContaining('Portofolio penuh'), findsOneWidget);
   });
 }

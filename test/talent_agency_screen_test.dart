@@ -50,7 +50,7 @@ void main() {
     expect(find.text('Bintang Agency'), findsOneWidget);
     expect(find.text('"Yuk gabung"'), findsOneWidget);
     expect(
-      find.text('Kamu talent personal dan belum tergabung di agency.'),
+      find.text('Kamu talent pribadi dan belum tergabung di agensi.'),
       findsOneWidget,
     );
 
@@ -60,7 +60,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(accepted, ['inv-1']);
-    expect(find.text('Ajukan keluar dari agency'), findsOneWidget);
+    expect(find.text('Ajukan keluar dari agensi'), findsOneWidget);
     expect(find.text('Terima'), findsNothing);
   });
 
@@ -129,7 +129,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ajukan keluar dari agency'));
+    await tester.tap(find.text('Ajukan keluar dari agensi'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ajukan keluar'));
     await tester.pumpAndSettle();
@@ -138,10 +138,10 @@ void main() {
     // Still a member until the agency agrees.
     expect(find.text('Bintang Agency'), findsOneWidget);
     expect(
-      find.text('Permintaan keluar menunggu persetujuan agency'),
+      find.text('Permintaan keluar menunggu persetujuan agensi'),
       findsOneWidget,
     );
-    expect(find.text('Ajukan keluar dari agency'), findsNothing);
+    expect(find.text('Ajukan keluar dari agensi'), findsNothing);
   });
 
   testWidgets('a referral code sends a join request', (tester) async {
@@ -203,7 +203,7 @@ void main() {
     expect(accept.onPressed, isNull);
     expect(
       find.text(
-        'Keluar dulu dari agency-mu sekarang untuk menerima undangan ini.',
+        'Keluar dulu dari agensimu sekarang untuk menerima undangan ini.',
       ),
       findsOneWidget,
     );

@@ -1,11 +1,17 @@
+import '../l10n/app_language.dart';
+
 /// Same rules as `registration-validators.util.ts` in the backend.
 const int minimumRegisterAge = 18;
 
-const String passwordRuleMessage =
-    'Password minimal 8 karakter dan harus berisi huruf besar, huruf kecil, angka, dan simbol.';
+String get passwordRuleMessage => tr(
+  'The password must be at least 8 characters and contain uppercase letters, lowercase letters, numbers and symbols.',
+  'Kata sandi minimal 8 karakter dan harus berisi huruf besar, huruf kecil, angka, dan simbol.',
+);
 
-const String minimumAgeMessage =
-    'Usia minimal $minimumRegisterAge tahun untuk mendaftar.';
+String get minimumAgeMessage => tr(
+  'You must be at least $minimumRegisterAge years old to register.',
+  'Usia minimal $minimumRegisterAge tahun untuk mendaftar.',
+);
 
 bool isStrongPassword(String value) => RegExp(
   r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$',

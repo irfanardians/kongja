@@ -2,18 +2,29 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/auth_service.dart';
 import '../../core/services/telephone_session_service.dart';
+import '../../core/l10n/app_language.dart';
 
-/// The extension offer appears when this much connected time is left.
-const int extensionOfferSeconds = 5 * 60;
+/// The offer of one more hour appears when this much time is left: early
+/// enough for the talent to answer before the session ends.
+const int extensionOfferSeconds = 10 * 60;
 
 /// Reasons a user can give when reporting a telephone or video session.
 /// Keys match SessionReportReason on the server.
-const Map<String, String> sessionReportReasons = {
-  'talent_not_answering': 'Talent tidak mengangkat lagi',
-  'talent_ended_early': 'Talent menutup panggilan sebelum waktunya',
-  'not_as_profile': 'Tidak sesuai profil',
-  'unsafe_behavior': 'Perilaku tidak aman atau tidak pantas',
-  'other': 'Lainnya',
+Map<String, String> get sessionReportReasons => {
+  'talent_not_answering': tr(
+    'The talent stopped answering',
+    'Talent tidak mengangkat lagi',
+  ),
+  'talent_ended_early': tr(
+    'The talent hung up too early',
+    'Talent menutup panggilan sebelum waktunya',
+  ),
+  'not_as_profile': tr('Not as in the profile', 'Tidak sesuai profil'),
+  'unsafe_behavior': tr(
+    'Unsafe or inappropriate behavior',
+    'Perilaku tidak aman atau tidak pantas',
+  ),
+  'other': tr('Other', 'Lainnya'),
 };
 
 /// Seconds of the paid hour left right now. The hour runs on the clock from
@@ -57,36 +68,42 @@ String sessionStatusLabel(
   DateTime? now,
 }) {
   if (session == null) {
-    return 'Memuat...';
+    return tr('Loading...', 'Memuat...');
   }
 
   final status = session.status.trim().toLowerCase();
   final callStatus = session.callStatus.trim().toLowerCase();
 
   if (session.billing.isUnderReview) {
-    return 'Sedang ditinjau admin';
+    return tr('Under admin review', 'Sedang ditinjau admin');
   }
   if (status == 'completed') {
     return switch (session.closedReason.trim().toLowerCase()) {
-      'quota_exhausted' => 'Waktu paket habis',
-      'expired' => 'Masa berlaku paket habis',
-      'report' => 'Laporan sudah diputuskan',
-      _ => 'Sesi selesai',
+      'quota_exhausted' => tr('Package time is up', 'Waktu paket habis'),
+      'expired' => tr('Package has expired', 'Masa berlaku paket habis'),
+      'report' => tr('The report has been decided', 'Laporan sudah diputuskan'),
+      _ => tr('Session finished', 'Sesi selesai'),
     };
   }
   if (status == 'cancelled') {
     // A first call that was not answered cancels the order.
     return switch (session.closedReason.trim().toLowerCase()) {
-      'report' => 'Koin dikembalikan',
+      'report' => tr('Coins refunded', 'Koin dikembalikan'),
       'rejected' =>
         isUser
-            ? 'Talent menolak panggilan. Pesan lagi untuk menelepon'
-            : 'Panggilan ditolak',
+            ? tr(
+                'The talent declined the call. Order again to call',
+                'Talent menolak panggilan. Pesan lagi untuk menelepon',
+              )
+            : tr('Call declined', 'Panggilan ditolak'),
       'missed' =>
         isUser
-            ? 'Tidak dijawab. Pesan lagi untuk menelepon'
-            : 'Panggilan tak terjawab',
-      _ => 'Sesi dibatalkan',
+            ? tr(
+                'Not answered. Order again to call',
+                'Tidak dijawab. Pesan lagi untuk menelepon',
+              )
+            : tr('Missed call', 'Panggilan tak terjawab'),
+      _ => tr('Session cancelled', 'Sesi dibatalkan'),
     };
   }
   if (callStatus == 'ringing') {
@@ -94,23 +111,34 @@ String sessionStatusLabel(
     final stillRinging =
         expiresAt == null || expiresAt.isAfter(now ?? DateTime.now());
     if (stillRinging) {
-      return isUser ? 'Memanggil...' : 'Panggilan masuk';
+      return isUser
+          ? tr('Calling...', 'Memanggil...')
+          : tr('Incoming call', 'Panggilan masuk');
     }
-    return isUser ? 'Tidak dijawab' : 'Panggilan tak terjawab';
+    return isUser
+        ? tr('Not answered', 'Tidak dijawab')
+        : tr('Missed call', 'Panggilan tak terjawab');
   }
   if (callStatus == 'ongoing') {
-    return 'Tersambung';
+    return tr('Connected', 'Tersambung');
   }
   if (callStatus == 'missed') {
-    return isUser ? 'Tidak dijawab' : 'Panggilan tak terjawab';
+    return isUser
+        ? tr('Not answered', 'Tidak dijawab')
+        : tr('Missed call', 'Panggilan tak terjawab');
   }
   if (callStatus == 'rejected') {
     // A later call inside the paid hour: the session stays open.
     return isUser
-        ? 'Talent menolak panggilan. Kamu bisa menelepon lagi'
-        : 'Panggilan ditolak';
+        ? tr(
+            'The talent declined the call. You can call again',
+            'Talent menolak panggilan. Kamu bisa menelepon lagi',
+          )
+        : tr('Call declined', 'Panggilan ditolak');
   }
-  return isUser ? 'Siap menelepon' : 'Menunggu panggilan';
+  return isUser
+      ? tr('Ready to call', 'Siap menelepon')
+      : tr('Waiting for a call', 'Menunggu panggilan');
 }
 
 /// Price, held coins, review state and the session actions (extend, finish,
@@ -124,6 +152,8 @@ class SessionBillingPanel extends StatelessWidget {
     required this.onExtend,
     required this.onFinish,
     required this.onReport,
+    this.onAcceptExtension,
+    this.onRejectExtension,
   });
 
   final TelephoneSessionDetail session;
@@ -132,6 +162,10 @@ class SessionBillingPanel extends StatelessWidget {
   final VoidCallback onExtend;
   final VoidCallback onFinish;
   final VoidCallback onReport;
+
+  /// Talent: answers the user's request for one more hour.
+  final VoidCallback? onAcceptExtension;
+  final VoidCallback? onRejectExtension;
 
   @override
   Widget build(BuildContext context) {
@@ -147,10 +181,16 @@ class SessionBillingPanel extends StatelessWidget {
           icon: Icons.policy_outlined,
           color: const Color(0xFFFFC542),
           text: isUser
-              ? 'Laporan kamu sedang ditinjau admin. ${billing.coinsHeld} koin '
-                    'tetap ditahan sampai ada keputusan.'
-              : 'User melaporkan sesi ini. ${billing.coinsHeld} koin ditahan '
-                    'sampai admin memutuskan.',
+              ? tr(
+                  'Your report is under admin review. ${billing.coinsHeld} coins stay held until there is a decision.',
+                  'Laporan kamu sedang ditinjau admin. ${billing.coinsHeld} koin '
+                      'tetap ditahan sampai ada keputusan.',
+                )
+              : tr(
+                  'The user reported this session. ${billing.coinsHeld} coins are held until the admin decides.',
+                  'Pengguna melaporkan sesi ini. ${billing.coinsHeld} koin ditahan '
+                      'sampai admin memutuskan.',
+                ),
         ),
       );
     } else if (isUser && status == 'pending') {
@@ -159,9 +199,15 @@ class SessionBillingPanel extends StatelessWidget {
           icon: Icons.toll_outlined,
           color: const Color(0xFF8FB4FF),
           text: price == null
-              ? 'Talent ini belum punya harga untuk layanan ini.'
-              : 'Paket $minutes menit: $price koin. Koin baru ditahan saat '
-                    'talent mengangkat. Kalau tidak diangkat, koin tidak terpakai.',
+              ? tr(
+                  'This talent has no price for this service yet.',
+                  'Talent ini belum punya harga untuk layanan ini.',
+                )
+              : tr(
+                  '$minutes-minute package: $price coins. Coins are only held when the talent answers. If not answered, no coins are used.',
+                  'Paket $minutes menit: $price koin. Koin baru ditahan saat '
+                      'talent mengangkat. Kalau tidak diangkat, koin tidak terpakai.',
+                ),
         ),
       );
     } else if (billing.coinStatus == 'held') {
@@ -170,31 +216,76 @@ class SessionBillingPanel extends StatelessWidget {
           icon: Icons.lock_clock_outlined,
           color: const Color(0xFF8FB4FF),
           text: isUser
-              ? 'Koin ditahan: ${billing.coinsHeld}. Diteruskan ke talent saat '
-                    'kamu menekan Selesai transaksi atau waktu paket habis.'
-              : 'Pendapatan tertunda: ${billing.coinsHeld} koin. Masuk ke '
-                    'saldo kamu saat sesi selesai.',
+              ? tr(
+                  'Coins held: ${billing.coinsHeld}. Passed to the talent when you tap Finish transaction or the package time is up.',
+                  'Koin ditahan: ${billing.coinsHeld}. Diteruskan ke talent saat '
+                      'kamu menekan Selesai transaksi atau waktu paket habis.',
+                )
+              : tr(
+                  'Pending earnings: ${billing.coinsHeld} coins. Added to your balance when the session finishes.',
+                  'Pendapatan tertunda: ${billing.coinsHeld} koin. Masuk ke '
+                      'saldo kamu saat sesi selesai.',
+                ),
         ),
       );
     }
 
-    if (isUser && shouldOfferExtension(session)) {
+    final request = session.extensionRequest;
+    if (request != null && request.isPending) {
+      final left = formatCallDuration(request.secondsLeft(DateTime.now()));
+      notes.add(
+        _Note(
+          icon: Icons.more_time_rounded,
+          color: const Color(0xFFF1B62D),
+          text: isUser
+              ? tr(
+                  'Waiting for the talent to accept $minutes more minutes (${request.coinAmount} coins). Coins are held only if accepted. $left left to answer.',
+                  'Menunggu talent menyetujui tambahan $minutes menit '
+                      '(${request.coinAmount} koin). Koin baru ditahan kalau '
+                      'disetujui. Sisa waktu menjawab $left.',
+                )
+              : tr(
+                  'The user asks for $minutes more minutes. Accept or reject within $left.',
+                  'Pengguna ingin menambah $minutes menit. Terima atau tolak '
+                      'dalam $left.',
+                ),
+        ),
+      );
+    } else if (isUser && shouldOfferExtension(session)) {
       notes.add(
         _Note(
           icon: Icons.timer_outlined,
           color: const Color(0xFFFF8088),
-          text:
-              'Sisa waktu kurang dari ${extensionOfferSeconds ~/ 60} menit. '
-              'Tambah $minutes menit seharga $price koin?',
+          text: tr(
+            'Less than ${extensionOfferSeconds ~/ 60} minutes left. Add $minutes minutes for $price coins?',
+            'Sisa waktu kurang dari ${extensionOfferSeconds ~/ 60} menit. '
+                'Tambah $minutes menit seharga $price koin?',
+          ),
         ),
       );
     }
 
     final actions = <Widget>[
+      if (!isUser && session.canAnswerExtension) ...[
+        _ActionButton(
+          icon: Icons.check_rounded,
+          label: tr('Accept extra time', 'Terima tambahan'),
+          color: const Color(0xFF18B26A),
+          textColor: Colors.white,
+          onPressed: isSubmitting ? null : onAcceptExtension,
+        ),
+        _ActionButton(
+          icon: Icons.close_rounded,
+          label: tr('Reject', 'Tolak'),
+          color: const Color(0xFFE5484D),
+          textColor: Colors.white,
+          onPressed: isSubmitting ? null : onRejectExtension,
+        ),
+      ],
       if (isUser && session.canExtend && price != null)
         _ActionButton(
           icon: Icons.add_alarm_rounded,
-          label: 'Tambah paket',
+          label: tr('Add package', 'Tambah paket'),
           color: const Color(0xFFF1B62D),
           textColor: const Color(0xFF2B1F18),
           onPressed: isSubmitting ? null : onExtend,
@@ -202,7 +293,7 @@ class SessionBillingPanel extends StatelessWidget {
       if (isUser && session.canEndTransaction)
         _ActionButton(
           icon: Icons.task_alt_rounded,
-          label: 'Selesai transaksi',
+          label: tr('Finish transaction', 'Selesai transaksi'),
           color: const Color(0xFF18B26A),
           textColor: Colors.white,
           onPressed: isSubmitting ? null : onFinish,
@@ -210,7 +301,7 @@ class SessionBillingPanel extends StatelessWidget {
       if (isUser && session.canReport)
         _ActionButton(
           icon: Icons.flag_outlined,
-          label: 'Laporkan masalah',
+          label: tr('Report a problem', 'Laporkan masalah'),
           color: const Color(0xFFE5484D),
           textColor: Colors.white,
           onPressed: isSubmitting ? null : onReport,
@@ -319,19 +410,23 @@ Future<bool> confirmExtendSession(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Tambah paket?'),
+      title: Text(tr('Add $minutes minutes?', 'Tambah $minutes menit?')),
       content: Text(
-        'Tambah $minutes menit seharga $price koin, setelah waktu sesi sekarang '
-        'habis. Koin ditahan dulu sampai sesi selesai.',
+        tr(
+          'The talent is asked to accept $minutes more minutes for $price coins, added to the time left. Coins are held only when the talent accepts.',
+          'Talent akan diminta menyetujui tambahan $minutes menit seharga '
+              '$price koin, ditambahkan ke sisa waktu. Koin baru ditahan saat '
+              'talent menyetujui.',
+        ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Nanti'),
+          child: Text(tr('Later', 'Nanti')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Tambah'),
+          child: Text(tr('Add', 'Tambah')),
         ),
       ],
     ),
@@ -348,23 +443,30 @@ Future<bool> confirmFinishSession(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Selesaikan transaksi?'),
+      title: Text(tr('Finish the transaction?', 'Selesaikan transaksi?')),
       content: Text(
         [
-          if (coinsHeld > 0) '$coinsHeld koin akan diteruskan ke talent.',
+          if (coinsHeld > 0)
+            tr(
+              '$coinsHeld coins will be passed to the talent.',
+              '$coinsHeld koin akan diteruskan ke talent.',
+            ),
           if (remainingMinutes > 0)
-            'Sisa $remainingMinutes menit tidak bisa dipakai lagi.',
-          'Ini tidak bisa dibatalkan.',
+            tr(
+              'The remaining $remainingMinutes minutes can no longer be used.',
+              'Sisa $remainingMinutes menit tidak bisa dipakai lagi.',
+            ),
+          tr('This cannot be undone.', 'Ini tidak bisa dibatalkan.'),
         ].join(' '),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Batal'),
+          child: Text(tr('Cancel', 'Batal')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Selesai'),
+          child: Text(tr('Finish', 'Selesai')),
         ),
       ],
     ),
@@ -425,7 +527,10 @@ class _SessionReportDialogState extends State<_SessionReportDialog> {
           _isSending = false;
           _errorMessage = error is AuthServiceException
               ? error.message
-              : 'Laporan gagal dikirim. Periksa koneksi, lalu coba lagi.';
+              : tr(
+                  'The report could not be sent. Check your connection, then try again.',
+                  'Laporan gagal dikirim. Periksa koneksi, lalu coba lagi.',
+                );
         });
       }
     }
@@ -434,7 +539,7 @@ class _SessionReportDialogState extends State<_SessionReportDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Laporkan masalah'),
+      title: Text(tr('Report a problem', 'Laporkan masalah')),
       content: Form(
         key: _formKey,
         child: SingleChildScrollView(
@@ -442,15 +547,18 @@ class _SessionReportDialogState extends State<_SessionReportDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Panggilan dihentikan dan koin tetap ditahan sampai admin '
-                'memutuskan: dikembalikan ke kamu atau diteruskan ke talent.',
+              Text(
+                tr(
+                  'The call stops and the coins stay held until the admin decides: refunded to you or passed to the talent.',
+                  'Panggilan dihentikan dan koin tetap ditahan sampai admin '
+                      'memutuskan: dikembalikan ke kamu atau diteruskan ke talent.',
+                ),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: _reason,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Alasan'),
+                decoration: InputDecoration(labelText: tr('Reason', 'Alasan')),
                 items: [
                   for (final entry in sessionReportReasons.entries)
                     DropdownMenuItem(
@@ -461,7 +569,9 @@ class _SessionReportDialogState extends State<_SessionReportDialog> {
                 onChanged: _isSending
                     ? null
                     : (value) => setState(() => _reason = value),
-                validator: (value) => value == null ? 'Pilih alasan' : null,
+                validator: (value) => value == null
+                    ? tr('Choose a reason', 'Pilih alasan')
+                    : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -471,12 +581,12 @@ class _SessionReportDialogState extends State<_SessionReportDialog> {
                 maxLines: 3,
                 decoration: InputDecoration(
                   labelText: _reason == 'other'
-                      ? 'Ceritakan masalahnya'
-                      : 'Keterangan (opsional)',
+                      ? tr('Describe the problem', 'Ceritakan masalahnya')
+                      : tr('Details (optional)', 'Keterangan (opsional)'),
                 ),
                 validator: (value) =>
                     _reason == 'other' && (value ?? '').trim().isEmpty
-                    ? 'Ceritakan masalahnya'
+                    ? tr('Describe the problem', 'Ceritakan masalahnya')
                     : null,
               ),
               if (_errorMessage != null) ...[
@@ -493,7 +603,7 @@ class _SessionReportDialogState extends State<_SessionReportDialog> {
       actions: [
         TextButton(
           onPressed: _isSending ? null : () => Navigator.pop(context, false),
-          child: const Text('Batal'),
+          child: Text(tr('Cancel', 'Batal')),
         ),
         FilledButton(
           onPressed: _isSending ? null : _send,
@@ -503,7 +613,7 @@ class _SessionReportDialogState extends State<_SessionReportDialog> {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Kirim laporan'),
+              : Text(tr('Send report', 'Kirim laporan')),
         ),
       ],
     );
@@ -539,31 +649,108 @@ Future<OpenPackageChoice?> askAboutOpenPackage(
   required TelephoneSessionListItem session,
   required bool isVideo,
 }) {
-  final service = isVideo ? 'video call' : 'telepon';
+  final service = isVideo ? tr('video call', 'panggilan video') : 'telepon';
   final minutes = (session.remainingDurationSeconds / 60).ceil();
   return showDialog<OpenPackageChoice>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Masih ada sesi aktif'),
+      title: Text(
+        tr('You still have an active session', 'Masih ada sesi aktif'),
+      ),
       content: Text(
-        'Kamu masih punya sisa $minutes menit sesi $service dengan talent ini. '
-        'Lanjutkan sesi itu tanpa bayar lagi, atau akhiri dulu lalu mulai '
-        'paket baru? Mengakhiri sesi membayarkan koin yang ditahan ke talent.',
+        tr(
+          'You still have $minutes minutes left in a $service session with this talent. Continue that session without paying again, or end it first and start a new package? Ending the session pays the held coins to the talent.',
+          'Kamu masih punya sisa $minutes menit sesi $service dengan talent ini. '
+              'Lanjutkan sesi itu tanpa bayar lagi, atau akhiri dulu lalu mulai '
+              'paket baru? Mengakhiri sesi membayarkan koin yang ditahan ke talent.',
+        ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Batal'),
+          child: Text(tr('Cancel', 'Batal')),
         ),
         TextButton(
           onPressed: () =>
               Navigator.pop(context, OpenPackageChoice.endAndStartNew),
-          child: const Text('Akhiri & mulai baru'),
+          child: Text(tr('End & start new', 'Akhiri & mulai baru')),
         ),
         FilledButton(
           onPressed: () =>
               Navigator.pop(context, OpenPackageChoice.continueSession),
-          child: const Text('Lanjutkan sesi'),
+          child: Text(tr('Continue session', 'Lanjutkan sesi')),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The user's coins do not cover the price: says so and offers a top up.
+Future<void> showNotEnoughCoinsDialog(BuildContext context) async {
+  final topUp = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      icon: const Icon(
+        Icons.account_balance_wallet_outlined,
+        color: Color(0xFFD54343),
+      ),
+      title: Text(tr('Not enough coins', 'Koin tidak cukup')),
+      content: Text(
+        tr(
+          'Your coin balance is not enough for this service. Top up your coins to continue.',
+          'Saldo koin kamu tidak cukup untuk layanan ini. Isi ulang koin untuk melanjutkan.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: Text(tr('Later', 'Nanti')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: Text(tr('Top Up Coins', 'Isi Ulang Koin')),
+        ),
+      ],
+    ),
+  );
+  if (topUp == true && context.mounted) {
+    await Navigator.pushNamed(context, '/topup');
+  }
+}
+
+/// Talent: asks once whether to accept the user's request for more time.
+Future<bool?> askAcceptExtension(
+  BuildContext context, {
+  required int minutes,
+  required int coins,
+}) {
+  return showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => AlertDialog(
+      icon: const Icon(
+        Icons.more_time_rounded,
+        color: Color(0xFFE08A00),
+        size: 36,
+      ),
+      title: Text(
+        tr('The user wants more time', 'Pengguna ingin tambah waktu'),
+      ),
+      content: Text(
+        tr(
+          'Add $minutes minutes to this session? You earn $coins more coins when it finishes.',
+          'Tambah $minutes menit ke sesi ini? Kamu mendapat $coins koin lagi '
+              'saat sesi selesai.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: Text(tr('Reject', 'Tolak')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: Text(tr('Accept', 'Terima')),
         ),
       ],
     ),

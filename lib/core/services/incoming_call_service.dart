@@ -8,6 +8,7 @@ import 'chat_service.dart';
 import 'native_call_service.dart';
 import 'telephone_session_service.dart';
 import 'video_session_service.dart';
+import '../l10n/app_language.dart';
 
 class IncomingCallInfo {
   const IncomingCallInfo({
@@ -89,7 +90,7 @@ class IncomingCallService {
         roomId: roomId,
         callerName: _stringValue(callerMap['display_name']).isNotEmpty
             ? _stringValue(callerMap['display_name'])
-            : 'User',
+            : tr('User', 'Pengguna'),
         callerAvatar: _stringValue(callerMap['avatar_url']),
         isVideo: isVideo,
       );
@@ -133,7 +134,7 @@ class IncomingCallService {
         roomId: roomId,
         callerName: session.counterpartName.trim().isNotEmpty
             ? session.counterpartName
-            : 'User',
+            : tr('User', 'Pengguna'),
         callerAvatar: session.counterpartAvatarUrl,
         isVideo: isVideo,
       );
@@ -151,7 +152,7 @@ class IncomingCallService {
             _sessionCache[event.roomId] ??
             IncomingCallInfo(
               roomId: event.roomId,
-              callerName: 'User',
+              callerName: tr('User', 'Pengguna'),
               callerAvatar: '',
               isVideo: false,
             );
@@ -177,7 +178,7 @@ class IncomingCallService {
             _sessionCache[event.roomId] ??
             IncomingCallInfo(
               roomId: event.roomId,
-              callerName: 'User',
+              callerName: tr('User', 'Pengguna'),
               callerAvatar: '',
               isVideo: true,
             );

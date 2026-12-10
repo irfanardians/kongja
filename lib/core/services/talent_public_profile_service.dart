@@ -2,6 +2,7 @@ import 'package:kongja/core/utils/country_code.dart';
 import 'dart:convert';
 
 import 'api_client.dart';
+import '../l10n/app_language.dart';
 
 class TalentPublicProfileService {
   TalentPublicProfileService._();
@@ -14,8 +15,11 @@ class TalentPublicProfileService {
   }) async {
     final trimmedAccountId = accountId.trim();
     if (trimmedAccountId.isEmpty) {
-      throw const TalentPublicProfileException(
-        'Talent account id tidak tersedia.',
+      throw TalentPublicProfileException(
+        tr(
+          'Talent account ID is not available.',
+          'Talent ID akun tidak tersedia.',
+        ),
       );
     }
 
@@ -47,7 +51,9 @@ class TalentPublicProfileService {
       final data = decoded is Map<String, dynamic> ? decoded['data'] : null;
       if (data is Map<String, dynamic> && data['available'] == false) {
         final message = data['message']?.toString().trim() ?? '';
-        return message.isEmpty ? 'Talent sedang dalam sesi.' : message;
+        return message.isEmpty
+            ? tr('The talent is in a session.', 'Talent sedang dalam sesi.')
+            : message;
       }
     } catch (_) {
       // Unknown: leave it to the order to say.
@@ -97,9 +103,12 @@ class TalentPublicProfileService {
     }
 
     throw TalentPublicProfileException(
-      'Data talent tidak dapat dibaca. Server mengembalikan status '
-      '${primaryResponse.statusCode} pada $primaryPath dan '
-      '${fallbackResponse.statusCode} pada $fallbackPath.',
+      tr(
+        'Talent data could not be read. The server returned status ${primaryResponse.statusCode} at $primaryPath and ${fallbackResponse.statusCode} at $fallbackPath.',
+        'Data talent tidak dapat dibaca. Server mengembalikan status '
+            '${primaryResponse.statusCode} pada $primaryPath dan '
+            '${fallbackResponse.statusCode} pada $fallbackPath.',
+      ),
     );
   }
 
@@ -109,8 +118,11 @@ class TalentPublicProfileService {
   ) {
     final data = _extractDataMap(decoded);
     if (data == null) {
-      throw const TalentPublicProfileException(
-        'Data talent tidak ditemukan di respons backend.',
+      throw TalentPublicProfileException(
+        tr(
+          'Talent data was not found in the server response.',
+          'Data talent tidak ditemukan di respons server.',
+        ),
       );
     }
 

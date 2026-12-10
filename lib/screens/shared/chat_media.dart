@@ -10,6 +10,8 @@ import 'package:record/record.dart';
 
 import '../../core/services/chat_media_store.dart';
 import '../../core/services/chat_service.dart';
+import '../../core/l10n/app_language.dart';
+import 'skeleton.dart';
 
 /// Longest voice note the server accepts.
 const Duration maxVoiceNote = Duration(minutes: 3);
@@ -58,13 +60,7 @@ class ChatImageBubble extends StatelessWidget {
             child: Icon(Icons.broken_image_outlined, color: Colors.black38),
           );
         } else {
-          child = const Center(
-            child: SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          );
+          child = const SkeletonBlock();
         }
         return GestureDetector(
           onTap: bytes == null
@@ -107,10 +103,7 @@ class _FullScreenImage extends StatelessWidget {
         foregroundColor: Colors.white,
       ),
       body: Center(
-        child: InteractiveViewer(
-          maxScale: 5,
-          child: Image.memory(bytes),
-        ),
+        child: InteractiveViewer(maxScale: 5, child: Image.memory(bytes)),
       ),
     );
   }
@@ -205,8 +198,7 @@ class _ChatVoiceBubbleState extends State<ChatVoiceBubble> {
   Widget build(BuildContext context) {
     final color = widget.mine ? Colors.white : const Color(0xFF2B2826);
     final total =
-        _duration ??
-        Duration(seconds: widget.media.durationSeconds ?? 0);
+        _duration ?? Duration(seconds: widget.media.durationSeconds ?? 0);
     final progress = total.inMilliseconds == 0
         ? 0.0
         : (_position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
@@ -259,7 +251,10 @@ class _ChatVoiceBubbleState extends State<ChatVoiceBubble> {
                 const SizedBox(height: 6),
                 Text(
                   _failed
-                      ? 'Gagal memutar, ketuk untuk coba lagi'
+                      ? tr(
+                          'Playback failed, tap to retry',
+                          'Gagal memutar, ketuk untuk coba lagi',
+                        )
                       : playing || _position > Duration.zero
                       ? '${formatVoiceDuration(_position)} / ${formatVoiceDuration(total)}'
                       : '🎤 ${formatVoiceDuration(total)}',
@@ -340,12 +335,12 @@ Future<ChatMediaDraft?> pickChatImage(BuildContext context) async {
         children: [
           ListTile(
             leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Ambil foto'),
+            title: Text(tr('Take a photo', 'Ambil foto')),
             onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
           ),
           ListTile(
             leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Pilih dari galeri'),
+            title: Text(tr('Choose from gallery', 'Pilih dari galeri')),
             onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
           ),
         ],
@@ -407,7 +402,12 @@ class _VoiceRecorderSheetState extends State<_VoiceRecorderSheet> {
   Future<void> _start() async {
     try {
       if (!await _recorder.hasPermission()) {
-        setState(() => _error = 'Izinkan mikrofon untuk merekam pesan suara.');
+        setState(
+          () => _error = tr(
+            'Allow the microphone to record voice messages.',
+            'Izinkan mikrofon untuk merekam pesan suara.',
+          ),
+        );
         return;
       }
       final directory = await getTemporaryDirectory();
@@ -439,7 +439,11 @@ class _VoiceRecorderSheetState extends State<_VoiceRecorderSheet> {
       });
       if (mounted) setState(() => _started = true);
     } catch (error) {
-      if (mounted) setState(() => _error = 'Gagal merekam: $error');
+      if (mounted)
+        setState(
+          () =>
+              _error = tr('Recording failed: $error', 'Gagal merekam: $error'),
+        );
     }
   }
 
@@ -462,7 +466,11 @@ class _VoiceRecorderSheetState extends State<_VoiceRecorderSheet> {
     if (seconds < 1) {
       Navigator.pop(context);
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(content: Text('Pesan suara terlalu pendek')),
+        SnackBar(
+          content: Text(
+            tr('Voice message is too short', 'Pesan suara terlalu pendek'),
+          ),
+        ),
       );
       return;
     }
@@ -486,9 +494,9 @@ class _VoiceRecorderSheetState extends State<_VoiceRecorderSheet> {
               height: 72 + 36 * _level,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFFE5484D).withValues(
-                  alpha: _started ? 0.18 + 0.3 * _level : 0.1,
-                ),
+                color: const Color(
+                  0xFFE5484D,
+                ).withValues(alpha: _started ? 0.18 + 0.3 * _level : 0.1),
               ),
               child: const Icon(
                 Icons.mic_rounded,
@@ -502,7 +510,7 @@ class _VoiceRecorderSheetState extends State<_VoiceRecorderSheet> {
                   ? _error
                   : _started
                   ? formatVoiceDuration(_clock.elapsed)
-                  : 'Menyiapkan mikrofon...',
+                  : tr('Preparing the microphone...', 'Menyiapkan mikrofon...'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: _error.isEmpty ? 28 : 15,
@@ -513,7 +521,10 @@ class _VoiceRecorderSheetState extends State<_VoiceRecorderSheet> {
             if (_started && _error.isEmpty) ...[
               const SizedBox(height: 4),
               Text(
-                'Sisa ${formatVoiceDuration(left)}',
+                tr(
+                  '${formatVoiceDuration(left)} left',
+                  'Sisa ${formatVoiceDuration(left)}',
+                ),
                 style: const TextStyle(color: Colors.black54),
               ),
             ],
@@ -524,7 +535,7 @@ class _VoiceRecorderSheetState extends State<_VoiceRecorderSheet> {
                   child: OutlinedButton.icon(
                     onPressed: () => _finish(send: false),
                     icon: const Icon(Icons.delete_outline_rounded),
-                    label: const Text('Batal'),
+                    label: Text(tr('Cancel', 'Batal')),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -534,7 +545,7 @@ class _VoiceRecorderSheetState extends State<_VoiceRecorderSheet> {
                         ? () => _finish(send: true)
                         : null,
                     icon: const Icon(Icons.send_rounded),
-                    label: const Text('Kirim'),
+                    label: Text(tr('Send', 'Kirim')),
                   ),
                 ),
               ],

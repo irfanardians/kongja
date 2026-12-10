@@ -14,6 +14,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../shared/skeleton.dart';
 import 'package:kongja/core/services/chat_service.dart';
 
 import '../../core/services/api_client.dart';
@@ -23,6 +25,7 @@ import '../../shared/demo_schedule_store.dart';
 import 'user_ui_shared.dart';
 import '../shared/background_permissions_sheet.dart';
 import 'talent_host_mapper.dart';
+import '../../core/l10n/app_language.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.showBottomNav = true});
@@ -34,9 +37,10 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  String activeFilter = 'People';
+  /// people, online, new or vip.
+  String activeFilter = 'people';
   String searchQuery = '';
-  String selectedCity = 'All Cities';
+  String selectedCity = tr('All Cities', 'Semua Kota');
   String citySearchQuery = '';
   bool showCityDropdown = false;
   final TextEditingController _cityController = TextEditingController();
@@ -164,7 +168,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
       setState(() {
         _isLoadingHosts = false;
-        _hostsError = 'Gagal memuat daftar talent. Coba lagi.';
+        _hostsError = tr(
+          'Failed to load the talent list. Please try again.',
+          'Gagal memuat daftar talent. Coba lagi.',
+        );
       });
     }
   }
@@ -252,12 +259,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 18),
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Schedule Notifications',
+                              tr('Schedule Notifications', 'Notifikasi Jadwal'),
                               style: TextStyle(
                                 fontSize: 24,
                                 fontWeight: FontWeight.w800,
@@ -266,7 +273,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             SizedBox(height: 4),
                             Text(
-                              'Accepted and rejected schedule updates from talents.',
+                              tr(
+                                'Accepted and rejected schedule updates from talents.',
+                                'Pembaruan jadwal yang diterima atau ditolak talent.',
+                              ),
                               style: TextStyle(color: Color(0xFF887F79)),
                             ),
                           ],
@@ -286,8 +296,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(22),
                       ),
-                      child: const Text(
-                        'Belum ada notifikasi schedule dari talent.',
+                      child: Text(
+                        tr(
+                          'No schedule notifications from talents yet.',
+                          'Belum ada notifikasi jadwal dari talent.',
+                        ),
                         style: TextStyle(color: Color(0xFF6A625B)),
                       ),
                     )
@@ -343,7 +356,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    '${item.request.eventType} • ${item.request.dateLabel}',
+                                    '${eventTypeLabel(item.request.eventType)} • ${item.request.dateLabel}',
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
@@ -370,22 +383,24 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final sourceHosts = _hosts.isNotEmpty ? _hosts : demoUserHosts;
+    final sourceHosts = _hosts;
     final cities = [
-      'All Cities',
+      tr('All Cities', 'Semua Kota'),
       ...{for (final host in sourceHosts) host.city}.toList()..sort(),
     ];
 
     final filteredHosts = sourceHosts.where((host) {
       final matchCity =
-          selectedCity == 'All Cities' || host.city == selectedCity;
+          selectedCity == 'All Cities' ||
+          selectedCity == 'Semua Kota' ||
+          host.city == selectedCity;
       final matchQuery =
           searchQuery.isEmpty ||
           host.name.toLowerCase().contains(searchQuery.toLowerCase()) ||
           host.city.toLowerCase().contains(searchQuery.toLowerCase());
       final matchFilter = switch (activeFilter) {
-        'Online' => host.isOnline,
-        'VIP' => host.badges.any(
+        'online' => host.isOnline,
+        'vip' => host.badges.any(
           (badge) => badge.toLowerCase().contains('vip'),
         ),
         _ => true,
@@ -513,9 +528,9 @@ class _HomeScreenState extends State<HomeScreen> {
               : null,
           body: SafeArea(
             bottom: false,
-            child: RefreshIndicator(
-              color: Colors.brown,
-              backgroundColor: Colors.white,
+            child: SkeletonRefresh(
+              skeleton: const SkeletonPage(),
+              background: const Color(0xFFF5F1E8),
               onRefresh: _refreshHomeData,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -530,8 +545,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
-                                'Attention',
+                              Text(
+                                tr('Attention', 'Perhatian'),
                                 style: TextStyle(
                                   fontSize: 24,
                                   fontWeight: FontWeight.bold,
@@ -616,8 +631,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          const Text(
-                            'Find Someone to Talk With',
+                          Text(
+                            tr(
+                              'Find Someone to Talk With',
+                              'Cari Teman Bicara',
+                            ),
                             style: TextStyle(
                               color: Colors.black54,
                               fontSize: 15,
@@ -631,7 +649,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                 Icons.search,
                                 color: Colors.grey,
                               ),
-                              hintText: 'Search by name or city...',
+                              hintText: tr(
+                                'Search by name or city...',
+                                'Cari nama atau kota...',
+                              ),
                               filled: true,
                               fillColor: Colors.white,
                               border: OutlineInputBorder(
@@ -656,7 +677,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                     Icons.location_on,
                                     color: Colors.grey,
                                   ),
-                                  hintText: 'Search cities...',
+                                  hintText: tr(
+                                    'Search cities...',
+                                    'Cari kota...',
+                                  ),
                                   filled: true,
                                   fillColor: Colors.white,
                                   border: OutlineInputBorder(
@@ -735,27 +759,33 @@ class _HomeScreenState extends State<HomeScreen> {
                             height: 36,
                             child: ListView(
                               scrollDirection: Axis.horizontal,
-                              children: ['People', 'Online', 'New', 'VIP'].map((
-                                filter,
-                              ) {
-                                final selected = activeFilter == filter;
-                                return Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    label: Text(filter),
-                                    selected: selected,
-                                    selectedColor: Colors.brown,
-                                    backgroundColor: Colors.white,
-                                    labelStyle: TextStyle(
-                                      color: selected
-                                          ? Colors.white
-                                          : Colors.brown,
-                                    ),
-                                    onSelected: (_) =>
-                                        setState(() => activeFilter = filter),
-                                  ),
-                                );
-                              }).toList(),
+                              children:
+                                  [
+                                    ('people', tr('People', 'Orang')),
+                                    ('online', tr('Online', 'Daring')),
+                                    ('new', tr('New', 'Baru')),
+                                    ('vip', 'VIP'),
+                                  ].map((entry) {
+                                    final (filter, label) = entry;
+                                    final selected = activeFilter == filter;
+                                    return Padding(
+                                      padding: const EdgeInsets.only(right: 8),
+                                      child: ChoiceChip(
+                                        label: Text(label),
+                                        selected: selected,
+                                        selectedColor: Colors.brown,
+                                        backgroundColor: Colors.white,
+                                        labelStyle: TextStyle(
+                                          color: selected
+                                              ? Colors.white
+                                              : Colors.brown,
+                                        ),
+                                        onSelected: (_) => setState(
+                                          () => activeFilter = filter,
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
                             ),
                           ),
                           if (_hostsError != null) ...[
@@ -769,9 +799,12 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                               child: Row(
                                 children: [
-                                  const Expanded(
+                                  Expanded(
                                     child: Text(
-                                      'Gagal memuat data terbaru. Menampilkan data terakhir yang tersedia.',
+                                      tr(
+                                        'Failed to load the latest data. Showing the last available data.',
+                                        'Gagal memuat data terbaru. Menampilkan data terakhir yang tersedia.',
+                                      ),
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: Color(0xFF8A4E2A),
@@ -783,7 +816,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       _loadHosts(forceRefresh: true);
                                       _loadWalletBalance(forceRefresh: true);
                                     },
-                                    child: const Text('Coba lagi'),
+                                    child: Text(tr('Try again', 'Coba lagi')),
                                   ),
                                 ],
                               ),
@@ -795,22 +828,25 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     if (topHosts.isNotEmpty)
                       _buildHostSection(
-                        title: 'Top Hosts',
+                        title: tr('Top Hosts', 'Talent Teratas'),
                         sectionHosts: topHosts,
                       ),
 
                     if (newHosts.isNotEmpty)
                       _buildHostSection(
-                        title: 'New Hosts',
+                        title: tr('New Hosts', 'Talent Baru'),
                         sectionHosts: newHosts,
                       ),
 
                     // No Results
                     if (topHosts.isEmpty && newHosts.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 48),
                         child: Text(
-                          'No hosts found matching your search',
+                          tr(
+                            'No hosts found matching your search',
+                            'Tidak ada talent yang cocok dengan pencarianmu',
+                          ),
                           style: TextStyle(color: Colors.black54),
                         ),
                       ),
@@ -845,8 +881,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               TextButton(
                 onPressed: () {},
-                child: const Text(
-                  'See All >',
+                child: Text(
+                  tr('See All >', 'Lihat Semua >'),
                   style: TextStyle(color: Colors.brown),
                 ),
               ),

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/talent_agency_service.dart';
 import 'talent_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
+import '../shared/skeleton.dart';
 
 /// The talent's agency: the one they belong to, invitations, and join or
 /// leave requests waiting for the agency.
@@ -70,7 +72,10 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
       setState(
         () => _error = error is ApiClientException
             ? error.message
-            : 'Gagal memuat data agency. Periksa koneksi kamu.',
+            : tr(
+                'Failed to load agency data. Check your connection.',
+                'Gagal memuat data agensi. Periksa koneksi kamu.',
+              ),
       );
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -98,7 +103,10 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
           content: Text(
             error is ApiClientException
                 ? error.message
-                : 'Terjadi kesalahan. Coba lagi.',
+                : tr(
+                    'Something went wrong. Please try again.',
+                    'Terjadi kesalahan. Coba lagi.',
+                  ),
           ),
         ),
       );
@@ -118,7 +126,7 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
+            child: Text(tr('Cancel', 'Batal')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: talentAmberDark),
@@ -133,38 +141,56 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
 
   Future<void> _accept(TalentAgencyInvitation invitation) async {
     final ok = await _confirm(
-      'Gabung ${invitation.agencyName}?',
-      'Kamu akan tercatat sebagai talent ${invitation.agencyName}. '
-          'Pendapatan dari sesi berikutnya masuk ke agency, dan agency '
-          'yang membayarmu. Koin yang sudah kamu miliki tetap milikmu.',
-      'Gabung',
+      tr('Join ${invitation.agencyName}?', 'Gabung ${invitation.agencyName}?'),
+      tr(
+        'You will be listed as a talent of ${invitation.agencyName}. Earnings from your next sessions go to the agency, and the agency pays you. Coins you already have stay yours.',
+        'Kamu akan tercatat sebagai talent ${invitation.agencyName}. '
+            'Pendapatan dari sesi berikutnya masuk ke agensi, dan agensi '
+            'yang membayarmu. Koin yang sudah kamu miliki tetap milikmu.',
+      ),
+      tr('Join', 'Gabung'),
     );
     if (!ok) return;
     await _run(
       invitation.id,
       () => _actions.accept(invitation.id),
-      'Kamu sekarang bergabung dengan ${invitation.agencyName}.',
+      tr(
+        'You have joined ${invitation.agencyName}.',
+        'Kamu sekarang bergabung dengan ${invitation.agencyName}.',
+      ),
     );
   }
 
   Future<void> _decline(TalentAgencyInvitation invitation) => _run(
     invitation.id,
     () => _actions.decline(invitation.id),
-    'Undangan ${invitation.agencyName} ditolak.',
+    tr(
+      'Invitation from ${invitation.agencyName} declined.',
+      'Undangan ${invitation.agencyName} ditolak.',
+    ),
   );
 
   Future<void> _requestLeave(TalentCurrentAgency agency) async {
     final ok = await _confirm(
-      'Ajukan keluar dari ${agency.name}?',
-      'Permintaanmu dikirim ke ${agency.name}. Kamu tetap anggota agency '
-          'sampai agency menyetujuinya.',
-      'Ajukan keluar',
+      tr(
+        'Request to leave ${agency.name}?',
+        'Ajukan keluar dari ${agency.name}?',
+      ),
+      tr(
+        'Your request has been sent to ${agency.name}. You stay a member of the agency until the agency approves it.',
+        'Permintaanmu dikirim ke ${agency.name}. Kamu tetap anggota agensi '
+            'sampai agensi menyetujuinya.',
+      ),
+      tr('Request to leave', 'Ajukan keluar'),
     );
     if (!ok) return;
     await _run(
       'leave',
       () => _actions.requestLeave(),
-      'Permintaan keluar dikirim. Tunggu persetujuan agency.',
+      tr(
+        'Leave request sent. Wait for the agency\'s approval.',
+        'Permintaan keluar dikirim. Tunggu persetujuan agensi.',
+      ),
     );
   }
 
@@ -175,7 +201,10 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
     final sent = await _run(
       'join',
       () => _actions.requestJoin(code),
-      'Permintaan bergabung dikirim. Tunggu persetujuan agency.',
+      tr(
+        'Join request sent. Wait for the agency\'s approval.',
+        'Permintaan bergabung dikirim. Tunggu persetujuan agensi.',
+      ),
     );
     if (sent) _codeController.clear();
   }
@@ -183,18 +212,24 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
   Future<void> _cancelRequest(TalentAgencyRequest request) async {
     final ok = await _confirm(
       request.isJoin
-          ? 'Batalkan permintaan bergabung?'
-          : 'Batalkan permintaan keluar?',
+          ? tr('Cancel the join request?', 'Batalkan permintaan bergabung?')
+          : tr('Cancel the leave request?', 'Batalkan permintaan keluar?'),
       request.isJoin
-          ? 'Permintaanmu ke ${request.agencyName} dibatalkan.'
-          : 'Kamu tetap menjadi talent ${request.agencyName}.',
-      'Batalkan permintaan',
+          ? tr(
+              'Your request to ${request.agencyName} was cancelled.',
+              'Permintaanmu ke ${request.agencyName} dibatalkan.',
+            )
+          : tr(
+              'You stay a talent of ${request.agencyName}.',
+              'Kamu tetap menjadi talent ${request.agencyName}.',
+            ),
+      tr('Cancel request', 'Batalkan permintaan'),
     );
     if (!ok) return;
     await _run(
       request.id,
       () => _actions.cancelRequest(request.id),
-      'Permintaan dibatalkan.',
+      tr('Request cancelled.', 'Permintaan dibatalkan.'),
     );
   }
 
@@ -203,11 +238,12 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
     return Scaffold(
       backgroundColor: talentBg,
       appBar: AppBar(
-        title: const Text('Agency saya'),
+        title: Text(tr('My agency', 'Agensi saya')),
         backgroundColor: talentBg,
         surfaceTintColor: Colors.transparent,
       ),
-      body: RefreshIndicator(
+      body: SkeletonRefresh(
+        background: talentBg,
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -221,8 +257,10 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
     final state = _state;
     if (_loading && state == null) {
       return const [
-        SizedBox(height: 120),
-        Center(child: CircularProgressIndicator()),
+        SizedBox(height: 16),
+        SkeletonLines(lines: 4, lineHeight: 18),
+        SizedBox(height: 24),
+        SkeletonList(rows: 3, padding: EdgeInsets.zero),
       ];
     }
     if (_error != null && state == null) {
@@ -235,7 +273,7 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
         Center(
           child: OutlinedButton(
             onPressed: _load,
-            child: const Text('Coba lagi'),
+            child: Text(tr('Try again', 'Coba lagi')),
           ),
         ),
       ];
@@ -249,7 +287,7 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
         _decisionBanner(decision),
         const SizedBox(height: 16),
       ],
-      _sectionTitle('Agency saat ini'),
+      _sectionTitle(tr('Current agency', 'Agensi saat ini')),
       if (current != null)
         _currentCard(current, state?.pendingLeave)
       else if (pendingJoin != null)
@@ -258,13 +296,21 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
         _noAgencyCard(),
       const SizedBox(height: 20),
       _sectionTitle(
-        invitations.isEmpty ? 'Undangan' : 'Undangan (${invitations.length})',
+        invitations.isEmpty
+            ? tr('Invitations', 'Undangan')
+            : tr(
+                'Invitations (${invitations.length})',
+                'Undangan (${invitations.length})',
+              ),
       ),
       if (invitations.isEmpty)
         TalentSectionCard(
           child: Text(
-            'Belum ada undangan. Undangan dari agency akan muncul di sini '
-            'dan dikirim sebagai notifikasi.',
+            tr(
+              'No invitations yet. Invitations from agencies appear here and are sent as notifications.',
+              'Belum ada undangan. Undangan dari agensi akan muncul di sini '
+                  'dan dikirim sebagai notifikasi.',
+            ),
             style: TextStyle(color: Colors.grey.shade700),
           ),
         )
@@ -286,9 +332,11 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
 
   Widget _decisionBanner(TalentAgencyDecision decision) {
     final what = decision.kind == 'join'
-        ? 'Permintaan bergabungmu ditolak'
-        : 'Permintaan keluarmu ditolak';
-    final by = decision.decidedBy == 'admin' ? ' oleh admin Kongja' : '';
+        ? tr('Your join request was declined', 'Permintaan bergabungmu ditolak')
+        : tr('Your leave request was declined', 'Permintaan keluarmu ditolak');
+    final by = decision.decidedBy == 'admin'
+        ? tr(' by the Kongja admin', ' oleh admin Kongja')
+        : '';
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -326,15 +374,18 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Kamu talent personal dan belum tergabung di agency.',
+                tr(
+                  'You are a personal talent and not in an agency yet.',
+                  'Kamu talent pribadi dan belum tergabung di agensi.',
+                ),
                 style: TextStyle(color: Colors.grey.shade700),
               ),
             ),
           ],
         ),
         const SizedBox(height: 14),
-        const Text(
-          'Punya kode referral agency?',
+        Text(
+          tr('Have an agency referral code?', 'Punya kode referal agensi?'),
           style: TextStyle(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
@@ -348,7 +399,7 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _requestJoin(),
                 decoration: InputDecoration(
-                  hintText: 'Masukkan kode',
+                  hintText: tr('Enter code', 'Masukkan kode'),
                   isDense: true,
                   filled: true,
                   fillColor: Colors.white,
@@ -370,13 +421,16 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
                         color: Colors.white,
                       ),
                     )
-                  : const Text('Kirim'),
+                  : Text(tr('Send', 'Kirim')),
             ),
           ],
         ),
         const SizedBox(height: 6),
         Text(
-          'Agency perlu menyetujui permintaanmu dulu.',
+          tr(
+            'The agency needs to approve your request first.',
+            'Agensi perlu menyetujui permintaanmu dulu.',
+          ),
           style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
         ),
       ],
@@ -399,12 +453,18 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Menunggu persetujuan ${request.agencyName}',
+                    tr(
+                      'Waiting for ${request.agencyName}\'s approval',
+                      'Menunggu persetujuan ${request.agencyName}',
+                    ),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   if (request.createdAt != null)
                     Text(
-                      'Dikirim ${formatAgencyDate(request.createdAt!)}',
+                      tr(
+                        'Sent ${formatAgencyDate(request.createdAt!)}',
+                        'Dikirim ${formatAgencyDate(request.createdAt!)}',
+                      ),
                       style: TextStyle(
                         color: Colors.grey.shade600,
                         fontSize: 12,
@@ -420,7 +480,7 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
           alignment: Alignment.centerRight,
           child: TextButton(
             onPressed: _busyId != null ? null : () => _cancelRequest(request),
-            child: const Text('Batalkan permintaan'),
+            child: Text(tr('Cancel request', 'Batalkan permintaan')),
           ),
         ),
       ],
@@ -458,7 +518,10 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
                       ),
                     if (agency.joinedAt != null)
                       Text(
-                        'Bergabung ${formatAgencyDate(agency.joinedAt!)}',
+                        tr(
+                          'Joined ${formatAgencyDate(agency.joinedAt!)}',
+                          'Bergabung ${formatAgencyDate(agency.joinedAt!)}',
+                        ),
                         style: TextStyle(
                           color: Colors.grey.shade600,
                           fontSize: 12,
@@ -478,8 +541,11 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
-              'Pendapatan dari sesimu masuk ke saldo ${agency.name}. '
-              'Pembayaran ke kamu diatur oleh agency.',
+              tr(
+                'Earnings from your sessions go to ${agency.name}\'s balance. Payments to you are handled by the agency.',
+                'Pendapatan dari sesimu masuk ke saldo ${agency.name}. '
+                    'Pembayaran ke kamu diatur oleh agensi.',
+              ),
               style: TextStyle(color: Colors.brown.shade700, fontSize: 12.5),
             ),
           ),
@@ -493,9 +559,12 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
                   color: talentAmberDark,
                 ),
                 const SizedBox(width: 6),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Permintaan keluar menunggu persetujuan agency',
+                    tr(
+                      'Leave request waiting for the agency\'s approval',
+                      'Permintaan keluar menunggu persetujuan agensi',
+                    ),
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -505,7 +574,7 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
               alignment: Alignment.centerRight,
               child: TextButton(
                 onPressed: _busyId != null ? null : () => _cancelRequest(leave),
-                child: const Text('Batalkan permintaan'),
+                child: Text(tr('Cancel request', 'Batalkan permintaan')),
               ),
             ),
           ] else
@@ -523,7 +592,12 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.logout_rounded, size: 18),
-                label: const Text('Ajukan keluar dari agency'),
+                label: Text(
+                  tr(
+                    'Request to leave the agency',
+                    'Ajukan keluar dari agensi',
+                  ),
+                ),
               ),
             ),
         ],
@@ -565,14 +639,20 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
           if (invitation.expiresAt != null) ...[
             const SizedBox(height: 8),
             Text(
-              'Berlaku sampai ${formatAgencyDate(invitation.expiresAt!)}',
+              tr(
+                'Valid until ${formatAgencyDate(invitation.expiresAt!)}',
+                'Berlaku sampai ${formatAgencyDate(invitation.expiresAt!)}',
+              ),
               style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
             ),
           ],
           if (blocked) ...[
             const SizedBox(height: 8),
             Text(
-              'Keluar dulu dari agency-mu sekarang untuk menerima undangan ini.',
+              tr(
+                'Leave your current agency first to accept this invitation.',
+                'Keluar dulu dari agensimu sekarang untuk menerima undangan ini.',
+              ),
               style: TextStyle(color: Colors.red.shade700, fontSize: 12),
             ),
           ],
@@ -584,7 +664,7 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
                   onPressed: _busyId != null
                       ? null
                       : () => _decline(invitation),
-                  child: const Text('Tolak'),
+                  child: Text(tr('Decline', 'Tolak')),
                 ),
               ),
               const SizedBox(width: 10),
@@ -604,7 +684,7 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text('Terima'),
+                      : Text(tr('Accept', 'Terima')),
                 ),
               ),
             ],
@@ -615,20 +695,7 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
   }
 }
 
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'Mei',
-  'Jun',
-  'Jul',
-  'Agu',
-  'Sep',
-  'Okt',
-  'Nov',
-  'Des',
-];
+List<String> get _months => monthNamesShort;
 
 String formatAgencyDate(DateTime date) =>
     '${date.day} ${_months[date.month - 1]} ${date.year}';

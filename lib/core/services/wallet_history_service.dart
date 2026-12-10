@@ -1,5 +1,6 @@
 import '../config/api_config.dart';
 import 'api_client.dart';
+import '../l10n/app_language.dart';
 
 int _int(Object? value) => switch (value) {
   final int v => v,
@@ -203,7 +204,10 @@ class WalletTransaction {
       id: _text(json['id']) ?? '',
       type: type,
       category: _text(json['category']) ?? _categoryFromType(type),
-      title: _text(json['title']) ?? _text(json['notes']) ?? 'Transaksi',
+      title:
+          _text(json['title']) ??
+          _text(json['notes']) ??
+          tr('Transaction', 'Transaksi'),
       status: _text(json['status']) ?? 'success',
       isCredit: json['direction']?.toString() == 'credit',
       coinAmount: _int(json['coin_amount']).abs(),

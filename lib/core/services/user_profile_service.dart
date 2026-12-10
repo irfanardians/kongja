@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'api_client.dart';
 import 'auth_service.dart';
+import '../l10n/app_language.dart';
 
 class UserProfileService {
   UserProfileService._();
@@ -22,13 +23,13 @@ class UserProfileService {
 
     return _parseProfile(decoded);
   }
-  
+
   static UserProfileData? peekCachedMyProfile() {
     final decoded = ApiClient.peekCachedJson('/me', maxAge: _cacheMaxAge);
     if (decoded == null) {
       return null;
     }
-  
+
     try {
       return _parseProfile(decoded);
     } catch (_) {
@@ -45,7 +46,13 @@ class UserProfileService {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AuthServiceException(
-        _extractMessage(response, fallbackPrefix: 'Upload foto profil gagal'),
+        _extractMessage(
+          response,
+          fallbackPrefix: tr(
+            'Failed to upload the profile photo',
+            'Unggah foto profil gagal',
+          ),
+        ),
       );
     }
 
@@ -80,7 +87,13 @@ class UserProfileService {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AuthServiceException(
-        _extractMessage(response, fallbackPrefix: 'Simpan pengaturan user gagal'),
+        _extractMessage(
+          response,
+          fallbackPrefix: tr(
+            'Failed to save user settings',
+            'Simpan pengaturan pengguna gagal',
+          ),
+        ),
       );
     }
 
@@ -105,7 +118,13 @@ class UserProfileService {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AuthServiceException(
-        _extractMessage(response, fallbackPrefix: 'Ubah password user gagal'),
+        _extractMessage(
+          response,
+          fallbackPrefix: tr(
+            'Failed to change the user password',
+            'Ubah kata sandi pengguna gagal',
+          ),
+        ),
       );
     }
   }
@@ -118,7 +137,7 @@ class UserProfileService {
           data['display_name'],
           data['call_name'],
           data['first_name'],
-        ], fallback: 'User');
+        ], fallback: tr('User', 'Pengguna'));
 
         final avatarUrl = _firstNonEmpty([
           data['avatar_url'],
@@ -188,8 +207,11 @@ class UserProfileService {
       }
     }
 
-    throw const AuthServiceException(
-      'Data profil user tidak ditemukan di respons backend.',
+    throw AuthServiceException(
+      tr(
+        'User profile data was not found in the server response.',
+        'Data profil pengguna tidak ditemukan di respons server.',
+      ),
     );
   }
 
@@ -198,7 +220,10 @@ class UserProfileService {
     required String fallbackPrefix,
   }) {
     if (response.body.isEmpty) {
-      return '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.';
+      return tr(
+        '$fallbackPrefix. The server returned status ${response.statusCode}.',
+        '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.',
+      );
     }
 
     try {
@@ -216,7 +241,10 @@ class UserProfileService {
       return response.body;
     }
 
-    return '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.';
+    return tr(
+      '$fallbackPrefix. The server returned status ${response.statusCode}.',
+      '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.',
+    );
   }
 
   static String _stringValue(dynamic value) {

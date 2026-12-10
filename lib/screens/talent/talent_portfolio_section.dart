@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../core/l10n/app_language.dart';
+import '../shared/skeleton.dart';
 
 const _accent = Color(0xFFB45309);
 const _soft = Color(0xFFFFF6EA);
@@ -67,22 +69,7 @@ class PortfolioImage extends StatelessWidget {
         if (progress == null) {
           return child;
         }
-        return Container(
-          color: dark ? Colors.transparent : const Color(0xFFF1ECE6),
-          alignment: Alignment.center,
-          child: SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: dark ? Colors.white70 : _accent,
-              value: progress.expectedTotalBytes == null
-                  ? null
-                  : progress.cumulativeBytesLoaded /
-                        progress.expectedTotalBytes!,
-            ),
-          ),
-        );
+        return SkeletonBlock(dark: dark);
       },
       errorBuilder: (_, _, _) => _broken(),
     );
@@ -127,7 +114,10 @@ class TalentPortfolioSection extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'Foto ${index + 1} dari ${photos.length}',
+                  tr(
+                    'Photo ${index + 1} of ${photos.length}',
+                    'Foto ${index + 1} dari ${photos.length}',
+                  ),
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 16,
@@ -136,13 +126,18 @@ class TalentPortfolioSection extends StatelessWidget {
               ),
               ListTile(
                 leading: const Icon(Icons.zoom_out_map_rounded),
-                title: const Text('Lihat foto'),
+                title: Text(tr('View photo', 'Lihat foto')),
                 onTap: () => Navigator.pop(sheetContext, 'view'),
               ),
               ListTile(
                 leading: const Icon(Icons.flip_camera_ios_outlined),
-                title: const Text('Ganti foto'),
-                subtitle: const Text('Foto baru menempati posisi yang sama'),
+                title: Text(tr('Replace photo', 'Ganti foto')),
+                subtitle: Text(
+                  tr(
+                    'The new photo takes the same position',
+                    'Foto baru menempati posisi yang sama',
+                  ),
+                ),
                 onTap: () => Navigator.pop(sheetContext, 'replace'),
               ),
               ListTile(
@@ -150,8 +145,8 @@ class TalentPortfolioSection extends StatelessWidget {
                   Icons.delete_outline_rounded,
                   color: Color(0xFFD94841),
                 ),
-                title: const Text(
-                  'Hapus foto',
+                title: Text(
+                  tr('Delete photo', 'Hapus foto'),
                   style: TextStyle(color: Color(0xFFD94841)),
                 ),
                 onTap: () => Navigator.pop(sheetContext, 'delete'),
@@ -208,9 +203,9 @@ class TalentPortfolioSection extends StatelessWidget {
             children: [
               const Icon(Icons.photo_library_rounded, color: _accent),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Foto Portfolio',
+                  tr('Portfolio Photos', 'Foto Portofolio'),
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                 ),
               ),
@@ -237,8 +232,14 @@ class TalentPortfolioSection extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             isFull
-                ? 'Portfolio penuh. Ketuk foto untuk melihat, mengganti, atau menghapus.'
-                : 'Foto ini dilihat user di profilmu. Ketuk foto untuk melihat, mengganti, atau menghapus.',
+                ? tr(
+                    'Portfolio is full. Tap a photo to view, replace or delete it.',
+                    'Portofolio penuh. Ketuk foto untuk melihat, mengganti, atau menghapus.',
+                  )
+                : tr(
+                    'Users see these photos on your profile. Tap a photo to view, replace or delete it.',
+                    'Foto ini dilihat pengguna di profilmu. Ketuk foto untuk melihat, mengganti, atau menghapus.',
+                  ),
             style: const TextStyle(fontSize: 12, color: Colors.black54),
           ),
           const SizedBox(height: 12),
@@ -319,7 +320,10 @@ class _PhotoSlot extends StatelessWidget {
             right: 4,
             child: Semantics(
               button: true,
-              label: 'Pilihan foto ${index + 1}',
+              label: tr(
+                'Photo options ${index + 1}',
+                'Pilihan foto ${index + 1}',
+              ),
               child: InkResponse(
                 onTap: onMenu,
                 radius: 22,
@@ -384,8 +388,8 @@ class _EmptySlot extends StatelessWidget {
                     ),
                     if (large) ...[
                       const SizedBox(height: 6),
-                      const Text(
-                        'Tambah foto',
+                      Text(
+                        tr('Add photo', 'Tambah foto'),
                         style: TextStyle(
                           color: _accent,
                           fontWeight: FontWeight.w700,

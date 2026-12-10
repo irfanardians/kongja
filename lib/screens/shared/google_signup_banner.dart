@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/services/auth_service.dart';
+import '../../core/l10n/app_language.dart';
 
 /// Top of a register screen finishing a Google sign-up: no password and no
 /// verification email are needed.
@@ -39,14 +40,17 @@ class GoogleSignupBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Daftar dengan Google',
+                Text(
+                  tr('Sign up with Google', 'Daftar dengan Google'),
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${signup.email}\nTidak perlu password dan verifikasi '
-                  'email. Lengkapi data di bawah, lalu akun langsung aktif.',
+                  tr(
+                    '${signup.email}\nNo password or email verification needed. Complete the details below and your account is active right away.',
+                    '${signup.email}\nTidak perlu kata sandi dan verifikasi '
+                        'email. Lengkapi data di bawah, lalu akun langsung aktif.',
+                  ),
                   style: const TextStyle(
                     fontSize: 12,
                     color: Color(0xFF475569),

@@ -13,6 +13,7 @@ import '../auth/auth_session.dart';
 import '../config/api_config.dart';
 import 'telephone_session_service.dart';
 import 'video_session_service.dart';
+import '../l10n/app_language.dart';
 
 /// An incoming call taken from a push message.
 class NativeIncomingCall {
@@ -73,7 +74,7 @@ class NativeIncomingCall {
     return NativeIncomingCall(
       roomId: roomId,
       isVideo: type == 'video_ringing',
-      callerName: name.isEmpty ? 'User' : name,
+      callerName: name.isEmpty ? tr('User', 'Pengguna') : name,
       callerAvatar: callerMap['avatar_url']?.toString().trim() ?? '',
       ringFor: ringFor,
     );
@@ -153,7 +154,9 @@ class NativeCallService {
         nameCaller: call.callerName,
         appName: 'Kongja',
         avatar: call.callerAvatar.isEmpty ? null : call.callerAvatar,
-        handle: call.isVideo ? 'Video call Kongja' : 'Panggilan suara Kongja',
+        handle: call.isVideo
+            ? tr('Kongja video call', 'Panggilan video Kongja')
+            : tr('Kongja voice call', 'Panggilan suara Kongja'),
         type: call.isVideo ? 1 : 0,
         duration: call.ringFor.inMilliseconds,
         extra: <String, dynamic>{
@@ -162,26 +165,32 @@ class NativeCallService {
           'caller_name': call.callerName,
           'caller_avatar': call.callerAvatar,
         },
-        missedCallNotification: const NotificationParams(
+        missedCallNotification: NotificationParams(
           showNotification: true,
           isShowCallback: false,
-          subtitle: 'Panggilan tak terjawab',
+          subtitle: tr('Missed call', 'Panggilan tak terjawab'),
         ),
         callingNotification: const NotificationParams(showNotification: false),
-        android: const AndroidParams(
+        android: AndroidParams(
           isCustomNotification: true,
           isShowLogo: false,
           ringtonePath: 'system_ringtone_default',
           backgroundColor: '#11192A',
           actionColor: '#18B26A',
           textColor: '#ffffff',
-          incomingCallNotificationChannelName: 'Panggilan masuk',
-          missedCallNotificationChannelName: 'Panggilan tak terjawab',
+          incomingCallNotificationChannelName: tr(
+            'Incoming call',
+            'Panggilan masuk',
+          ),
+          missedCallNotificationChannelName: tr(
+            'Missed call',
+            'Panggilan tak terjawab',
+          ),
           isShowFullLockedScreen: true,
           isImportant: true,
           isShowCallID: false,
-          textAccept: 'Angkat',
-          textDecline: 'Tolak',
+          textAccept: tr('Answer', 'Angkat'),
+          textDecline: tr('Decline', 'Tolak'),
         ),
       ),
     );

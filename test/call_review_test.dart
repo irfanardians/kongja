@@ -2,7 +2,6 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kongja/core/services/background_permissions.dart';
-import 'package:kongja/core/services/call_test_service.dart';
 import 'package:kongja/core/services/chat_service.dart';
 import 'package:kongja/core/services/call_tones.dart';
 import 'package:kongja/core/services/native_call_service.dart';
@@ -91,41 +90,6 @@ void main() {
       clampSmallVideoOffset(const Offset(100, 300), size: size, area: area),
       const Offset(100, 300),
     );
-  });
-
-  test('the call test says which link is broken', () {
-    const phone = [CallTestCheck(label: 'Izin notifikasi', ok: true)];
-    final broken = CallTestReport.fromServer({
-      'push_enabled': false,
-      'firebase_ready': false,
-      'active_devices': 0,
-      'this_device_registered': false,
-      'scheduled': false,
-    }, phoneChecks: phone);
-    expect(broken.allOk, isFalse);
-    expect(broken.scheduled, isFalse);
-    expect(
-      broken.checks.firstWhere((c) => c.label == 'Server mengirim push').fix,
-      contains('PUSH_ENABLED=true'),
-    );
-
-    final working = CallTestReport.fromServer({
-      'push_enabled': true,
-      'firebase_ready': true,
-      'active_devices': 1,
-      'this_device_registered': true,
-      'scheduled': true,
-      'delay_seconds': 10,
-      'last_result': {
-        'outcome': 'sent',
-        'success_count': 1,
-        'failure_count': 0,
-        'error_codes': <String>[],
-      },
-    }, phoneChecks: phone);
-    expect(working.allOk, isTrue);
-    expect(working.delaySeconds, 10);
-    expect(working.lastResult, 'Tes terakhir: push diterima FCM untuk 1 HP.');
   });
 
   test('a chat is continued only while it runs or waits for the talent', () {

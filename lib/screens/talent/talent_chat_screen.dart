@@ -12,6 +12,8 @@ import '../../core/services/auth_service.dart';
 import '../../core/services/chat_notification_service.dart';
 import '../../core/services/chat_service.dart';
 import '../user/user_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
+import '../shared/skeleton.dart';
 
 class TalentChatScreen extends StatefulWidget {
   const TalentChatScreen({super.key, required this.session});
@@ -161,9 +163,13 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
         return;
       }
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Gagal memuat pesan: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Failed to load messages: $error', 'Gagal memuat pesan: $error'),
+          ),
+        ),
+      );
     }
   }
 
@@ -231,7 +237,14 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
         _isSending = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengirim ulang pesan: $error')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to resend the message: $error',
+              'Gagal mengirim ulang pesan: $error',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -283,7 +296,14 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal mengirim file. Coba lagi.')),
+          SnackBar(
+            content: Text(
+              tr(
+                'Failed to send the file. Please try again.',
+                'Gagal mengirim berkas. Coba lagi.',
+              ),
+            ),
+          ),
         );
       }
     } finally {
@@ -301,7 +321,14 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
 
     if (_shouldSuppressDuplicateSend(draft)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pesan yang sama baru saja dikirim.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'The same message was just sent.',
+              'Pesan yang sama baru saja dikirim.',
+            ),
+          ),
+        ),
       );
       return;
     }
@@ -386,9 +413,16 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
       _messageController.selection = TextSelection.fromPosition(
         TextPosition(offset: _messageController.text.length),
       );
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Gagal mengirim pesan: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to send the message: $error',
+              'Gagal mengirim pesan: $error',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -635,7 +669,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
   Widget build(BuildContext context) {
     final userName = widget.session.counterpartName.trim().isNotEmpty
         ? widget.session.counterpartName
-        : 'Chat User';
+        : tr('User', 'Pengguna');
     final statusLabel = widget.session.status.trim().isNotEmpty
         ? widget.session.status
         : 'active';
@@ -701,7 +735,10 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                           ),
                         ),
                         Text(
-                          'Status room $statusLabel',
+                          tr(
+                            'Room status $statusLabel',
+                            'Status ruang $statusLabel',
+                          ),
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 13,
@@ -731,15 +768,19 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
               ChatTimerBar(roomId: widget.session.roomId, isUser: false),
             Expanded(
               child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const SkeletonChat()
                   : _messages.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
-                        'Belum ada pesan dari user di room ini.',
+                        tr(
+                          'No messages from the user in this room yet.',
+                          'Belum ada pesan dari pengguna di ruang ini.',
+                        ),
                         style: TextStyle(color: Color(0xFF8B837D)),
                       ),
                     )
-                  : RefreshIndicator(
+                  : SkeletonRefresh(
+                      skeleton: const SkeletonChat(),
                       onRefresh: () =>
                           _loadMessages(forceRefresh: true, showLoading: false),
                       child: ListView.builder(
@@ -812,10 +853,13 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                                     if (isTalent &&
                                         outgoingState ==
                                             _OutgoingMessageState.failed)
-                                      const Padding(
+                                      Padding(
                                         padding: EdgeInsets.only(top: 6),
                                         child: Text(
-                                          'Tap untuk kirim ulang',
+                                          tr(
+                                            'Tap to resend',
+                                            'Ketuk untuk kirim ulang',
+                                          ),
                                           style: TextStyle(
                                             color: Color(0xFFFFC9C9),
                                             fontSize: 11,
@@ -863,7 +907,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                 child: Row(
                   children: [
                     IconButton(
-                      tooltip: 'Kirim foto',
+                      tooltip: tr('Send photo', 'Kirim foto'),
                       onPressed: _isSending ? null : _pickAndSendImage,
                       icon: const Icon(
                         Icons.image_outlined,
@@ -871,7 +915,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Pesan suara',
+                      tooltip: tr('Voice message', 'Pesan suara'),
                       onPressed: _isSending ? null : _recordAndSendVoice,
                       icon: const Icon(
                         Icons.mic_none_rounded,
@@ -884,7 +928,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                         textInputAction: TextInputAction.send,
                         onSubmitted: (_) => _sendMessage(),
                         decoration: InputDecoration(
-                          hintText: 'Type a message...',
+                          hintText: tr('Type a message...', 'Ketik pesan...'),
                           filled: true,
                           fillColor: const Color(0xFFF4F4F4),
                           border: OutlineInputBorder(
@@ -916,7 +960,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                                 ),
                               ),
                             )
-                          : const Text('Send'),
+                          : Text(tr('Send', 'Kirim')),
                     ),
                   ],
                 ),

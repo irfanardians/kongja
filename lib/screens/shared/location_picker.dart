@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/services/location_service.dart';
+import '../../core/l10n/app_language.dart';
+import 'skeleton.dart';
 
 const _ink = Color(0xFF1F2937);
 const _soft = Color(0xFF6B7280);
@@ -58,7 +60,11 @@ class RegisterLocationController extends ChangeNotifier {
     final selected = _selectedCountry;
     if (selected == null) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(content: Text('Pilih negara terlebih dahulu')),
+        SnackBar(
+          content: Text(
+            tr('Choose a country first', 'Pilih negara terlebih dahulu'),
+          ),
+        ),
       );
       return;
     }
@@ -173,8 +179,8 @@ class _CountryPickerState extends State<_CountryPicker> {
       child: Column(
         children: [
           _handle(),
-          const Text(
-            'Pilih negara',
+          Text(
+            tr('Choose a country', 'Pilih negara'),
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w700,
@@ -184,22 +190,30 @@ class _CountryPickerState extends State<_CountryPicker> {
           const SizedBox(height: 12),
           TextField(
             autofocus: false,
-            decoration: _searchDecoration('Cari negara atau kode, mis. +62'),
+            decoration: _searchDecoration(
+              tr(
+                'Search a country or code, e.g. +62',
+                'Cari negara atau kode, mis. +62',
+              ),
+            ),
             onChanged: (value) => setState(() => _query = value),
           ),
           const SizedBox(height: 8),
           Expanded(
             child: _failed
                 ? _Retry(
-                    message: 'Daftar negara belum bisa dimuat.',
+                    message: tr(
+                      'The country list could not be loaded.',
+                      'Daftar negara belum bisa dimuat.',
+                    ),
                     onRetry: _load,
                   )
                 : countries == null
-                ? const Center(child: CircularProgressIndicator())
+                ? const SkeletonList(avatar: false, rows: 10)
                 : visible.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
-                      'Negara tidak ditemukan',
+                      tr('Country not found', 'Negara tidak ditemukan'),
                       style: TextStyle(color: _soft),
                     ),
                   )
@@ -332,7 +346,10 @@ class _CityPickerState extends State<_CityPicker> {
         children: [
           _handle(),
           Text(
-            'Pilih kota · ${widget.country.flag ?? ''} ${widget.country.name}',
+            tr(
+              'Choose a city · ${widget.country.flag ?? ''} ${widget.country.name}',
+              'Pilih kota · ${widget.country.flag ?? ''} ${widget.country.name}',
+            ),
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 17,
@@ -343,7 +360,9 @@ class _CityPickerState extends State<_CityPicker> {
           const SizedBox(height: 12),
           TextField(
             controller: _search,
-            decoration: _searchDecoration('Cari kota atau provinsi'),
+            decoration: _searchDecoration(
+              tr('Search a city or province', 'Cari kota atau provinsi'),
+            ),
             onChanged: _onChanged,
           ),
           const SizedBox(height: 8),
@@ -351,26 +370,37 @@ class _CityPickerState extends State<_CityPicker> {
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 4),
               leading: const Icon(Icons.edit_location_alt_outlined),
-              title: Text('Pakai "$typed"'),
-              subtitle: const Text('Kota saya tidak ada di daftar'),
+              title: Text(tr('Use "$typed"', 'Pakai "$typed"')),
+              subtitle: Text(
+                tr(
+                  'My city is not on the list',
+                  'Kota saya tidak ada di daftar',
+                ),
+              ),
               onTap: () => Navigator.of(context).pop(typed),
             ),
           Expanded(
             child: cities == null
-                ? const Center(child: CircularProgressIndicator())
+                ? const SkeletonList(avatar: false, rows: 10)
                 : cities.isEmpty
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
                       child: Text(
                         _failed
-                            ? 'Daftar kota belum bisa dimuat. Ketik nama '
-                                  'kotamu di kolom pencarian lalu pilih '
-                                  '"Pakai".'
+                            ? tr(
+                                'The city list could not be loaded. Type your city in the search box, then choose "Use".',
+                                'Daftar kota belum bisa dimuat. Ketik nama '
+                                    'kotamu di kolom pencarian lalu pilih '
+                                    '"Pakai".',
+                              )
                             : typed.isEmpty
-                            ? 'Belum ada daftar kota untuk negara ini. Ketik '
-                                  'nama kotamu di kolom pencarian.'
-                            : 'Kota tidak ditemukan.',
+                            ? tr(
+                                'There is no city list for this country yet. Type your city in the search box.',
+                                'Belum ada daftar kota untuk negara ini. Ketik '
+                                    'nama kotamu di kolom pencarian.',
+                              )
+                            : tr('City not found.', 'Kota tidak ditemukan.'),
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: _soft, height: 1.4),
                       ),
@@ -415,7 +445,10 @@ class _Retry extends StatelessWidget {
         children: [
           Text(message, style: const TextStyle(color: _soft)),
           const SizedBox(height: 8),
-          TextButton(onPressed: onRetry, child: const Text('Coba lagi')),
+          TextButton(
+            onPressed: onRetry,
+            child: Text(tr('Try again', 'Coba lagi')),
+          ),
         ],
       ),
     );

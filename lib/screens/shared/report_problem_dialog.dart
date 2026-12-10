@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/auth_service.dart';
 import '../../shared/demo_schedule_store.dart';
+import '../../core/l10n/app_language.dart';
 
 /// Reports a problem with a booking. Closes with `true` once the report is sent.
 class ReportProblemDialog extends StatefulWidget {
@@ -52,7 +53,10 @@ class _ReportProblemDialogState extends State<ReportProblemDialog> {
           _isSending = false;
           _errorMessage = error is AuthServiceException
               ? error.message
-              : 'Laporan gagal dikirim. Periksa koneksi, lalu coba lagi.';
+              : tr(
+                  'The report could not be sent. Check your connection, then try again.',
+                  'Laporan gagal dikirim. Periksa koneksi, lalu coba lagi.',
+                );
         });
       }
     }
@@ -61,7 +65,7 @@ class _ReportProblemDialogState extends State<ReportProblemDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Laporkan masalah'),
+      title: Text(tr('Report a problem', 'Laporkan masalah')),
       scrollable: true,
       content: Form(
         key: _formKey,
@@ -73,8 +77,8 @@ class _ReportProblemDialogState extends State<ReportProblemDialog> {
             const SizedBox(height: 16),
             DropdownButtonFormField<BookingReportReason>(
               isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Masalah',
+              decoration: InputDecoration(
+                labelText: tr('Problem', 'Masalah'),
                 border: OutlineInputBorder(),
               ),
               items: [
@@ -87,8 +91,9 @@ class _ReportProblemDialogState extends State<ReportProblemDialog> {
               onChanged: _isSending
                   ? null
                   : (reason) => setState(() => _reason = reason),
-              validator: (reason) =>
-                  reason == null ? 'Pilih masalahnya dulu' : null,
+              validator: (reason) => reason == null
+                  ? tr('Choose the problem first', 'Pilih masalahnya dulu')
+                  : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -99,19 +104,22 @@ class _ReportProblemDialogState extends State<ReportProblemDialog> {
               maxLines: 4,
               decoration: InputDecoration(
                 labelText: _reason == BookingReportReason.other
-                    ? 'Penjelasan (wajib)'
-                    : 'Penjelasan (opsional)',
+                    ? tr('Explanation (required)', 'Penjelasan (wajib)')
+                    : tr('Explanation (optional)', 'Penjelasan (opsional)'),
                 border: const OutlineInputBorder(),
               ),
               validator: (details) =>
                   _reason == BookingReportReason.other &&
                       (details ?? '').trim().isEmpty
-                  ? 'Jelaskan masalahnya'
+                  ? tr('Describe the problem', 'Jelaskan masalahnya')
                   : null,
             ),
             const SizedBox(height: 8),
             Text(
-              '${widget.request.coinsLabel} tetap ditahan sampai admin memutuskan. Alasan dan penjelasan tidak ditampilkan ke talent. Laporan tidak bisa ditarik kembali.',
+              tr(
+                '${widget.request.coinsLabel} stay held until the admin decides. The reason and explanation are not shown to the talent. A report cannot be withdrawn.',
+                '${widget.request.coinsLabel} tetap ditahan sampai admin memutuskan. Alasan dan penjelasan tidak ditampilkan ke talent. Laporan tidak bisa ditarik kembali.',
+              ),
               style: const TextStyle(fontSize: 12, height: 1.4),
             ),
             if (_errorMessage != null) ...[
@@ -127,11 +135,11 @@ class _ReportProblemDialogState extends State<ReportProblemDialog> {
       actions: [
         TextButton(
           onPressed: _isSending ? null : () => Navigator.pop(context, false),
-          child: const Text('Kembali'),
+          child: Text(tr('Back', 'Kembali')),
         ),
         FilledButton(
           onPressed: _isSending ? null : _send,
-          child: const Text('Kirim laporan'),
+          child: Text(tr('Send report', 'Kirim laporan')),
         ),
       ],
     );

@@ -14,6 +14,10 @@ import '../../core/services/video_session_service.dart';
 import 'call_chrome.dart';
 import 'session_billing.dart';
 import 'slide_to_answer.dart';
+import '../../core/l10n/app_language.dart';
+import 'skeleton.dart';
+import '../../core/services/auth_service.dart';
+import '../../core/services/session_extension.dart';
 
 class VideoSessionScreen extends StatefulWidget {
   const VideoSessionScreen({
@@ -46,6 +50,9 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
 
   bool _extensionOffered = false;
 
+  /// The request for more time the talent was already asked about.
+  String _askedExtensionKey = '';
+
   /// Like WhatsApp: tap the small video to swap it with the big one.
   bool _swapped = false;
 
@@ -63,6 +70,7 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
       if (mounted) {
         setState(() {});
         _maybeOfferExtension();
+        _maybeAskTalentToExtend();
       }
     });
     _callEventSubscription = VideoSessionService.realtime.eventStream.listen(
@@ -132,16 +140,63 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
     setState(() {
       _callBanner = switch (event.event) {
         'video_call_ringing' =>
-          _isUser ? 'Memanggil talent...' : 'Video call masuk',
-        'video_call_accepted' => 'Video call tersambung',
-        'video_call_rejected' => 'Video call ditolak',
-        'video_call_missed' => 'Video call tidak dijawab. Koin tidak terpakai.',
-        'video_call_ended' => 'Video call ditutup. Sisa waktu tetap tersimpan.',
-        'video_call_auto_ended' => 'Sesi selesai otomatis',
-        'video_call_transaction_completed' => 'Transaksi selesai',
-        'video_call_extended' => 'Paket ditambah',
-        'video_call_reported' => 'Sesi dilaporkan dan sedang ditinjau',
-        'connect_error' => 'Koneksi realtime video gagal',
+          _isUser
+              ? tr('Calling the talent...', 'Memanggil talent...')
+              : tr('Incoming video call', 'Panggilan video masuk'),
+        'video_call_accepted' => tr(
+          'Video call connected',
+          'Panggilan video tersambung',
+        ),
+        'video_call_rejected' => tr(
+          'Video call declined',
+          'Panggilan video ditolak',
+        ),
+        'video_call_missed' => tr(
+          'The video call was not answered. No coins were used.',
+          'Panggilan video tidak dijawab. Koin tidak terpakai.',
+        ),
+        'video_call_ended' => tr(
+          'Video call closed. The remaining time is saved.',
+          'Panggilan video ditutup. Sisa waktu tetap tersimpan.',
+        ),
+        'video_call_auto_ended' => tr(
+          'Session finished automatically',
+          'Sesi selesai otomatis',
+        ),
+        'video_call_transaction_completed' => tr(
+          'Transaction finished',
+          'Transaksi selesai',
+        ),
+        'video_call_extended' => tr(
+          'The talent accepted. One more hour was added.',
+          'Talent menyetujui. Waktu bertambah 1 jam.',
+        ),
+        'video_call_extension_requested' =>
+          _isUser
+              ? tr(
+                  'Waiting for the talent to accept more time...',
+                  'Menunggu talent menyetujui tambahan waktu...',
+                )
+              : tr(
+                  'The user asks for more time',
+                  'Pengguna meminta tambahan waktu',
+                ),
+        'video_call_extension_rejected' => tr(
+          'The talent cannot add more time. The session ends as planned.',
+          'Talent tidak bisa menambah waktu. Sesi berakhir sesuai jadwal.',
+        ),
+        'video_call_extension_failed' => tr(
+          'Not enough coins, so no time was added.',
+          'Koin tidak cukup, jadi waktu tidak ditambah.',
+        ),
+        'video_call_reported' => tr(
+          'Session reported and under review',
+          'Sesi dilaporkan dan sedang ditinjau',
+        ),
+        'connect_error' => tr(
+          'Realtime video connection failed',
+          'Koneksi waktu nyata video gagal',
+        ),
         _ => _callBanner,
       };
     });
@@ -213,6 +268,20 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
         _session = session;
       });
       unawaited(_syncLiveKit(session));
+    } on NotEnoughCoinsException {
+      if (!mounted) {
+        return;
+      }
+      if (_isUser) {
+        await showNotEnoughCoinsDialog(context);
+      } else {
+        setState(() {
+          _errorMessage = tr(
+            'The user no longer has enough coins. No time was added.',
+            'Koin pengguna tidak cukup lagi. Waktu tidak ditambah.',
+          );
+        });
+      }
     } catch (error) {
       if (!mounted) {
         return;
@@ -279,7 +348,51 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
     }
   }
 
-  /// Offers one more package once, when the connected time drops to 5 minutes.
+  /// Talent: asks once per request whether to accept one more hour.
+  void _maybeAskTalentToExtend() {
+    final session = _session;
+    final request = session?.extensionRequest;
+    if (session == null ||
+        _isUser ||
+        _isSubmitting ||
+        !session.canAnswerExtension ||
+        request == null ||
+        !request.isPending ||
+        request.key == _askedExtensionKey) {
+      return;
+    }
+    _askedExtensionKey = request.key;
+    unawaited(_answerExtension());
+  }
+
+  /// Talent: [accept] null asks first.
+  Future<void> _answerExtension({bool? accept}) async {
+    final session = _session;
+    final request = session?.extensionRequest;
+    if (session == null || request == null || !request.isPending) {
+      return;
+    }
+    final decision =
+        accept ??
+        await askAcceptExtension(
+          context,
+          minutes: (session.billing.packageDurationSeconds / 60).round(),
+          coins: request.coinAmount,
+        );
+    if (decision == null || !mounted) {
+      return;
+    }
+    await _runAction((roomId) async {
+      if (decision) {
+        await SessionExtensionService.accept(roomId);
+      } else {
+        await SessionExtensionService.reject(roomId);
+      }
+      return VideoSessionService.getSessionDetail(roomId, forceRefresh: true);
+    });
+  }
+
+  /// Offers one more hour once, when [extensionOfferSeconds] are left.
   void _maybeOfferExtension() {
     final session = _session;
     if (session == null || !_isUser || _isSubmitting) {
@@ -313,9 +426,10 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
     if (!confirmed || !mounted) {
       return;
     }
-    await _runAction(
-      (roomId) => VideoSessionService.extend(roomId, expectedCoinAmount: price),
-    );
+    await _runAction((roomId) async {
+      await SessionExtensionService.request(roomId, expectedCoinAmount: price);
+      return VideoSessionService.getSessionDetail(roomId, forceRefresh: true);
+    });
   }
 
   Future<void> _finish() async {
@@ -392,7 +506,7 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
     return Scaffold(
       backgroundColor: const Color(0xFF06080C),
       body: _isLoading && session == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const SafeArea(child: SkeletonList(rows: 4, dark: true))
           : CallChromeArea(
               chrome: _chrome,
               canHide: activeCall,
@@ -459,12 +573,12 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
                                 child: Column(
                                   children: [
                                     _StatusStrip(
-                                      label: 'Berlaku s/d',
+                                      label: tr('Valid until', 'Berlaku s/d'),
                                       value: _validityHeadline(session),
                                     ),
                                     const SizedBox(height: 10),
                                     _StatusStrip(
-                                      label: 'Sisa waktu',
+                                      label: tr('Time left', 'Sisa waktu'),
                                       value: _activeDurationLabel(session),
                                     ),
                                   ],
@@ -520,6 +634,10 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
                                     onExtend: _extend,
                                     onFinish: _finish,
                                     onReport: _report,
+                                    onAcceptExtension: () =>
+                                        _answerExtension(accept: true),
+                                    onRejectExtension: () =>
+                                        _answerExtension(accept: false),
                                   ),
                                 ),
                               if (!activeCall)
@@ -550,7 +668,7 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
                   ),
                   _buildSmallVideo(
                     child: _swapped ? remoteView : localView,
-                    label: _swapped ? peerName : 'Kamu',
+                    label: _swapped ? peerName : tr('You', 'Kamu'),
                   ),
                 ],
               ),
@@ -619,7 +737,7 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
             children: [
               _MetricChip(label: 'Status', value: _statusLabel(session)),
               _MetricChip(
-                label: 'Sisa waktu',
+                label: tr('Time left', 'Sisa waktu'),
                 value: _formatDuration(
                   session == null ? 0 : liveRemainingSeconds(session),
                 ),
@@ -651,7 +769,9 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
                     borderRadius: BorderRadius.circular(22),
                   ),
                 ),
-                child: Text(primaryAction?.label ?? 'Tidak ada aksi'),
+                child: Text(
+                  primaryAction?.label ?? tr('No action', 'Tidak ada aksi'),
+                ),
               ),
             ),
             if (secondaryActions.isNotEmpty) ...[
@@ -695,8 +815,8 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Tolak',
+                Text(
+                  tr('Decline', 'Tolak'),
                   style: TextStyle(
                     color: Color(0xFF231C18),
                     fontSize: 13,
@@ -758,7 +878,7 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _CallControl(
-                label: 'Flip',
+                label: tr('Flip', 'Balik'),
                 icon: Icons.flip_camera_ios_rounded,
                 onTap: _liveKitStatus.isConnected && !_isSubmitting
                     ? () => VideoLiveKitService.instance.flipCamera()
@@ -775,8 +895,8 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
               ),
               _CallControl(
                 label: VideoLiveKitService.instance.wantsMicrophone
-                    ? 'Mute'
-                    : 'Unmute',
+                    ? tr('Mute', 'Bisukan')
+                    : tr('Unmute', 'Bunyikan'),
                 icon: VideoLiveKitService.instance.wantsMicrophone
                     ? Icons.mic_rounded
                     : Icons.mic_off_rounded,
@@ -801,7 +921,7 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
                 onLongPress: _isSubmitting ? null : _pickAudioOutput,
               ),
               _CallControl(
-                label: 'Akhiri panggilan',
+                label: tr('End call', 'Akhiri panggilan'),
                 icon: Icons.call_end_rounded,
                 accent: const Color(0xFFE5484D),
                 size: 56,
@@ -835,21 +955,21 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
 
     if (session.canAccept) {
       return _VideoAction(
-        label: 'Angkat',
+        label: tr('Answer', 'Angkat'),
         onPressed: () => _runAction(VideoSessionService.accept),
       );
     }
 
     if (session.canEnd) {
       return _VideoAction(
-        label: 'Tutup panggilan',
+        label: tr('Hang up', 'Tutup panggilan'),
         onPressed: () => _runAction(VideoSessionService.endCall),
       );
     }
 
     if (session.canRing) {
       return _VideoAction(
-        label: 'Video call',
+        label: tr('Video call', 'Panggilan video'),
         onPressed: () => _runAction(VideoSessionService.ring),
       );
     }
@@ -874,7 +994,7 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
             borderRadius: BorderRadius.circular(18),
           ),
         ),
-        child: const Text('Tolak'),
+        child: Text(tr('Decline', 'Tolak')),
       ),
     ];
   }
@@ -885,29 +1005,41 @@ class _VideoSessionScreenState extends State<VideoSessionScreen>
 
   String _detailHint(VideoSessionDetail? session) {
     if (session == null) {
-      return 'Memuat detail sesi...';
+      return tr('Loading session details...', 'Memuat detail sesi...');
     }
 
     if (session.canAccept) {
-      return 'Tekan Angkat untuk menerima video call dari user.';
+      return tr(
+        'Tap Answer to accept the video call from the user.',
+        'Tekan Angkat untuk menerima panggilan video dari pengguna.',
+      );
     }
 
     if (session.canRing) {
-      return 'Kamera dan mikrofon disiapkan saat panggilan berdering. Waktu '
-          'hanya berkurang selama tersambung.';
+      return tr(
+        'The camera and microphone are prepared while the call rings. Time only runs while connected.',
+        'Kamera dan mikrofon disiapkan saat panggilan berdering. Waktu '
+            'hanya berkurang selama tersambung.',
+      );
     }
 
     if (_isTalent) {
-      return 'Kamu akan menerima panggilan saat user menelepon.';
+      return tr(
+        'You will get a call when the user calls.',
+        'Kamu akan menerima panggilan saat pengguna menelepon.',
+      );
     }
 
-    return 'Sesi video belum bisa dipakai untuk menelepon.';
+    return tr(
+      'This video session cannot be used for calls yet.',
+      'Sesi video belum bisa dipakai untuk menelepon.',
+    );
   }
 
   String _validityHeadline(VideoSessionDetail? session) {
     final validUntil = session?.validUntil;
     if (validUntil == null) {
-      return 'Belum ada batas valid';
+      return tr('No valid limit yet', 'Belum ada batas valid');
     }
 
     final remaining = validUntil.difference(DateTime.now());

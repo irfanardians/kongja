@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'api_client.dart';
 import 'auth_service.dart';
+import '../l10n/app_language.dart';
 
 enum TalentAvailabilityStatus { available, unavailable }
 
@@ -44,7 +45,9 @@ class TalentAvailabilityService {
   }) async {
     final trimmedAccountId = talentAccountId.trim();
     if (trimmedAccountId.isEmpty) {
-      throw const AuthServiceException('Account ID talent tidak ditemukan.');
+      throw AuthServiceException(
+        tr('Talent account ID not found.', 'ID akun talent tidak ditemukan.'),
+      );
     }
 
     final path = _path(trimmedAccountId);
@@ -58,7 +61,10 @@ class TalentAvailabilityService {
       throw AuthServiceException(
         _extractMessage(
           response,
-          fallbackPrefix: 'Gagal menyimpan availability talent',
+          fallbackPrefix: tr(
+            'Failed to save talent availability',
+            'Gagal menyimpan ketersediaan talent',
+          ),
         ),
       );
     }
@@ -194,7 +200,10 @@ class TalentAvailabilityService {
     }
 
     if (response.body.trim().isEmpty) {
-      return '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.';
+      return tr(
+        '$fallbackPrefix. The server returned status ${response.statusCode}.',
+        '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.',
+      );
     }
 
     try {
@@ -209,6 +218,9 @@ class TalentAvailabilityService {
       return response.body;
     }
 
-    return '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.';
+    return tr(
+      '$fallbackPrefix. The server returned status ${response.statusCode}.',
+      '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.',
+    );
   }
 }

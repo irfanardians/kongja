@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'api_client.dart';
 import 'auth_service.dart';
 import 'talent_service.dart';
+import '../l10n/app_language.dart';
 
 class TalentProfileService {
   TalentProfileService._();
@@ -52,10 +53,7 @@ class TalentProfileService {
     final profileFuture = getMyProfile(forceRefresh: true);
     final talentsFuture = TalentService.getAllTalents(forceRefresh: true);
 
-    final results = await Future.wait<dynamic>([
-      profileFuture,
-      talentsFuture,
-    ]);
+    final results = await Future.wait<dynamic>([profileFuture, talentsFuture]);
 
     return results.first as TalentProfileData;
   }
@@ -71,13 +69,19 @@ class TalentProfileService {
       throw AuthServiceException(
         _extractMessage(
           response,
-          fallbackPrefix: 'Update status online gagal',
+          fallbackPrefix: tr(
+            'Failed to update online status',
+            'Pembaruan status daring gagal',
+          ),
         ),
       );
     }
 
     ApiClient.invalidateCache('/talent/me');
-    ApiClient.invalidateCache('/talents', queryParameters: const {'get_all': true});
+    ApiClient.invalidateCache(
+      '/talents',
+      queryParameters: const {'get_all': true},
+    );
   }
 
   static Future<TalentProfileData> uploadAvatar(String filePath) async {
@@ -89,7 +93,13 @@ class TalentProfileService {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AuthServiceException(
-        _extractMessage(response, fallbackPrefix: 'Upload foto profil gagal'),
+        _extractMessage(
+          response,
+          fallbackPrefix: tr(
+            'Failed to upload the profile photo',
+            'Unggah foto profil gagal',
+          ),
+        ),
       );
     }
 
@@ -106,7 +116,13 @@ class TalentProfileService {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AuthServiceException(
-        _extractMessage(response, fallbackPrefix: 'Upload foto portfolio gagal'),
+        _extractMessage(
+          response,
+          fallbackPrefix: tr(
+            'Failed to upload the portfolio photo',
+            'Unggah foto portofolio gagal',
+          ),
+        ),
       );
     }
 
@@ -129,7 +145,13 @@ class TalentProfileService {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AuthServiceException(
-        _extractMessage(response, fallbackPrefix: 'Ganti foto portfolio gagal'),
+        _extractMessage(
+          response,
+          fallbackPrefix: tr(
+            'Failed to replace the portfolio photo',
+            'Ganti foto portofolio gagal',
+          ),
+        ),
       );
     }
 
@@ -145,14 +167,20 @@ class TalentProfileService {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AuthServiceException(
-        _extractMessage(response, fallbackPrefix: 'Hapus foto portfolio gagal'),
+        _extractMessage(
+          response,
+          fallbackPrefix: tr(
+            'Failed to delete the portfolio photo',
+            'Hapus foto portofolio gagal',
+          ),
+        ),
       );
     }
 
     ApiClient.invalidateCache('/talent/me');
     return getMyProfile(forceRefresh: true);
   }
-  
+
   static Future<TalentProfileData> updateBasicSettings({
     required String callName,
     required String email,
@@ -182,7 +210,10 @@ class TalentProfileService {
       throw AuthServiceException(
         _extractMessage(
           response,
-          fallbackPrefix: 'Simpan pengaturan talent gagal',
+          fallbackPrefix: tr(
+            'Failed to save talent settings',
+            'Simpan pengaturan talent gagal',
+          ),
         ),
       );
     }
@@ -210,7 +241,10 @@ class TalentProfileService {
       throw AuthServiceException(
         _extractMessage(
           response,
-          fallbackPrefix: 'Ubah password talent gagal',
+          fallbackPrefix: tr(
+            'Failed to change the talent password',
+            'Ubah kata sandi talent gagal',
+          ),
         ),
       );
     }
@@ -224,7 +258,8 @@ class TalentProfileService {
           avatarUrl: _firstNonEmpty([
             data['avatar_url'],
             if (data['talent_information'] is Map<String, dynamic>)
-              (data['talent_information'] as Map<String, dynamic>)['avatar_url'],
+              (data['talent_information']
+                  as Map<String, dynamic>)['avatar_url'],
             if (data['profile_summary'] is Map<String, dynamic>)
               (data['profile_summary'] as Map<String, dynamic>)['avatar_url'],
           ]),
@@ -239,7 +274,8 @@ class TalentProfileService {
           stageName: _firstNonEmpty([
             data['stage_name'],
             if (data['talent_information'] is Map<String, dynamic>)
-              (data['talent_information'] as Map<String, dynamic>)['stage_name'],
+              (data['talent_information']
+                  as Map<String, dynamic>)['stage_name'],
             if (data['profile_summary'] is Map<String, dynamic>)
               (data['profile_summary'] as Map<String, dynamic>)['stage_name'],
           ]),
@@ -357,7 +393,9 @@ class TalentProfileService {
     return const [];
   }
 
-  static List<TalentPortfolioPhoto> _parsePortfolioPhotoList(List<dynamic> items) {
+  static List<TalentPortfolioPhoto> _parsePortfolioPhotoList(
+    List<dynamic> items,
+  ) {
     final photos = <TalentPortfolioPhoto>[];
     for (final item in items) {
       if (item is Map<String, dynamic>) {
@@ -421,7 +459,10 @@ class TalentProfileService {
     required String fallbackPrefix,
   }) {
     if (response.body.isEmpty) {
-      return '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.';
+      return tr(
+        '$fallbackPrefix. The server returned status ${response.statusCode}.',
+        '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.',
+      );
     }
 
     try {
@@ -439,7 +480,10 @@ class TalentProfileService {
       return response.body;
     }
 
-    return '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.';
+    return tr(
+      '$fallbackPrefix. The server returned status ${response.statusCode}.',
+      '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.',
+    );
   }
 
   static String _stringValue(dynamic value) {

@@ -8,6 +8,8 @@ import '../auth/auth_session.dart';
 import '../config/api_config.dart';
 import 'api_client.dart';
 import 'auth_service.dart';
+import 'session_extension.dart';
+import '../l10n/app_language.dart';
 
 class TelephoneSessionService {
   TelephoneSessionService._();
@@ -21,7 +23,9 @@ class TelephoneSessionService {
   }) async {
     final trimmedTalentAccountId = talentAccountId.trim();
     if (trimmedTalentAccountId.isEmpty) {
-      throw const AuthServiceException('ID talent tidak ditemukan.');
+      throw AuthServiceException(
+        tr('Talent ID not found.', 'ID talent tidak ditemukan.'),
+      );
     }
 
     final existingSession = await _findReusableSession(
@@ -44,7 +48,10 @@ class TelephoneSessionService {
       throw AuthServiceException(
         _extractMessage(
           response.body,
-          fallback: 'Gagal membuat sesi telephone.',
+          fallback: tr(
+            'Failed to create the phone session.',
+            'Gagal membuat sesi telepon.',
+          ),
         ),
       );
     }
@@ -65,8 +72,11 @@ class TelephoneSessionService {
     }
 
     if (roomId.isEmpty) {
-      throw const AuthServiceException(
-        'Sesi telephone berhasil dibuat tetapi room ID tidak ditemukan.',
+      throw AuthServiceException(
+        tr(
+          'The phone session was created, but its room ID was not found.',
+          'Sesi telepon berhasil dibuat tetapi ruang ID tidak ditemukan.',
+        ),
       );
     }
 
@@ -117,7 +127,12 @@ class TelephoneSessionService {
   }) async {
     final trimmedRoomId = roomId.trim();
     if (trimmedRoomId.isEmpty) {
-      throw const AuthServiceException('Room ID sesi telephone tidak valid.');
+      throw AuthServiceException(
+        tr(
+          'Invalid phone session room ID.',
+          'Ruang ID sesi telepon tidak valid.',
+        ),
+      );
     }
 
     final decoded = await ApiClient.getJson(
@@ -132,8 +147,11 @@ class TelephoneSessionService {
       return parsed;
     }
 
-    throw const AuthServiceException(
-      'Detail sesi telephone tidak ditemukan atau tidak bisa dibaca.',
+    throw AuthServiceException(
+      tr(
+        'Phone session details not found or unreadable.',
+        'Detail sesi telepon tidak ditemukan atau tidak bisa dibaca.',
+      ),
     );
   }
 
@@ -144,7 +162,9 @@ class TelephoneSessionService {
   }) async {
     final trimmedRoomId = roomId.trim();
     if (trimmedRoomId.isEmpty) {
-      throw const AuthServiceException('Room ID LiveKit tidak valid.');
+      throw AuthServiceException(
+        tr('Invalid LiveKit room ID.', 'Ruang ID LiveKit tidak valid.'),
+      );
     }
 
     final decoded = await ApiClient.getJson(
@@ -159,8 +179,11 @@ class TelephoneSessionService {
       return parsed;
     }
 
-    throw const AuthServiceException(
-      'Akses LiveKit tidak ditemukan untuk sesi telephone ini.',
+    throw AuthServiceException(
+      tr(
+        'LiveKit access not found for this phone session.',
+        'Akses LiveKit tidak ditemukan untuk sesi telepon ini.',
+      ),
     );
   }
 
@@ -309,7 +332,13 @@ class TelephoneSessionService {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AuthServiceException(
-        _extractMessage(response.body, fallback: 'Aksi sesi telephone gagal.'),
+        _extractMessage(
+          response.body,
+          fallback: tr(
+            'Phone session action failed.',
+            'Aksi sesi telepon gagal.',
+          ),
+        ),
       );
     }
 
@@ -447,6 +476,10 @@ class TelephoneSessionService {
         canReject: _boolValue(permissions['can_reject']),
         canExtend: _boolValue(permissions['can_extend']),
         canReport: _boolValue(permissions['can_report']),
+        canAnswerExtension: _boolValue(permissions['can_answer_extension']),
+        extensionRequest: SessionExtensionRequest.fromJson(
+          value['extension_request'],
+        ),
         ringExpiresAt: _dateTimeFromAny(callSession['ring_expires_at']),
         billing: TelephoneSessionBilling(
           coinStatus: _firstNonEmpty([
@@ -685,6 +718,7 @@ class TelephoneSessionService {
   }
 
   static String _extractMessage(String body, {required String fallback}) {
+    throwIfNotEnoughCoins(body);
     if (body.trim().isEmpty) {
       return fallback;
     }
@@ -806,6 +840,8 @@ class TelephoneSessionDetail {
     this.ringExpiresAt,
     this.sessionEndsAt,
     this.billing = const TelephoneSessionBilling(),
+    this.extensionRequest,
+    this.canAnswerExtension = false,
   });
 
   final String roomId;
@@ -833,6 +869,12 @@ class TelephoneSessionDetail {
   final DateTime? sessionEndsAt;
   final TelephoneSessionBilling billing;
   final TelephoneLiveKitInfo liveKit;
+
+  /// The user's last request for one more hour; the talent answers it.
+  final SessionExtensionRequest? extensionRequest;
+
+  /// Talent: a request for one more hour waits for an answer.
+  final bool canAnswerExtension;
 }
 
 /// Coins of a telephone or video session. Coins are held from the first answer
@@ -982,8 +1024,11 @@ class TelephoneCallRealtimeClient {
     await connect();
     final socket = _socket;
     if (socket == null || !socket.connected) {
-      throw const AuthServiceException(
-        'Koneksi realtime telephone belum siap.',
+      throw AuthServiceException(
+        tr(
+          'The realtime phone connection is not ready.',
+          'Koneksi waktu nyata telepon belum siap.',
+        ),
       );
     }
 
@@ -1019,6 +1064,9 @@ class TelephoneCallRealtimeClient {
       'call_auto_ended',
       'call_transaction_completed',
       'call_extended',
+      'call_extension_requested',
+      'call_extension_rejected',
+      'call_extension_failed',
       'call_reported',
     ]) {
       socket.on(event, (dynamic payload) {
@@ -1045,7 +1093,10 @@ class TelephoneCallRealtimeClient {
     void handleConnectError(dynamic error) {
       if (!completer.isCompleted) {
         completer.completeError(
-          AuthServiceException(error?.toString() ?? 'Koneksi telephone gagal.'),
+          AuthServiceException(
+            error?.toString() ??
+                tr('Phone connection failed.', 'Koneksi telepon gagal.'),
+          ),
         );
       }
     }
@@ -1061,7 +1112,12 @@ class TelephoneCallRealtimeClient {
     await completer.future.timeout(
       const Duration(seconds: 6),
       onTimeout: () {
-        throw const AuthServiceException('Koneksi realtime telephone timeout.');
+        throw AuthServiceException(
+          tr(
+            'The realtime phone connection timed out.',
+            'Koneksi waktu nyata telepon waktu habis.',
+          ),
+        );
       },
     );
   }

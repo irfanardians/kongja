@@ -9,11 +9,15 @@ import '../../core/services/chat_service.dart';
 import '../../core/services/telephone_session_service.dart';
 import '../../core/services/talent_public_profile_service.dart';
 import '../../core/services/video_session_service.dart';
-import '../shared/loading_splash.dart';
 import '../shared/telephone_session_screen.dart';
 import '../shared/video_session_screen.dart';
 import 'chat_screen.dart';
 import 'user_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
+import '../shared/loading_splash.dart';
+import '../shared/skeleton.dart';
+import '../shared/session_billing.dart';
+import '../../core/services/auth_service.dart';
 
 const Color _userInboxHeaderStart = Color(0xFF8A573A);
 const Color _userInboxHeaderEnd = Color(0xFFB17443);
@@ -246,41 +250,21 @@ class _MessagesScreenState extends State<MessagesScreen> {
   DemoUserHost _resolveHost(ChatSessionSummary session) {
     final profile =
         _talentProfilesByAccountId[session.counterpartAccountId.trim()];
-    DemoUserHost? matchedHost;
-    for (final host in demoUserHosts) {
-      if (session.counterpartAccountId.trim().isNotEmpty &&
-          host.accountId.trim().isNotEmpty &&
-          host.accountId == session.counterpartAccountId) {
-        matchedHost = host;
-        break;
-      }
-    }
-
-    if (matchedHost == null) {
-      for (final host in demoUserHosts) {
-        if (host.name.trim().toLowerCase() ==
-            session.counterpartName.trim().toLowerCase()) {
-          matchedHost = host;
-          break;
-        }
-      }
-    }
-
     final displayName = session.counterpartName.trim().isNotEmpty
         ? session.counterpartName
         : (profile?.stageName.trim().isNotEmpty == true
               ? profile!.stageName
-              : (matchedHost?.name ?? 'Talent'));
+              : 'Talent');
     final avatarUrl = profile?.avatarUrl.trim().isNotEmpty == true
         ? ApiConfig.resolveExternalUrl(profile!.avatarUrl)
         : (session.counterpartAvatarUrl.trim().isNotEmpty
               ? ApiConfig.resolveExternalUrl(session.counterpartAvatarUrl)
-              : (matchedHost?.imageUrl ?? ''));
+              : '');
     final country = profile?.country.trim().isNotEmpty == true
         ? profile!.country.trim()
         : (session.counterpartCountry.trim().isNotEmpty
               ? session.counterpartCountry.trim()
-              : _countryFromLocation(matchedHost?.location ?? ''));
+              : '');
     final countryCode = profile != null
         ? countryCodeFor(code: profile.countryCode, country: profile.country)
         : countryCodeFor(
@@ -292,44 +276,40 @@ class _MessagesScreenState extends State<MessagesScreen> {
       id: session.roomId.hashCode,
       accountId: session.counterpartAccountId.isNotEmpty
           ? session.counterpartAccountId
-          : (matchedHost?.accountId ?? ''),
+          : '',
       name: displayName,
-      age: profile?.age ?? matchedHost?.age ?? 0,
+      age: profile?.age ?? 0,
       city: profile?.city.trim().isNotEmpty == true
           ? profile!.city.trim()
-          : (matchedHost?.city ?? 'Unknown City'),
+          : tr('Unknown City', 'Kota tidak diketahui'),
       countryCode: countryCode,
       description: profile?.bio.trim().isNotEmpty == true
           ? profile!.bio.trim()
-          : (matchedHost?.description ?? 'Chat talent'),
+          : tr('Chat talent', 'Obrolan talent'),
       imageUrl: avatarUrl,
-      pricePerMin:
-          profile?.servicePrices['chat'] ?? matchedHost?.pricePerMin ?? 0,
+      pricePerMin: profile?.servicePrices['chat'] ?? 0,
       tierLabel: profile?.level.trim().isNotEmpty == true
           ? _capitalize(profile!.level)
-          : (matchedHost?.tierLabel ?? 'Basic'),
-      rating: profile?.rating ?? matchedHost?.rating ?? 0,
-      reviewCount: profile?.reviewCount ?? matchedHost?.reviewCount ?? 0,
+          : tr('Basic', 'Dasar'),
+      rating: profile?.rating ?? 0,
+      reviewCount: profile?.reviewCount ?? 0,
       badges: profile != null
           ? [
               if (profile.verificationStatus.trim().isNotEmpty)
                 _capitalize(profile.verificationStatus),
               ...profile.specialties.take(2),
             ]
-          : (matchedHost?.badges ?? const []),
-      portfolio: profile?.portfolioUrls ?? matchedHost?.portfolio ?? const [],
-      isOnline: profile?.isOnline ?? matchedHost?.isOnline ?? true,
+          : const <String>[],
+      portfolio: profile?.portfolioUrls ?? const [],
+      isOnline: profile?.isOnline ?? false,
       location: [
-        profile?.city.trim().isNotEmpty == true
-            ? profile!.city.trim()
-            : (matchedHost?.city ?? ''),
+        profile?.city.trim().isNotEmpty == true ? profile!.city.trim() : '',
         country,
       ].where((part) => part.trim().isNotEmpty).join(', '),
-      biography: profile?.bio ?? matchedHost?.biography ?? '',
-      languages: profile?.languages ?? matchedHost?.languages ?? const [],
-      specialties: profile?.specialties ?? matchedHost?.specialties ?? const [],
-      servicePrices:
-          profile?.servicePrices ?? matchedHost?.servicePrices ?? const {},
+      biography: profile?.bio ?? '',
+      languages: profile?.languages ?? const [],
+      specialties: profile?.specialties ?? const [],
+      servicePrices: profile?.servicePrices ?? const {},
     );
   }
 
@@ -368,43 +348,72 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final isArchived = isExpired || isCompleted;
 
     final message = switch (session.callStatus.trim().toLowerCase()) {
-      'ringing' => 'Sedang memanggil talent.',
-      'ongoing' => 'Telephone call sedang aktif.',
+      'ringing' => tr('Calling the talent.', 'Sedang memanggil talent.'),
+      'ongoing' => tr('The call is active.', 'Panggilan telepon sedang aktif.'),
       'rejected' =>
         isArchived
-            ? 'Talent menolak panggilan. Pesan lagi untuk menelepon.'
-            : 'Talent menolak panggilan, kamu bisa menelepon lagi.',
+            ? tr(
+                'The talent declined the call. Order again to call.',
+                'Talent menolak panggilan. Pesan lagi untuk menelepon.',
+              )
+            : tr(
+                'The talent declined the call, you can call again.',
+                'Talent menolak panggilan, kamu bisa menelepon lagi.',
+              ),
       'missed' =>
         isArchived
-            ? 'Tidak dijawab. Pesan lagi untuk menelepon.'
-            : 'Panggilan tidak dijawab, kamu bisa menelepon lagi.',
-      'ended' => 'Panggilan selesai, sisa waktu masih bisa dipakai.',
+            ? tr(
+                'Not answered. Order again to call.',
+                'Tidak dijawab. Pesan lagi untuk menelepon.',
+              )
+            : tr(
+                'The call was not answered, you can call again.',
+                'Panggilan tidak dijawab, kamu bisa menelepon lagi.',
+              ),
+      'ended' => tr(
+        'Call finished, the remaining time can still be used.',
+        'Panggilan selesai, sisa waktu masih bisa dipakai.',
+      ),
       _ =>
         isArchived
-            ? 'Sesi telephone sudah tidak aktif.'
+            ? tr(
+                'The call session is no longer active.',
+                'Sesi telepon sudah tidak aktif.',
+              )
             : (session.status.trim().toLowerCase() == 'pending'
-                  ? 'Menunggu konfirmasi talent.'
-                  : 'Sesi telephone siap dipakai.'),
+                  ? tr(
+                      'Waiting for the talent\'s confirmation.',
+                      'Menunggu konfirmasi talent.',
+                    )
+                  : tr(
+                      'The call session is ready.',
+                      'Sesi telepon siap dipakai.',
+                    )),
     };
 
     return _UserActivity(
       id: session.roomId.hashCode,
       name: session.counterpartName.trim().isNotEmpty
           ? session.counterpartName
-          : 'Telephone Talent',
+          : tr('Telephone Talent', 'Telepon Talent'),
       message: message,
       time: _activityTimeLabel(session.updatedAt),
       avatar: session.counterpartAvatarUrl.trim(),
       unread: 0,
       status: isArchived ? 'archived' : 'active',
-      trailingLabel: isArchived ? 'Telephone archived' : 'Telephone session',
+      trailingLabel: isArchived
+          ? tr('Telephone archived', 'Telepon diarsipkan')
+          : tr('Telephone session', 'Sesi telepon'),
       type: _UserActivityType.phone,
       countryCode: countryCodeFor(code: session.counterpartCountryCode),
       remainingLabel: status == 'cancelled'
-          ? 'Dibatalkan'
+          ? tr('Cancelled', 'Dibatalkan')
           : isExpired
-          ? 'Waktu sesi habis'
-          : 'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
+          ? tr('Session time is up', 'Waktu sesi habis')
+          : tr(
+              '${_durationLabel(session.remainingDurationSeconds)} left',
+              'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
+            ),
       telephoneSession: session,
     );
   }
@@ -423,43 +432,78 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final isArchived = isExpired || isCompleted;
 
     final message = switch (session.callStatus.trim().toLowerCase()) {
-      'ringing' => 'Sedang memanggil talent via video.',
-      'ongoing' => 'Video call sedang aktif.',
+      'ringing' => tr(
+        'Video calling the talent.',
+        'Sedang memanggil talent via video.',
+      ),
+      'ongoing' => tr(
+        'The video call is active.',
+        'Panggilan video sedang aktif.',
+      ),
       'rejected' =>
         isArchived
-            ? 'Talent menolak panggilan. Pesan lagi untuk menelepon.'
-            : 'Talent menolak panggilan, kamu bisa menelepon lagi.',
+            ? tr(
+                'The talent declined the call. Order again to call.',
+                'Talent menolak panggilan. Pesan lagi untuk menelepon.',
+              )
+            : tr(
+                'The talent declined the call, you can call again.',
+                'Talent menolak panggilan, kamu bisa menelepon lagi.',
+              ),
       'missed' =>
         isArchived
-            ? 'Tidak dijawab. Pesan lagi untuk menelepon.'
-            : 'Panggilan tidak dijawab, kamu bisa menelepon lagi.',
-      'ended' => 'Video call selesai, sisa waktu masih bisa dipakai.',
+            ? tr(
+                'Not answered. Order again to call.',
+                'Tidak dijawab. Pesan lagi untuk menelepon.',
+              )
+            : tr(
+                'The call was not answered, you can call again.',
+                'Panggilan tidak dijawab, kamu bisa menelepon lagi.',
+              ),
+      'ended' => tr(
+        'Video call finished, the remaining time can still be used.',
+        'Panggilan video selesai, sisa waktu masih bisa dipakai.',
+      ),
       _ =>
         isArchived
-            ? 'Sesi video sudah tidak aktif.'
+            ? tr(
+                'The video session is no longer active.',
+                'Sesi video sudah tidak aktif.',
+              )
             : (session.status.trim().toLowerCase() == 'pending'
-                  ? 'Menunggu konfirmasi talent.'
-                  : 'Sesi video siap dipakai.'),
+                  ? tr(
+                      'Waiting for the talent\'s confirmation.',
+                      'Menunggu konfirmasi talent.',
+                    )
+                  : tr(
+                      'The video session is ready.',
+                      'Sesi video siap dipakai.',
+                    )),
     };
 
     return _UserActivity(
       id: session.roomId.hashCode,
       name: session.counterpartName.trim().isNotEmpty
           ? session.counterpartName
-          : 'Video Talent',
+          : tr('Video Talent', 'Video Talent'),
       message: message,
       time: _activityTimeLabel(session.updatedAt),
       avatar: session.counterpartAvatarUrl.trim(),
       unread: 0,
       status: isArchived ? 'archived' : 'active',
-      trailingLabel: isArchived ? 'Video archived' : 'Video session',
+      trailingLabel: isArchived
+          ? tr('Video archived', 'Video diarsipkan')
+          : tr('Video session', 'Sesi video'),
       type: _UserActivityType.video,
       countryCode: countryCodeFor(code: session.counterpartCountryCode),
       remainingLabel: status == 'cancelled'
-          ? 'Dibatalkan'
+          ? tr('Cancelled', 'Dibatalkan')
           : isExpired
-          ? 'Waktu sesi habis'
-          : 'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
+          ? tr('Session time is up', 'Waktu sesi habis')
+          : tr(
+              '${_durationLabel(session.remainingDurationSeconds)} left',
+              'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
+            ),
       videoSession: session,
     );
   }
@@ -469,13 +513,16 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final isOpenable = session.isOpen;
     final host = _resolveHost(session);
     final statusLabel = !isOpenable
-        ? 'Chat expired'
+        ? tr('Chat expired', 'Obrolan kedaluwarsa')
         : switch (normalizedStatus) {
-            'pending' => 'Menunggu balasan talent',
-            'confirmed' => 'Chat aktif',
-            'active' => 'Chat aktif',
-            '' => 'Chat aktif',
-            _ => 'Chat aktif',
+            'pending' => tr(
+              'Waiting for the talent\'s reply',
+              'Menunggu balasan talent',
+            ),
+            'confirmed' => tr('Chat active', 'Obrolan aktif'),
+            'active' => tr('Chat active', 'Obrolan aktif'),
+            '' => tr('Chat active', 'Obrolan aktif'),
+            _ => tr('Chat active', 'Obrolan aktif'),
           };
 
     return _UserActivity(
@@ -485,14 +532,16 @@ class _MessagesScreenState extends State<MessagesScreen> {
           : host.name,
       message: session.lastMessageText.trim().isNotEmpty
           ? session.lastMessageText
-          : 'Percakapan chat siap dibuka.',
+          : tr('The chat is ready to open.', 'Percakapan obrolan siap dibuka.'),
       time: session.lastMessageTimeLabel.trim().isNotEmpty
           ? session.lastMessageTimeLabel
-          : 'Baru saja',
+          : tr('Just now', 'Baru saja'),
       avatar: host.imageUrl,
       unread: session.unreadCount,
       status: isOpenable ? 'active' : 'archived',
-      trailingLabel: isOpenable ? 'Realtime chat' : 'Expired chat',
+      trailingLabel: isOpenable
+          ? tr('Realtime chat', 'Obrolan waktu nyata')
+          : tr('Expired chat', 'Obrolan kedaluwarsa'),
       type: _activityTypeFromChannel(session.channelType),
       country: host.location.isNotEmpty
           ? _countryFromLocation(host.location)
@@ -510,7 +559,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${_typeLabel(activity.type)} with ${activity.name} is no longer active.',
+            tr(
+              '${_typeLabel(activity.type)} with ${activity.name} is no longer active.',
+              '${_typeLabel(activity.type)} dengan ${activity.name} sudah tidak aktif.',
+            ),
           ),
         ),
       );
@@ -520,71 +572,95 @@ class _MessagesScreenState extends State<MessagesScreen> {
     switch (activity.type) {
       case _UserActivityType.message:
         var session = activity.chatSession;
-        final host = activity.host ?? demoUserHosts.first;
+        final host = activity.host ?? emptyUserHost;
         if (session == null) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Room chat untuk aktivitas ini belum tersedia.'),
+            SnackBar(
+              content: Text(
+                tr(
+                  'The chat room for this activity is not available yet.',
+                  'Ruang obrolan untuk aktivitas ini belum tersedia.',
+                ),
+              ),
             ),
           );
           return;
         }
 
         if (activity.status != 'active') {
-          final shouldReactivate = await showDialog<bool>(
+          final choice = await showDialog<String>(
             context: context,
             builder: (dialogContext) {
               return AlertDialog(
-                title: const Text('Lanjutkan sesi chat?'),
+                title: Text(tr('Chat has ended', 'Obrolan sudah berakhir')),
                 content: Text(
-                  'Chat dengan ${activity.name} sudah expired. Apakah Anda ingin melakukan sesi ulang?',
+                  tr(
+                    'The chat with ${activity.name} has ended. You can read the history, or start a new paid session (coins are held until ${activity.name} opens the chat).',
+                    'Obrolan dengan ${activity.name} sudah berakhir. Anda bisa membaca riwayatnya, atau memulai sesi berbayar baru (koin ditahan sampai ${activity.name} membuka obrolan).',
+                  ),
                 ),
                 actions: [
                   TextButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(false),
-                    child: const Text('Batal'),
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: Text(tr('Cancel', 'Batal')),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop('view'),
+                    child: Text(tr('View history', 'Lihat riwayat')),
                   ),
                   FilledButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(true),
-                    child: const Text('Ya, lanjutkan'),
+                    onPressed: () => Navigator.of(dialogContext).pop('new'),
+                    child: Text(tr('New session', 'Sesi baru')),
                   ),
                 ],
               );
             },
           );
 
-          if (shouldReactivate != true || !mounted) {
+          if (choice == null || !mounted) {
             return;
           }
 
-          try {
-            await ChatService.reactivateRoom(session.roomId);
-            final refreshedSessions = await ChatService.getChatSessions(
-              forceRefresh: true,
-            );
-            session = refreshedSessions.firstWhere(
-              (candidate) => candidate.roomId == session!.roomId,
-              orElse: () => session!,
-            );
-            if (!mounted) {
+          if (choice == 'new') {
+            try {
+              session = await AppLoadingOverlay.of(context).run(
+                () => ChatService.reactivateRoom(session!.roomId),
+                message: tr('Ordering the chat...', 'Memesan obrolan...'),
+              );
+              final refreshedSessions = await ChatService.getChatSessions(
+                forceRefresh: true,
+              );
+              if (!mounted) {
+                return;
+              }
+              setState(() {
+                _chatSessions = refreshedSessions;
+              });
+            } on NotEnoughCoinsException {
+              if (mounted) {
+                await showNotEnoughCoinsDialog(context);
+              }
+              return;
+            } on Exception catch (error) {
+              if (!mounted) {
+                return;
+              }
+              final message = error is AuthServiceException
+                  ? error.message
+                  : error.toString();
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(message)));
               return;
             }
-            setState(() {
-              _chatSessions = refreshedSessions;
-            });
-          } on Exception catch (error) {
-            if (!mounted) {
-              return;
-            }
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text(error.toString())));
-            return;
           }
+        }
+        if (!mounted) {
+          return;
         }
 
         await Navigator.of(context).push(
-          buildLoadingSplashRoute<void>(
+          MaterialPageRoute<void>(
             settings: const RouteSettings(name: '/chat-session'),
             builder: (context) => ChatScreen(host: host, session: session),
           ),
@@ -593,16 +669,19 @@ class _MessagesScreenState extends State<MessagesScreen> {
         final telephoneSession = activity.telephoneSession;
         if (telephoneSession == null) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                'Session telephone untuk aktivitas ini belum tersedia.',
+                tr(
+                  'The call session for this activity is not available yet.',
+                  'Sesi telepon untuk aktivitas ini belum tersedia.',
+                ),
               ),
             ),
           );
           return;
         }
         await Navigator.of(context).push(
-          buildLoadingSplashRoute<void>(
+          MaterialPageRoute<void>(
             settings: const RouteSettings(name: '/phone-session'),
             builder: (context) => TelephoneSessionScreen(
               roomId: telephoneSession.roomId,
@@ -619,16 +698,19 @@ class _MessagesScreenState extends State<MessagesScreen> {
         final videoSession = activity.videoSession;
         if (videoSession == null) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                'Session video untuk aktivitas ini belum tersedia.',
+                tr(
+                  'The video session for this activity is not available yet.',
+                  'Sesi video untuk aktivitas ini belum tersedia.',
+                ),
               ),
             ),
           );
           return;
         }
         await Navigator.of(context).push(
-          buildLoadingSplashRoute<void>(
+          MaterialPageRoute<void>(
             settings: const RouteSettings(name: '/video-session'),
             builder: (context) => VideoSessionScreen(
               roomId: videoSession.roomId,
@@ -647,11 +729,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
   String _typeLabel(_UserActivityType type) {
     switch (type) {
       case _UserActivityType.message:
-        return 'Message';
+        return tr('Message', 'Pesan');
       case _UserActivityType.phone:
-        return 'Phone';
+        return tr('Phone', 'Telepon');
       case _UserActivityType.video:
-        return 'Video Call';
+        return tr('Video Call', 'Panggilan Video');
     }
   }
 
@@ -679,28 +761,34 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   String _activityTimeLabel(DateTime? value) {
     if (value == null) {
-      return 'Baru saja';
+      return tr('Just now', 'Baru saja');
     }
 
     final difference = DateTime.now().difference(value);
     if (difference.inMinutes < 1) {
-      return 'Baru saja';
+      return tr('Just now', 'Baru saja');
     }
     if (difference.inHours < 1) {
-      return '${difference.inMinutes} min ago';
+      return tr(
+        '${difference.inMinutes} min ago',
+        '${difference.inMinutes} mnt lalu',
+      );
     }
     if (difference.inDays < 1) {
-      return '${difference.inHours} hr ago';
+      return tr(
+        '${difference.inHours} hr ago',
+        '${difference.inHours} jam lalu',
+      );
     }
-    return '${difference.inDays} day ago';
+    return tr('${difference.inDays} day ago', '${difference.inDays} hari lalu');
   }
 
   String _durationLabel(int totalSeconds) {
     final minutes = (totalSeconds / 60).ceil();
     if (minutes <= 0) {
-      return '00 min';
+      return tr('00 min', '00 mnt');
     }
-    return '$minutes min';
+    return tr('$minutes min', '$minutes mnt');
   }
 
   @override
@@ -745,8 +833,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Notifikasi',
+                  Text(
+                    tr('Notifications', 'Notifikasi'),
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 28,
@@ -758,7 +846,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     controller: _searchController,
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                      hintText: 'Search activity...',
+                      hintText: tr('Search activity...', 'Cari aktivitas...'),
                       prefixIcon: const Icon(
                         Icons.search_rounded,
                         color: Color(0xFFA79F97),
@@ -793,9 +881,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
                   ),
                   child: Row(
                     children: [
-                      _tabButton('all', 'All'),
-                      _tabButton('active', 'Active'),
-                      _tabButton('archived', 'Archived'),
+                      _tabButton('all', tr('All', 'Semua')),
+                      _tabButton('active', tr('Active', 'Aktif')),
+                      _tabButton('archived', tr('Archived', 'Arsip')),
                     ],
                   ),
                 ),
@@ -803,24 +891,29 @@ class _MessagesScreenState extends State<MessagesScreen> {
             ),
             Expanded(
               child: _isLoadingSessions && filtered.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const SkeletonList()
                   : filtered.isEmpty
-                  ? RefreshIndicator(
+                  ? SkeletonRefresh(
+                      background: _userInboxSurface,
                       onRefresh: () => _loadActivities(forceRefresh: true),
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                        children: const [
+                        children: [
                           SizedBox(height: 160),
                           Center(
                             child: Text(
-                              'Belum ada room chat.',
+                              tr(
+                                'No chat rooms yet.',
+                                'Belum ada ruang obrolan.',
+                              ),
                               style: TextStyle(color: Color(0xFF8B837D)),
                             ),
                           ),
                         ],
                       ),
                     )
-                  : RefreshIndicator(
+                  : SkeletonRefresh(
+                      background: _userInboxSurface,
                       onRefresh: () => _loadActivities(forceRefresh: true),
                       child: ListView.separated(
                         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
@@ -1008,8 +1101,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
                                               ),
                                               child: Text(
                                                 activity.status == 'active'
-                                                    ? 'Active'
-                                                    : 'Archived',
+                                                    ? tr('Active', 'Aktif')
+                                                    : tr('Archived', 'Arsip'),
                                                 style: TextStyle(
                                                   fontSize: 11,
                                                   fontWeight: FontWeight.w600,
@@ -1024,8 +1117,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
                                             Text(
                                               activity.status == 'active'
                                                   ? (activity.remainingLabel ??
-                                                        'Realtime update aktif')
-                                                  : 'Archived activity',
+                                                        tr(
+                                                          'Realtime updates on',
+                                                          'Waktu nyata pembaruan aktif',
+                                                        ))
+                                                  : tr(
+                                                      'Archived activity',
+                                                      'Aktivitas diarsipkan',
+                                                    ),
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 color:

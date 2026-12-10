@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/l10n/app_language.dart';
 
 /// Answer an incoming call by sliding the green phone up, so a call is never
 /// picked up by an accidental tap in a pocket.
@@ -109,8 +110,13 @@ class _SlideToAnswerState extends State<SlideToAnswer>
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('Geser tombol hijau ke atas untuk mengangkat'),
+        SnackBar(
+          content: Text(
+            tr(
+              'Slide the green button up to answer',
+              'Geser tombol hijau ke atas untuk mengangkat',
+            ),
+          ),
           duration: Duration(seconds: 2),
         ),
       );
@@ -124,8 +130,8 @@ class _SlideToAnswerState extends State<SlideToAnswer>
         : const Color(0xFF231C18);
     return Semantics(
       button: true,
-      label: 'Angkat panggilan',
-      hint: 'Geser ke atas',
+      label: tr('Answer call', 'Angkat panggilan'),
+      hint: tr('Slide up', 'Geser ke atas'),
       onTap: enabled ? widget.onAnswer : null,
       child: SizedBox(
         width: _trackWidth,
@@ -238,7 +244,7 @@ class SlideToAnswerLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(
-      'Geser ke atas untuk mengangkat',
+      tr('Slide up to answer', 'Geser ke atas untuk mengangkat'),
       textAlign: TextAlign.center,
       style: TextStyle(
         color: onDarkBackground

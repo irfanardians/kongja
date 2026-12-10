@@ -11,6 +11,7 @@ import 'api_client.dart';
 import 'auth_service.dart';
 import 'chat_room_clock.dart';
 import 'package:flutter/foundation.dart';
+import '../l10n/app_language.dart';
 
 class ChatService {
   ChatService._();
@@ -30,8 +31,11 @@ class ChatService {
   ) async {
     final refreshed = await AuthSession.instance.refreshSession();
     if (!refreshed) {
-      throw const AuthServiceException(
-        'Sesi login sudah berakhir. Silakan login ulang.',
+      throw AuthServiceException(
+        tr(
+          'Your session has expired. Please sign in again.',
+          'Sesi masuk sudah berakhir. Silakan masuk ulang.',
+        ),
       );
     }
 
@@ -42,6 +46,7 @@ class ChatService {
   static Future<ChatSessionSummary> createChatRoom({
     required String talentAccountId,
     int durationMinutes = 60,
+    int? expectedCoinAmount,
   }) async {
     final reusableSession = await _findReusableChatSession(
       talentAccountId: talentAccountId,
@@ -56,6 +61,7 @@ class ChatService {
         'talent_account_id': talentAccountId,
         'channel_type': 'chat',
         'duration_minutes': durationMinutes,
+        'expected_coin_amount': ?expectedCoinAmount,
       },
       authorized: true,
     );
@@ -70,7 +76,13 @@ class ChatService {
       }
 
       throw AuthServiceException(
-        _extractMessage(response, fallbackPrefix: 'Gagal membuat room chat'),
+        _extractMessage(
+          response,
+          fallbackPrefix: tr(
+            'Failed to create the chat room',
+            'Gagal membuat ruang obrolan',
+          ),
+        ),
       );
     }
 
@@ -89,8 +101,11 @@ class ChatService {
       return existingSession;
     }
 
-    throw const AuthServiceException(
-      'Room chat berhasil dibuat tetapi data room tidak ditemukan.',
+    throw AuthServiceException(
+      tr(
+        'The chat room was created, but its data was not found.',
+        'Ruang obrolan berhasil dibuat tetapi data ruang tidak ditemukan.',
+      ),
     );
   }
 
@@ -105,11 +120,18 @@ class ChatService {
         ? 'telephone'
         : normalizedChannelType;
     if (trimmedTalentAccountId.isEmpty) {
-      throw const AuthServiceException('ID talent tidak ditemukan.');
+      throw AuthServiceException(
+        tr('Talent ID not found.', 'ID talent tidak ditemukan.'),
+      );
     }
 
     if (normalizedChannelType != 'voice' && normalizedChannelType != 'video') {
-      throw AuthServiceException('Jenis call "$channelType" belum didukung.');
+      throw AuthServiceException(
+        tr(
+          'Call type "$channelType" is not supported yet.',
+          'Jenis panggilan "$channelType" belum didukung.',
+        ),
+      );
     }
 
     final response = await ApiClient.postJson(
@@ -126,8 +148,10 @@ class ChatService {
       throw AuthServiceException(
         _extractMessage(
           response,
-          fallbackPrefix:
-              'Gagal membuat sesi ${normalizedChannelType == 'voice' ? 'voice call' : 'video call'}',
+          fallbackPrefix: tr(
+            'Failed to create the ${normalizedChannelType == 'voice' ? 'voice call' : 'video call'} session',
+            'Gagal membuat sesi ${normalizedChannelType == 'voice' ? 'panggilan suara' : 'panggilan video'}',
+          ),
         ),
       );
     }
@@ -149,7 +173,10 @@ class ChatService {
     }
 
     throw AuthServiceException(
-      'Sesi ${normalizedChannelType == 'voice' ? 'voice call' : 'video call'} berhasil dibuat tetapi data session tidak ditemukan.',
+      tr(
+        'The ${normalizedChannelType == 'voice' ? 'voice call' : 'video call'} session was created, but its data was not found.',
+        'Sesi ${normalizedChannelType == 'voice' ? 'panggilan suara' : 'panggilan video'} berhasil dibuat tetapi data sesi tidak ditemukan.',
+      ),
     );
   }
 
@@ -239,8 +266,8 @@ class ChatService {
           : error is List && error.isNotEmpty
           ? error.join('\n')
           : response.statusCode == 413
-          ? 'File terlalu besar'
-          : 'Gagal mengirim file',
+          ? tr('File is too large', 'Berkas terlalu besar')
+          : tr('Failed to send the file', 'Gagal mengirim berkas'),
     );
   }
 
@@ -362,13 +389,19 @@ class ChatService {
     */
   }
 
-  static Future<void> reactivateRoom(
+  /// After a chat ended: a new paid chat with the same talent, in a new
+  /// room. Returns that room (or a chat with them that is still open).
+  static Future<ChatSessionSummary> reactivateRoom(
     String roomId, {
     int durationMinutes = 60,
+    int? expectedCoinAmount,
   }) async {
     final response = await ApiClient.postJson(
       '/chat/$roomId/reactivate',
-      body: <String, dynamic>{'duration_minutes': durationMinutes},
+      body: <String, dynamic>{
+        'duration_minutes': durationMinutes,
+        'expected_coin_amount': ?expectedCoinAmount,
+      },
       authorized: true,
     );
 
@@ -376,12 +409,69 @@ class ChatService {
       throw AuthServiceException(
         _extractMessage(
           response,
-          fallbackPrefix: 'Gagal mengaktifkan ulang room chat',
+          fallbackPrefix: tr(
+            'Failed to reactivate the chat room',
+            'Gagal mengaktifkan ulang ruang obrolan',
+          ),
         ),
       );
     }
 
     invalidateSessionCache();
+    final decoded = response.body.isEmpty ? null : jsonDecode(response.body);
+    final session = _parseSessionFromAny(decoded);
+    if (session == null || session.roomId.isEmpty) {
+      throw AuthServiceException(
+        tr(
+          'The new chat was created, but its data was not found.',
+          'Obrolan baru sudah dibuat, tetapi datanya tidak ditemukan.',
+        ),
+      );
+    }
+    return session;
+  }
+
+  /// User: ends a running paid chat now (the talent is paid in full), or
+  /// cancels an order the talent has not opened yet (coins come back).
+  static Future<void> finishChat(String roomId) async {
+    final response = await ApiClient.postJson(
+      '/chat/$roomId/finish',
+      body: const <String, dynamic>{},
+      authorized: true,
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw AuthServiceException(
+        _extractMessage(
+          response,
+          fallbackPrefix: tr(
+            'Failed to end the chat',
+            'Gagal mengakhiri obrolan',
+          ),
+        ),
+      );
+    }
+    invalidateSessionCache();
+    await refreshRoom(roomId);
+  }
+
+  /// Reads the room again for this account (permissions, timers, requests)
+  /// and updates its clock.
+  static Future<void> refreshRoom(String roomId) async {
+    try {
+      final decoded = await ApiClient.getJson(
+        '/meet-requests/$roomId',
+        useCache: false,
+        forceRefresh: true,
+      );
+      final room = decoded is Map ? decoded['data'] : null;
+      final clock = ChatRoomClock.fromRoom(room, receivedAt: DateTime.now());
+      if (clock != null) {
+        final notifier = roomClock(roomId);
+        notifier.value = clock.settle(notifier.value);
+      }
+    } catch (_) {
+      // The next load of the messages refreshes it again.
+    }
   }
 
   static void invalidateSessionCache() {
@@ -447,7 +537,7 @@ class ChatService {
 
       return ChatSessionSummary(
         roomId: roomId,
-        counterpartName: participant?.name ?? 'Chat User',
+        counterpartName: participant?.name ?? tr('User', 'Pengguna'),
         counterpartAvatarUrl: participant?.avatarUrl ?? '',
         counterpartAccountId: participant?.accountId ?? '',
         counterpartCountry: participant?.country ?? _countryNameFromAny(value),
@@ -731,7 +821,7 @@ class ChatService {
             _stringValue(value['first_name']),
             _stringValue(value['last_name']),
           ].where((item) => item.isNotEmpty).join(' '),
-        ], fallback: 'Chat User'),
+        ], fallback: tr('User', 'Pengguna')),
         avatarUrl: ApiConfig.resolveExternalUrl(
           _firstNonEmpty([
             value['avatar_url'],
@@ -851,7 +941,7 @@ class ChatService {
 
     if (fallbackParticipant != null &&
         (fallbackParticipant.accountId.isNotEmpty ||
-            fallbackParticipant.name != 'Chat User')) {
+            fallbackParticipant.name != tr('User', 'Pengguna'))) {
       return fallbackParticipant;
     }
 
@@ -993,6 +1083,9 @@ class ChatService {
     dynamic response, {
     required String fallbackPrefix,
   }) {
+    if (response.body is String) {
+      throwIfNotEnoughCoins(response.body as String);
+    }
     try {
       if (response.body is String && (response.body as String).isNotEmpty) {
         final decoded = jsonDecode(response.body as String);
@@ -1015,7 +1108,10 @@ class ChatService {
     } catch (_) {}
 
     final statusCode = response.statusCode;
-    return '$fallbackPrefix. Server mengembalikan status $statusCode.';
+    return tr(
+      '$fallbackPrefix. The server returned status $statusCode.',
+      '$fallbackPrefix. Server mengembalikan status $statusCode.',
+    );
   }
 }
 
@@ -1081,7 +1177,12 @@ class ChatRealtimeClient {
     await _connectChat();
     unawaited(
       _connectNotifications().catchError((Object error, StackTrace stackTrace) {
-        _errorController.add('Koneksi notifikasi gagal: $error');
+        _errorController.add(
+          tr(
+            'Notification connection failed: $error',
+            'Koneksi notifikasi gagal: $error',
+          ),
+        );
       }),
     );
   }
@@ -1171,7 +1272,12 @@ class ChatRealtimeClient {
       pending.timeout.cancel();
       if (!pending.completer.isCompleted) {
         pending.completer.completeError(
-          const AuthServiceException('Koneksi realtime chat ditutup.'),
+          AuthServiceException(
+            tr(
+              'The realtime chat connection was closed.',
+              'Koneksi waktu nyata obrolan ditutup.',
+            ),
+          ),
         );
       }
     }
@@ -1211,7 +1317,12 @@ class ChatRealtimeClient {
     _subscribeNotifications();
     final socket = _notificationSocket;
     if (socket == null || !socket.connected) {
-      throw const AuthServiceException('Koneksi notifikasi belum siap.');
+      throw AuthServiceException(
+        tr(
+          'The notification connection is not ready.',
+          'Koneksi notifikasi belum siap.',
+        ),
+      );
     }
 
     final completer = Completer<void>();
@@ -1235,8 +1346,11 @@ class ChatRealtimeClient {
 
     await completer.future.timeout(
       const Duration(seconds: 6),
-      onTimeout: () => throw const AuthServiceException(
-        'Server tidak mengirim ack mark_room_read.',
+      onTimeout: () => throw AuthServiceException(
+        tr(
+          'The server did not acknowledge mark_room_read.',
+          'Server tidak mengirim konfirmasi mark_room_read.',
+        ),
       ),
     );
 
@@ -1252,11 +1366,18 @@ class ChatRealtimeClient {
     await ensureRoomSubscription(roomId);
     final trimmedContent = content.trim();
     if (trimmedContent.isEmpty) {
-      throw const AuthServiceException('Message content must not be empty');
+      throw AuthServiceException(
+        tr('Message content must not be empty', 'Isi pesan tidak boleh kosong'),
+      );
     }
 
     if (!isConnected) {
-      throw const AuthServiceException('Koneksi realtime chat belum siap.');
+      throw AuthServiceException(
+        tr(
+          'The realtime chat connection is not ready.',
+          'Koneksi waktu nyata obrolan belum siap.',
+        ),
+      );
     }
 
     final resolvedClientMessageId = clientMessageId?.trim().isNotEmpty == true
@@ -1278,8 +1399,11 @@ class ChatRealtimeClient {
       }
       if (!ackCompleter.isCompleted) {
         ackCompleter.completeError(
-          const AuthServiceException(
-            'Server tidak mengirim ack atau echo chat_message ke pengirim.',
+          AuthServiceException(
+            tr(
+              'The server did not acknowledge or echo chat_message to the sender.',
+              'Server tidak mengirim konfirmasi atau echo chat_message ke pengirim.',
+            ),
           ),
         );
       }
@@ -1372,7 +1496,10 @@ class ChatRealtimeClient {
         final detail = error == null ? 'unknown error' : error.toString();
         completer.completeError(
           AuthServiceException(
-            'Koneksi realtime $label gagal ke $url: $detail',
+            tr(
+              'Realtime $label connection to $url failed: $detail',
+              'Koneksi waktu nyata $label gagal ke $url: $detail',
+            ),
           ),
         );
       }
@@ -1387,7 +1514,10 @@ class ChatRealtimeClient {
       await completer.future.timeout(
         const Duration(seconds: 6),
         onTimeout: () => throw AuthServiceException(
-          'Koneksi realtime $label timeout ke $url.',
+          tr(
+            'Realtime $label connection to $url timed out.',
+            'Koneksi waktu nyata $label waktu habis ke $url.',
+          ),
         ),
       );
     } finally {
@@ -1467,6 +1597,19 @@ class ChatRealtimeClient {
     for (final event in const ['room_joined']) {
       socket.on(event, handleSession);
     }
+
+    // A paid chat started, ended, or got a request for more time.
+    socket.on('chat_session_updated', (dynamic payload) {
+      final room = payload is Map ? payload['room'] : null;
+      final roomId = room is Map ? room['id']?.toString() ?? '' : '';
+      if (roomId.isNotEmpty) {
+        unawaited(
+          ChatService.refreshRoom(roomId).then((_) {
+            _sessionController.add(null);
+          }),
+        );
+      }
+    });
   }
 
   ChatMessageData _resolvePendingOutgoingMessage(ChatMessageData message) {

@@ -218,7 +218,7 @@ void main() {
     );
   });
 
-  test('offers one more package only in the last 5 minutes', () async {
+  test('offers one more package only in the last 10 minutes', () async {
     final now = DateTime(2030, 1, 1, 12);
     Future<TelephoneSessionDetail> withMinutesLeft(
       int minutes, {
@@ -233,8 +233,8 @@ void main() {
       ),
     );
 
-    expect(shouldOfferExtension(await withMinutesLeft(10), now: now), isFalse);
-    expect(shouldOfferExtension(await withMinutesLeft(5), now: now), isTrue);
+    expect(shouldOfferExtension(await withMinutesLeft(11), now: now), isFalse);
+    expect(shouldOfferExtension(await withMinutesLeft(10), now: now), isTrue);
     expect(shouldOfferExtension(await withMinutesLeft(4), now: now), isTrue);
     expect(
       shouldOfferExtension(

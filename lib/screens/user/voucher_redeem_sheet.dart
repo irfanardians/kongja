@@ -5,6 +5,7 @@ import '../../core/services/api_client.dart';
 import '../../core/services/user_wallet_service.dart';
 import '../../shared/demo_schedule_store.dart';
 import 'user_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
 
 /// Formats typed or pasted digits as `1234 5678 9012 3456`.
 class VoucherCodeFormatter extends TextInputFormatter {
@@ -97,17 +98,20 @@ class VoucherRedeemCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 14),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Punya kode voucher?',
+                      tr('Have a voucher code?', 'Punya kode voucher?'),
                       style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                     SizedBox(height: 2),
                     Text(
-                      'Masukkan 16 angka kode koin dari agency',
+                      tr(
+                        'Enter the 16-digit coin code from an agency',
+                        'Masukkan 16 angka kode koin dari agensi',
+                      ),
                       style: TextStyle(fontSize: 13, color: Color(0xFF8E8881)),
                     ),
                   ],
@@ -185,7 +189,10 @@ class _VoucherRedeemSheetState extends State<VoucherRedeemSheet> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => _error = 'Tidak bisa terhubung ke server. Periksa internetmu.',
+          () => _error = tr(
+            'Cannot connect to the server. Check your internet.',
+            'Tidak bisa terhubung ke server. Periksa internetmu.',
+          ),
         );
       }
     } finally {
@@ -213,13 +220,16 @@ class _VoucherRedeemSheetState extends State<VoucherRedeemSheet> {
           ),
         ),
         const SizedBox(height: 14),
-        const Text(
-          'Voucher berhasil ditukar',
+        Text(
+          tr('Voucher redeemed', 'Voucher berhasil ditukar'),
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 6),
         Text(
-          '🪙 ${_coins(result.coinsAdded)} koin masuk ke saldomu',
+          tr(
+            '🪙 ${_coins(result.coinsAdded)} coins added to your balance',
+            '🪙 ${_coins(result.coinsAdded)} koin masuk ke saldomu',
+          ),
           textAlign: TextAlign.center,
           style: const TextStyle(color: Color(0xFF817A74)),
         ),
@@ -235,8 +245,8 @@ class _VoucherRedeemSheetState extends State<VoucherRedeemSheet> {
           ),
           child: Column(
             children: [
-              const Text(
-                'Saldo sekarang',
+              Text(
+                tr('Balance now', 'Saldo sekarang'),
                 style: TextStyle(color: Color(0xFF817A74)),
               ),
               const SizedBox(height: 4),
@@ -264,7 +274,7 @@ class _VoucherRedeemSheetState extends State<VoucherRedeemSheet> {
                 borderRadius: BorderRadius.circular(18),
               ),
             ),
-            child: const Text('Selesai'),
+            child: Text(tr('Done', 'Selesai')),
           ),
         ),
       ],
@@ -276,13 +286,16 @@ class _VoucherRedeemSheetState extends State<VoucherRedeemSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Tukar kode voucher',
+        Text(
+          tr('Redeem voucher code', 'Tukar kode voucher'),
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 4),
-        const Text(
-          'Kode 16 angka dari agency. Satu kode hanya bisa dipakai sekali.',
+        Text(
+          tr(
+            'A 16-digit code from an agency. Each code can only be used once.',
+            'Kode 16 angka dari agensi. Satu kode hanya bisa dipakai sekali.',
+          ),
           style: TextStyle(fontSize: 13, color: Color(0xFF817A74)),
         ),
         const SizedBox(height: 16),
@@ -307,7 +320,7 @@ class _VoucherRedeemSheetState extends State<VoucherRedeemSheet> {
             errorText: _error,
             errorMaxLines: 3,
             suffixIcon: IconButton(
-              tooltip: 'Tempel kode',
+              tooltip: tr('Paste code', 'Tempel kode'),
               onPressed: _busy ? null : _paste,
               icon: const Icon(Icons.content_paste_rounded),
             ),
@@ -349,7 +362,7 @@ class _VoucherRedeemSheetState extends State<VoucherRedeemSheet> {
                       color: Colors.white,
                     ),
                   )
-                : const Text('Tukar'),
+                : Text(tr('Redeem', 'Tukar')),
           ),
         ),
       ],

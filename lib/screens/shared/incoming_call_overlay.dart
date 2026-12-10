@@ -6,6 +6,7 @@ import '../../core/auth/auth_session.dart';
 import '../../core/config/api_config.dart';
 import '../../core/services/incoming_call_service.dart';
 import '../../main.dart';
+import '../../core/l10n/app_language.dart';
 
 /// Wraps the app tree and shows a full-screen incoming call overlay whenever
 /// [IncomingCallService] emits a non-null [IncomingCallInfo].
@@ -149,8 +150,8 @@ class _IncomingCallScreen extends StatelessWidget {
                   ),
                   child: Text(
                     info.isVideo
-                        ? 'Incoming Video Call'
-                        : 'Incoming Voice Call',
+                        ? tr('Incoming Video Call', 'Panggilan video Masuk')
+                        : tr('Incoming Voice Call', 'Panggilan Suara Masuk'),
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.86),
                       fontSize: 14,
@@ -196,7 +197,7 @@ class _IncomingCallScreen extends StatelessWidget {
                     children: [
                       _RoundActionButton(
                         icon: Icons.call_end_rounded,
-                        label: 'Tolak',
+                        label: tr('Decline', 'Tolak'),
                         color: const Color(0xFFFF2D3F),
                         onTap: onReject,
                       ),
@@ -204,7 +205,7 @@ class _IncomingCallScreen extends StatelessWidget {
                         icon: info.isVideo
                             ? Icons.videocam_rounded
                             : Icons.call_rounded,
-                        label: 'Angkat',
+                        label: tr('Answer', 'Angkat'),
                         color: const Color(0xFF18B26A),
                         onTap: onAccept,
                       ),
@@ -318,7 +319,9 @@ class _DotPulseState extends State<_DotPulse> {
   @override
   Widget build(BuildContext context) {
     final dots = '.' * _tick;
-    final label = widget.isVideo ? 'Video call$dots' : 'Voice call$dots';
+    final label = widget.isVideo
+        ? tr('Video call$dots', 'Panggilan video$dots')
+        : tr('Voice call$dots', 'Panggilan suara$dots');
     return Text(
       label,
       style: TextStyle(

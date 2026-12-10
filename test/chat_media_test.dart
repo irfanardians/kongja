@@ -17,20 +17,19 @@ void main() {
   });
 
   test('a message is only shown as media when it has a file', () {
-    ChatMessageData message(String type, {ChatMedia? media}) =>
-        ChatMessageData(
-          id: '1',
-          roomId: 'r1',
-          text: '📷 Foto',
-          senderRole: 'user',
-          senderAccountId: 'a',
-          timestampLabel: '',
-          createdAt: DateTime(2026),
-          roomStatus: '',
-          clientMessageId: '',
-          messageType: type,
-          media: media,
-        );
+    ChatMessageData message(String type, {ChatMedia? media}) => ChatMessageData(
+      id: '1',
+      roomId: 'r1',
+      text: '📷 Foto',
+      senderRole: 'user',
+      senderAccountId: 'a',
+      timestampLabel: '',
+      createdAt: DateTime(2026),
+      roomStatus: '',
+      clientMessageId: '',
+      messageType: type,
+      media: media,
+    );
     const file = ChatMedia(
       path: '/x',
       mimeType: 'image/png',

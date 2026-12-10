@@ -91,7 +91,7 @@ void main() {
         const MaterialApp(home: FavoritesScreen(showBottomNav: false)),
       );
       await tester.pumpAndSettle();
-      expect(find.text('2 talent yang kamu like'), findsOneWidget);
+      expect(find.text('2 talent yang kamu sukai'), findsOneWidget);
       expect(find.textContaining('Clara'), findsWidgets);
       expect(find.textContaining('Nara'), findsWidgets);
 
@@ -99,7 +99,7 @@ void main() {
       await FavoriteService.setLiked('t1', false);
       await tester.pumpAndSettle();
       expect(find.textContaining('Nara'), findsNothing);
-      expect(find.text('1 talent yang kamu like'), findsOneWidget);
+      expect(find.text('1 talent yang kamu sukai'), findsOneWidget);
     }, () => MockClient(server.handle));
   });
 
@@ -112,13 +112,13 @@ void main() {
         const MaterialApp(home: FavoritesScreen(showBottomNav: false)),
       );
       await tester.pumpAndSettle();
-      expect(find.text('2 talent yang kamu like'), findsOneWidget);
+      expect(find.text('2 talent yang kamu sukai'), findsOneWidget);
 
       // Liked on the talent's page while the tab stays open.
       await FavoriteService.setLiked('t3', true);
       await tester.pumpAndSettle();
       expect(find.textContaining('Sora'), findsWidgets);
-      expect(find.text('3 talent yang kamu like'), findsOneWidget);
+      expect(find.text('3 talent yang kamu sukai'), findsOneWidget);
       // The heart on the talent's page is still liked.
       expect(FavoriteService.isLiked('t3'), isTrue);
     }, () => MockClient(server.handle));

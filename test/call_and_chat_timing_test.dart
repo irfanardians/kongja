@@ -60,13 +60,16 @@ void main() {
         room(2997),
         receivedAt: now.add(const Duration(milliseconds: 3800)),
       )!.settle(first);
-      expect(identical(refreshed, first), isTrue);
+      expect(refreshed.endsAtLocal, first.endsAtLocal);
 
       final extended = ChatRoomClock.fromRoom(
         room(6600),
         receivedAt: now.add(const Duration(seconds: 4)),
       )!.settle(first);
-      expect(extended.remainingSeconds(now.add(const Duration(seconds: 4))), 6600);
+      expect(
+        extended.remainingSeconds(now.add(const Duration(seconds: 4))),
+        6600,
+      );
     });
 
     test('format', () {

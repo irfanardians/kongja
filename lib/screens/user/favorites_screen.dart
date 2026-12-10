@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../core/services/favorite_service.dart';
 import 'talent_host_mapper.dart';
 import 'user_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
+import '../shared/skeleton.dart';
 
 /// The talents the user liked with the heart on their page, last liked
 /// first. Unliking removes a talent at once; a new like shows up as soon as
@@ -64,8 +66,10 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         return;
       }
       setState(() {
-        _error =
-            'Favorites belum bisa dimuat. Tarik ke bawah untuk mencoba lagi.';
+        _error = tr(
+          'Favorites could not be loaded. Pull down to try again.',
+          'Favorit belum bisa dimuat. Tarik ke bawah untuk mencoba lagi.',
+        );
         _isLoading = false;
       });
     }
@@ -96,14 +100,14 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           : null,
       body: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
-          color: userAmberDark,
+        child: SkeletonRefresh(
+          background: userCreamBackground,
           onRefresh: _load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(
                     Icons.favorite_rounded,
@@ -112,7 +116,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                   ),
                   SizedBox(width: 8),
                   Text(
-                    'Favorites',
+                    tr('Favorites', 'Favorit'),
                     style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
                   ),
                 ],
@@ -120,18 +124,16 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
               const SizedBox(height: 8),
               Text(
                 _hosts.isEmpty
-                    ? 'Talent yang kamu like'
-                    : '${_hosts.length} talent yang kamu like',
+                    ? tr('Talents you like', 'Talent yang kamu sukai')
+                    : tr(
+                        '${_hosts.length} talents you like',
+                        '${_hosts.length} talent yang kamu sukai',
+                      ),
                 style: const TextStyle(color: Color(0xFF7D7670), fontSize: 15),
               ),
               const SizedBox(height: 24),
               if (_isLoading)
-                const Padding(
-                  padding: EdgeInsets.only(top: 60),
-                  child: Center(
-                    child: CircularProgressIndicator(color: userAmberDark),
-                  ),
-                )
+                const SkeletonList(rows: 5, padding: EdgeInsets.zero)
               else if (_hosts.isEmpty)
                 _EmptyFavorites(error: _error)
               else
@@ -189,8 +191,11 @@ class _EmptyFavorites extends StatelessWidget {
           const SizedBox(height: 14),
           Text(
             error ??
-                'Belum ada talent yang kamu like.\nBuka profil talent dan '
-                    'ketuk ikon hati di pojok kanan atas.',
+                tr(
+                  'You have not liked any talent yet.\nOpen a talent\'s profile and tap the heart icon in the top right corner.',
+                  'Belum ada talent yang kamu sukai.\nBuka profil talent dan '
+                      'ketuk ikon hati di pojok kanan atas.',
+                ),
             textAlign: TextAlign.center,
             style: const TextStyle(color: Color(0xFF7D7670), height: 1.4),
           ),

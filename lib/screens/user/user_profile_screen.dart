@@ -16,6 +16,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../shared/meet_booking_detail.dart';
+
 import '../shared/logout_flow.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -29,6 +31,7 @@ import '../shared/report_problem_dialog.dart';
 import '../shared/review_composer_sheet.dart';
 import '../../core/services/review_service.dart';
 import 'user_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
 import '../shared/background_permissions_sheet.dart';
 
 class UserProfileScreen extends StatefulWidget {
@@ -48,7 +51,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     for (final review in _receivedReviews.reviews)
       _AnonymousTalentReview(
         animalEmoji: review.emoji,
-        alias: 'Anonim',
+        alias: tr('Anonymous', 'Anonim'),
         tierLabel: 'Talent',
         rating: review.rating,
         dateLabel: review.ageLabel(),
@@ -164,12 +167,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       backgroundColor: Color(0xFFFFF1E3),
                       child: Icon(Icons.photo_camera_rounded),
                     ),
-                    title: const Text('Open Camera'),
-                    subtitle: const Text('Take a new profile photo'),
+                    title: Text(tr('Open Camera', 'Buka Kamera')),
+                    subtitle: Text(
+                      tr('Take a new profile photo', 'Ambil foto profil baru'),
+                    ),
                     onTap: () => Navigator.pop(context, ImageSource.camera),
                   )
                 else
-                  const ListTile(
+                  ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: CircleAvatar(
                       backgroundColor: Color(0xFFF2ECE4),
@@ -178,9 +183,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                         color: Color(0xFF9A8F82),
                       ),
                     ),
-                    title: Text('Open Camera'),
+                    title: Text(tr('Open Camera', 'Buka Kamera')),
                     subtitle: Text(
-                      'Sementara hanya tersedia di Android atau perangkat fisik yang sudah diverifikasi.',
+                      tr(
+                        'For now only available on Android or verified physical devices.',
+                        'Sementara hanya tersedia di Android atau perangkat fisik yang sudah diverifikasi.',
+                      ),
                     ),
                   ),
                 ListTile(
@@ -189,8 +197,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     backgroundColor: Color(0xFFFFF1E3),
                     child: Icon(Icons.photo_library_rounded),
                   ),
-                  title: const Text('Get from Device'),
-                  subtitle: const Text('Choose a photo from your device'),
+                  title: Text(tr('Get from Device', 'Ambil dari Perangkat')),
+                  subtitle: Text(
+                    tr(
+                      'Choose a photo from your device',
+                      'Pilih foto dari perangkatmu',
+                    ),
+                  ),
                   onTap: () => Navigator.pop(context, ImageSource.gallery),
                 ),
               ],
@@ -217,7 +230,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       scaffoldMessenger.showSnackBar(
         SnackBar(
           content: Text(
-            error.message ?? 'Akses kamera atau galeri tidak tersedia.',
+            error.message ??
+                tr(
+                  'Camera or gallery access is not available.',
+                  'Akses kamera atau galeri tidak tersedia.',
+                ),
           ),
         ),
       );
@@ -227,8 +244,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         return;
       }
       scaffoldMessenger.showSnackBar(
-        const SnackBar(
-          content: Text('Gagal membuka kamera atau galeri di perangkat ini.'),
+        SnackBar(
+          content: Text(
+            tr(
+              'Could not open the camera or gallery on this device.',
+              'Gagal membuka kamera atau galeri di perangkat ini.',
+            ),
+          ),
         ),
       );
       return;
@@ -244,16 +266,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Confirm Photo Upload'),
-          content: const Text('Gunakan foto ini sebagai foto profil Anda?'),
+          title: Text(tr('Confirm Photo Upload', 'Konfirmasi Unggah Foto')),
+          content: Text(
+            tr(
+              'Use this photo as your profile photo?',
+              'Gunakan foto ini sebagai foto profil Anda?',
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
+              child: Text(tr('Cancel', 'Batal')),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Confirm'),
+              child: Text(tr('Confirm', 'Konfirmasi')),
             ),
           ],
         );
@@ -267,7 +294,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     try {
       final updatedProfile = await overlayController.run(
         () => UserProfileService.uploadAvatar(selectedFile.path),
-        message: 'Mengunggah foto profil...',
+        message: tr(
+          'Uploading the profile photo...',
+          'Mengunggah foto profil...',
+        ),
       );
 
       if (!mounted) {
@@ -279,7 +309,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       });
 
       scaffoldMessenger.showSnackBar(
-        const SnackBar(content: Text('Foto profil berhasil diperbarui.')),
+        SnackBar(
+          content: Text(
+            tr('Profile photo updated.', 'Foto profil berhasil diperbarui.'),
+          ),
+        ),
       );
     } on AuthServiceException catch (error) {
       if (!mounted) {
@@ -291,8 +325,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         return;
       }
       scaffoldMessenger.showSnackBar(
-        const SnackBar(
-          content: Text('Gagal mengunggah foto profil. Coba lagi.'),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to upload the profile photo. Please try again.',
+              'Gagal mengunggah foto profil. Coba lagi.',
+            ),
+          ),
         ),
       );
     }
@@ -357,7 +396,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       await _editProfilePhoto();
                     },
                     icon: const Icon(Icons.photo_camera_back_rounded),
-                    label: const Text('Change Photo'),
+                    label: Text(tr('Change Photo', 'Ganti Foto')),
                     style: FilledButton.styleFrom(
                       backgroundColor: userAmberDark,
                       foregroundColor: Colors.white,
@@ -422,9 +461,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: const [
+                          children: [
                             Text(
-                              'Talent Reviews',
+                              tr('Talent Reviews', 'Ulasan dari Talent'),
                               style: TextStyle(
                                 fontSize: 24,
                                 fontWeight: FontWeight.w800,
@@ -433,7 +472,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                             ),
                             SizedBox(height: 4),
                             Text(
-                              'Reviews written by talents are shown anonymously.',
+                              tr(
+                                'Reviews written by talents are shown anonymously.',
+                                'Ulasan dari talent ditampilkan tanpa nama.',
+                              ),
                               style: TextStyle(color: Color(0xFF887F79)),
                             ),
                           ],
@@ -460,8 +502,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Average Rating',
+                              Text(
+                                tr('Average Rating', 'Penilaian Rata-rata'),
                                 style: TextStyle(color: Color(0xFF806B57)),
                               ),
                               const SizedBox(height: 6),
@@ -494,7 +536,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                '$reviewCount review',
+                                tr(
+                                  '$reviewCount review',
+                                  '$reviewCount ulasan',
+                                ),
                                 style: const TextStyle(
                                   color: Color(0xFF806B57),
                                 ),
@@ -518,10 +563,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   ),
                   const SizedBox(height: 18),
                   if (reviewCount == 0)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
                       child: Text(
-                        'Belum ada review dari talent.',
+                        tr(
+                          'No reviews from talents yet.',
+                          'Belum ada ulasan dari talent.',
+                        ),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Color(0xFF887F79)),
                       ),
@@ -576,13 +624,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Future<void> _submitTalentReview(_ReadyToReviewTalent talent) async {
     final result = await showReviewComposerSheet(
       context: context,
-      title: 'Review Talent',
-      subtitle:
-          'Add your rating, write an optional note, and attach a photo if needed.',
+      title: tr('Review Talent', 'Ulas Talent'),
+      subtitle: tr(
+        'Add your rating, write an optional note, and attach a photo if needed.',
+        'Beri penilaian, tulis catatan (opsional), dan lampirkan foto jika perlu.',
+      ),
       targetName: talent.name,
       targetAvatar: talent.avatarUrl,
       sessionLabel: talent.sessionLabel,
-      confirmLabel: 'Confirm Talent Review',
+      confirmLabel: tr('Confirm Talent Review', 'Konfirmasi Ulasan Talent'),
     );
 
     if (result == null || !mounted) {
@@ -607,7 +657,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal mengirim review. Coba lagi.')),
+          SnackBar(
+            content: Text(
+              tr(
+                'Failed to send the review. Please try again.',
+                'Gagal mengirim ulasan. Coba lagi.',
+              ),
+            ),
+          ),
         );
       }
       return;
@@ -625,7 +682,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Review untuk ${talent.name} terkirim (${result.rating} bintang).',
+          tr(
+            'Review for ${talent.name} sent (${result.rating} stars).',
+            'Ulasan untuk ${talent.name} terkirim (${result.rating} bintang).',
+          ),
         ),
       ),
     );
@@ -646,10 +706,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final profile = _profile;
-    final displayName = profile?.displayName ?? 'Alex Johnson';
+    final displayName = profile?.displayName ?? '';
     final locationLabel = profile?.locationLabel.isNotEmpty == true
         ? profile!.locationLabel
-        : 'Profile data loading...';
+        : tr('Profile data loading...', 'Memuat data profil...');
     final countryCode = countryCodeFor(country: profile?.country);
 
     return Scaffold(
@@ -675,8 +735,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Profile',
+                    Text(
+                      tr('Profile', 'Profil'),
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 28,
@@ -808,7 +868,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                           ),
                                           const SizedBox(width: 4),
                                           Text(
-                                            '(${_receivedReviews.reviewCount} review)',
+                                            tr(
+                                              '(${_receivedReviews.reviewCount} review)',
+                                              '(${_receivedReviews.reviewCount} ulasan)',
+                                            ),
                                             style: const TextStyle(
                                               color: Color(0xFFAAA39C),
                                               fontSize: 12,
@@ -853,8 +916,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        const Text(
-                                          'Coin Balance',
+                                        Text(
+                                          tr('Coin Balance', 'Saldo Koin'),
                                           style: TextStyle(
                                             fontSize: 13,
                                             color: Color(0xFF7B746E),
@@ -871,7 +934,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                         if (_heldCoinBalance > 0) ...[
                                           const SizedBox(height: 2),
                                           Text(
-                                            'Koin ditahan: ${_formatCoinBalance(_heldCoinBalance)}',
+                                            tr(
+                                              'Coins held: ${_formatCoinBalance(_heldCoinBalance)}',
+                                              'Koin ditahan: ${_formatCoinBalance(_heldCoinBalance)}',
+                                            ),
                                             style: const TextStyle(
                                               fontSize: 12,
                                               color: Color(0xFF7B746E),
@@ -889,7 +955,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                       foregroundColor: Colors.white,
                                       shape: const StadiumBorder(),
                                     ),
-                                    child: const Text('Top Up'),
+                                    child: Text(tr('Top Up', 'Isi Ulang')),
                                   ),
                                 ],
                               ),
@@ -927,16 +993,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'My Schedule',
+                                Text(
+                                  tr('My Schedule', 'Jadwal Saya'),
                                   style: TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 17,
                                   ),
                                 ),
                                 const SizedBox(height: 6),
-                                const Text(
-                                  'Lihat submit schedule dan keputusan talent di sini.',
+                                Text(
+                                  tr(
+                                    'See your submitted schedules and the talent\'s decisions here.',
+                                    'Lihat kirim jadwal dan keputusan talent di sini.',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 13,
                                     color: Color(0xFF8D8781),
@@ -951,8 +1020,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                       color: const Color(0xFFFFF7EE),
                                       borderRadius: BorderRadius.circular(18),
                                     ),
-                                    child: const Text(
-                                      'Belum ada schedule yang diajukan.',
+                                    child: Text(
+                                      tr(
+                                        'No schedules submitted yet.',
+                                        'Belum ada jadwal yang diajukan.',
+                                      ),
                                       style: TextStyle(
                                         color: Color(0xFF6A625B),
                                       ),
@@ -960,84 +1032,152 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                   )
                                 else
                                   ...shownSchedules.map(
-                                    (request) => Container(
-                                      margin: const EdgeInsets.only(bottom: 12),
-                                      padding: const EdgeInsets.all(14),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFFFFBF7),
-                                        borderRadius: BorderRadius.circular(18),
-                                        border: Border.all(
-                                          color: const Color(0xFFF0E6DA),
+                                    (request) => GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => _openBookingDetail(request),
+                                      child: Container(
+                                        margin: const EdgeInsets.only(
+                                          bottom: 12,
                                         ),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  request.hostName,
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w700,
-                                                    fontSize: 15,
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFFFBF7),
+                                          borderRadius: BorderRadius.circular(
+                                            18,
+                                          ),
+                                          border: Border.all(
+                                            color: const Color(0xFFF0E6DA),
+                                          ),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    request.hostName,
+                                                    style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      fontSize: 15,
+                                                    ),
+                                                  ),
+                                                ),
+                                                _scheduleStatusBadge(
+                                                  request.status,
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              '${eventTypeLabel(request.eventType)} • ${request.dateLabel} • ${request.startTimeLabel}',
+                                              style: const TextStyle(
+                                                color: Color(0xFF665E58),
+                                                fontSize: 13,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              tr(
+                                                'Meet at the public meeting point. The talent comes by themselves; no pick-up.',
+                                                'Bertemu di titik temu tempat umum. Talent datang sendiri; tidak dijemput.',
+                                              ),
+                                              style: TextStyle(
+                                                color: Color(0xFF665E58),
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              meetBookingAnswerText(request),
+                                              style: const TextStyle(
+                                                color: Color(0xFF665E58),
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              request.statusDescription,
+                                              style: const TextStyle(
+                                                color: Color(0xFF8D8781),
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              tr(
+                                                'Tap to see the details',
+                                                'Ketuk untuk melihat detail',
+                                              ),
+                                              style: const TextStyle(
+                                                color: Color(0xFFB7791F),
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            if (request.canUserCancel)
+                                              Align(
+                                                alignment:
+                                                    Alignment.centerRight,
+                                                child: TextButton(
+                                                  onPressed: () =>
+                                                      _cancelBooking(request),
+                                                  child: Text(
+                                                    tr(
+                                                      'Cancel booking',
+                                                      'Batalkan pemesanan',
+                                                    ),
                                                   ),
                                                 ),
                                               ),
-                                              _scheduleStatusBadge(
-                                                request.status,
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            '${request.eventType} • ${request.dateLabel} • ${request.startTimeLabel}',
-                                            style: const TextStyle(
-                                              color: Color(0xFF665E58),
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            request.statusDescription,
-                                            style: const TextStyle(
-                                              color: Color(0xFF8D8781),
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                          if (request.canUserCancel)
-                                            Align(
-                                              alignment: Alignment.centerRight,
-                                              child: TextButton(
-                                                onPressed: () =>
-                                                    _cancelBooking(request),
-                                                child: const Text(
-                                                  'Cancel booking',
+                                            if (request.canUserReport)
+                                              Align(
+                                                alignment:
+                                                    Alignment.centerRight,
+                                                child: TextButton(
+                                                  onPressed: () =>
+                                                      _reportBooking(request),
+                                                  child: Text(
+                                                    tr(
+                                                      'Report a problem',
+                                                      'Laporkan masalah',
+                                                    ),
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          if (request.canUserReport)
-                                            Align(
-                                              alignment: Alignment.centerRight,
-                                              child: TextButton(
-                                                onPressed: () =>
-                                                    _reportBooking(request),
-                                                child: const Text(
-                                                  'Laporkan masalah',
+                                            if (request.canUserComplete)
+                                              Align(
+                                                alignment:
+                                                    Alignment.centerRight,
+                                                child: FilledButton(
+                                                  onPressed: () =>
+                                                      _completeBooking(request),
+                                                  child: Text(
+                                                    tr('Finish', 'Selesai'),
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          if (request.canUserComplete)
-                                            Align(
-                                              alignment: Alignment.centerRight,
-                                              child: FilledButton(
-                                                onPressed: () =>
-                                                    _completeBooking(request),
-                                                child: const Text('Selesai'),
-                                              ),
-                                            ),
-                                        ],
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (userSchedules.isNotEmpty)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      onPressed: _openAllBookings,
+                                      icon: const Icon(
+                                        Icons.chevron_right_rounded,
+                                      ),
+                                      label: Text(
+                                        tr(
+                                          'See all (${userSchedules.length})',
+                                          'Lihat semua (${userSchedules.length})',
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1058,10 +1198,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                               icon: Icons.rate_review_rounded,
                               iconBg: const Color(0xFFFFECEE),
                               iconColor: const Color(0xFFE34B57),
-                              title: 'Ready to Review Talent',
+                              title: tr(
+                                'Ready to Review Talent',
+                                'Siap Diulas',
+                              ),
                               subtitle: _readyToReviewTalents.isEmpty
-                                  ? 'No talents are waiting for your review'
-                                  : '${_readyToReviewTalents.length} completed or archived transaction${_readyToReviewTalents.length == 1 ? '' : 's'} waiting for review',
+                                  ? tr(
+                                      'No talents are waiting for your review',
+                                      'Belum ada talent yang menunggu ulasanmu',
+                                    )
+                                  : tr(
+                                      '${_readyToReviewTalents.length} completed or archived transaction${_readyToReviewTalents.length == 1 ? '' : 's'} waiting for review',
+                                      '${_readyToReviewTalents.length} transaksi selesai menunggu ulasan',
+                                    ),
                               badgeCount: _readyToReviewTalents.length,
                               onTap: _openReadyToReviewTalents,
                             ),
@@ -1070,8 +1219,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                               icon: Icons.rate_review_rounded,
                               iconBg: const Color(0xFFF2E8FF),
                               iconColor: const Color(0xFF7C4DFF),
-                              title: 'Talent Reviews',
-                              subtitle: 'Read anonymous reviews from talents',
+                              title: tr('Talent Reviews', 'Ulasan dari Talent'),
+                              subtitle: tr(
+                                'Read anonymous reviews from talents',
+                                'Baca ulasan anonim dari talent',
+                              ),
                               onTap: _openTalentReviews,
                             ),
                             _divider(),
@@ -1079,8 +1231,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                               icon: Icons.history_rounded,
                               iconBg: const Color(0xFFFFF0D6),
                               iconColor: userAmberDark,
-                              title: 'Transaction History',
-                              subtitle: 'View purchases & top ups',
+                              title: tr(
+                                'Transaction History',
+                                'Riwayat Transaksi',
+                              ),
+                              subtitle: tr(
+                                'View purchases & top ups',
+                                'Lihat pembelian & top up',
+                              ),
                               onTap: () =>
                                   Navigator.pushNamed(context, '/transactions'),
                             ),
@@ -1090,7 +1248,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                               iconBg: const Color(0xFFFFF8D9),
                               iconColor: const Color(0xFFE0A100),
                               title: 'Membership',
-                              subtitle: 'Upgrade to VIP',
+                              subtitle: tr('Upgrade to VIP', 'Upgrade ke VIP'),
                               onTap: () {},
                             ),
                             _divider(),
@@ -1098,9 +1256,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                               icon: Icons.notifications_active_rounded,
                               iconBg: const Color(0xFFE3F2FD),
                               iconColor: const Color(0xFF3A7BD5),
-                              title: 'Notifikasi di HP',
-                              subtitle:
-                                  'Agar pesan masuk walau aplikasi ditutup',
+                              title: tr(
+                                'Phone Notifications',
+                                'Notifikasi di HP',
+                              ),
+                              subtitle: tr(
+                                'Get messages even when the app is closed',
+                                'Agar pesan masuk walau aplikasi ditutup',
+                              ),
                               onTap: () => showBackgroundPermissionsSheet(
                                 context,
                                 receivesCalls: false,
@@ -1111,8 +1274,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                               icon: Icons.logout_rounded,
                               iconBg: const Color(0xFFFFE4E4),
                               iconColor: const Color(0xFFD54343),
-                              title: 'Logout',
-                              subtitle: 'Sign out of your account',
+                              title: tr('Logout', 'Keluar'),
+                              subtitle: tr(
+                                'Sign out of your account',
+                                'Keluar dari akunmu',
+                              ),
                               onTap: _handleLogout,
                             ),
                           ],
@@ -1313,20 +1479,46 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Future<void> _cancelBooking(DemoMeetRequest request) => _changeBooking(
     request,
     status: DemoMeetRequestStatus.cancelled,
-    title: 'Cancel this booking?',
-    details: '${request.coinsLabel} will be returned to your balance.',
-    confirmLabel: 'Cancel booking',
-    successMessage: 'Booking cancelled. Your coins were returned.',
+    title:
+        request.isLateCancel && request.status == DemoMeetRequestStatus.accepted
+        ? tr('Cancel without a refund?', 'Batalkan tanpa pengembalian koin?')
+        : tr('Cancel this booking?', 'Batalkan pemesanan ini?'),
+    details:
+        request.isLateCancel && request.status == DemoMeetRequestStatus.accepted
+        ? tr(
+            'The meetup starts in less than 2 hours and the talent may already be on the way. If you cancel now, ${request.coinsLabel} will NOT be refunded: it goes to the talent.',
+            'Pertemuan dimulai kurang dari 2 jam lagi dan talent mungkin sudah dalam perjalanan. Jika kamu membatalkan sekarang, ${request.coinsLabel} TIDAK dikembalikan: koin masuk ke talent.',
+          )
+        : tr(
+            '${request.coinsLabel} will be returned to your balance.',
+            '${request.coinsLabel} akan dikembalikan ke saldomu.',
+          ),
+    confirmLabel:
+        request.isLateCancel && request.status == DemoMeetRequestStatus.accepted
+        ? tr('Cancel, no refund', 'Batalkan, tanpa pengembalian')
+        : tr('Cancel booking', 'Batalkan pemesanan'),
+    successMessage:
+        request.isLateCancel && request.status == DemoMeetRequestStatus.accepted
+        ? tr(
+            'Booking cancelled. The coins went to the talent.',
+            'Pemesanan dibatalkan. Koin masuk ke talent.',
+          )
+        : tr(
+            'Booking cancelled. Your coins were returned.',
+            'Pemesanan dibatalkan. Koinmu sudah dikembalikan.',
+          ),
   );
 
   Future<void> _completeBooking(DemoMeetRequest request) => _changeBooking(
     request,
     status: DemoMeetRequestStatus.completed,
-    title: 'Finish this booking?',
-    details:
-        '${request.coinsLabel} will be paid to ${request.hostName}. This cannot be undone.',
-    confirmLabel: 'Selesai',
-    successMessage: 'Booking completed.',
+    title: tr('Finish this booking?', 'Selesaikan pemesanan ini?'),
+    details: tr(
+      '${request.coinsLabel} will be paid to ${request.hostName}. This cannot be undone.',
+      '${request.coinsLabel} akan dibayarkan ke ${request.hostName}. Ini tidak bisa dibatalkan.',
+    ),
+    confirmLabel: tr('Finish', 'Selesai'),
+    successMessage: tr('Booking completed.', 'Pemesanan selesai.'),
   );
 
   Future<void> _reportBooking(DemoMeetRequest request) async {
@@ -1336,9 +1528,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
     if (sent == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Laporan terkirim. Koin ditahan sampai admin memutuskan.',
+            tr(
+              'Report sent. Coins are held until the admin decides.',
+              'Laporan terkirim. Koin ditahan sampai admin memutuskan.',
+            ),
           ),
         ),
       );
@@ -1361,7 +1556,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Back'),
+            child: Text(tr('Back', 'Kembali')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
@@ -1380,7 +1575,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     } catch (error) {
       message = error is AuthServiceException
           ? error.message
-          : 'Could not update the booking. Please try again.';
+          : tr(
+              'Could not update the booking. Please try again.',
+              'Pemesanan gagal diubah. Coba lagi.',
+            );
       // The booking may have changed in the meantime.
       demoScheduleStore.refresh().ignore();
     }
@@ -1389,6 +1587,50 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         context,
       ).showSnackBar(SnackBar(content: Text(message)));
     }
+  }
+
+  /// Cancel, report or finish, also offered on the detail screen.
+  List<Widget> _bookingActions(BuildContext context, DemoMeetRequest request) =>
+      [
+        if (request.canUserCancel)
+          TextButton(
+            onPressed: () => _cancelBooking(request),
+            child: Text(tr('Cancel booking', 'Batalkan pemesanan')),
+          ),
+        if (request.canUserReport)
+          TextButton(
+            onPressed: () => _reportBooking(request),
+            child: Text(tr('Report a problem', 'Laporkan masalah')),
+          ),
+        if (request.canUserComplete)
+          FilledButton(
+            onPressed: () => _completeBooking(request),
+            child: Text(tr('Finish', 'Selesai')),
+          ),
+      ];
+
+  void _openBookingDetail(DemoMeetRequest request) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/meet-booking'),
+        builder: (_) => MeetBookingDetailScreen(
+          bookingId: request.id,
+          initial: request,
+          actions: _bookingActions,
+        ),
+      ),
+    );
+  }
+
+  void _openAllBookings() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/meet-bookings'),
+        builder: (_) => MeetBookingListScreen(actions: _bookingActions),
+      ),
+    );
   }
 
   Widget _scheduleStatusBadge(DemoMeetRequestStatus status) {
@@ -1400,27 +1642,27 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       case DemoMeetRequestStatus.pending:
         bgColor = const Color(0xFFFFF3D6);
         textColor = const Color(0xFFB7791F);
-        label = 'Submitted';
+        label = tr('Submitted', 'Terkirim');
         break;
       case DemoMeetRequestStatus.accepted:
         bgColor = const Color(0xFFE6F7EC);
         textColor = const Color(0xFF218C4F);
-        label = 'Accepted';
+        label = tr('Accepted', 'Diterima');
         break;
       case DemoMeetRequestStatus.rejected:
         bgColor = const Color(0xFFFFE8E8);
         textColor = const Color(0xFFD54343);
-        label = 'Rejected';
+        label = tr('Rejected', 'Ditolak');
         break;
       case DemoMeetRequestStatus.cancelled:
         bgColor = const Color(0xFFF0ECE8);
         textColor = const Color(0xFF8D8781);
-        label = 'Cancelled';
+        label = tr('Cancelled', 'Dibatalkan');
         break;
       case DemoMeetRequestStatus.completed:
         bgColor = const Color(0xFFE8F1FF);
         textColor = const Color(0xFF356AC3);
-        label = 'Completed';
+        label = tr('Completed', 'Selesai');
         break;
     }
 
@@ -1649,9 +1891,9 @@ class _ReadyToReviewTalentSheet extends StatelessWidget {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
+                      children: [
                         Text(
-                          'Ready To Review',
+                          tr('Ready To Review', 'Siap Diulas'),
                           style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.w800,
@@ -1660,7 +1902,10 @@ class _ReadyToReviewTalentSheet extends StatelessWidget {
                         ),
                         SizedBox(height: 2),
                         Text(
-                          'Share feedback for your finished sessions.',
+                          tr(
+                            'Share feedback for your finished sessions.',
+                            'Beri masukan untuk sesi yang sudah selesai.',
+                          ),
                           style: TextStyle(
                             color: Color(0xFF817A74),
                             fontSize: 13,
@@ -1685,8 +1930,14 @@ class _ReadyToReviewTalentSheet extends StatelessWidget {
                 ),
                 child: Text(
                   readyToReviewTalents.isEmpty
-                      ? 'No talents are waiting for your review right now.'
-                      : '${readyToReviewTalents.length} talent${readyToReviewTalents.length == 1 ? '' : 's'} still need your review.',
+                      ? tr(
+                          'No talents are waiting for your review right now.',
+                          'Belum ada talent yang menunggu ulasanmu saat ini.',
+                        )
+                      : tr(
+                          '${readyToReviewTalents.length} talent${readyToReviewTalents.length == 1 ? '' : 's'} still need your review.',
+                          '${readyToReviewTalents.length} talent masih menunggu ulasanmu.',
+                        ),
                   style: const TextStyle(
                     color: Color(0xFF8B6F70),
                     fontWeight: FontWeight.w600,
@@ -1701,8 +1952,11 @@ class _ReadyToReviewTalentSheet extends StatelessWidget {
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(22),
                   ),
-                  child: const Text(
-                    'All completed sessions have been reviewed.',
+                  child: Text(
+                    tr(
+                      'All completed sessions have been reviewed.',
+                      'Semua sesi yang selesai sudah diulas.',
+                    ),
                     style: TextStyle(color: Color(0xFF6A625B)),
                   ),
                 )
@@ -1772,7 +2026,7 @@ class _ReadyToReviewTalentSheet extends StatelessWidget {
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          child: const Text('Review'),
+                          child: Text(tr('Review', 'Ulas')),
                         ),
                       ],
                     ),

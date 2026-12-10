@@ -113,7 +113,7 @@ void main() {
   testWidgets('a top up shows its invoice', (tester) async {
     final history = WalletHistory.fromJson(_response());
     await pump(tester, history.transactions[1]);
-    expect(find.text('Invoice top up'), findsOneWidget);
+    expect(find.text('Faktur isi ulang'), findsOneWidget);
     expect(find.text('INV-20261205-ABCDEF12'), findsOneWidget);
     expect(find.text('Rp 50.000'), findsOneWidget);
     expect(find.text('Transaksi dengan talent'), findsNothing);
@@ -124,7 +124,7 @@ void main() {
     await pump(tester, history.transactions.first);
     expect(find.text('Transaksi dengan talent'), findsOneWidget);
     expect(find.text('Nara'), findsOneWidget);
-    expect(find.text('Video call'), findsOneWidget);
+    expect(find.text('Panggilan video'), findsOneWidget);
     expect(find.text('12 menit'), findsOneWidget);
     expect(find.text('Dibayar ke talent'), findsWidgets);
   });

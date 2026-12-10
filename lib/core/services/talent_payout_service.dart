@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'api_client.dart';
+import '../l10n/app_language.dart';
 
 /// The talent's own coins, as the server counts them.
 class TalentWalletSummary {
@@ -86,10 +87,10 @@ class WithdrawRequestItem {
   bool get isPending => status == 'pending';
 
   String get statusLabel => switch (status) {
-    'pending' => 'Diproses',
-    'paid' => 'Dibayar',
-    'rejected' => 'Ditolak',
-    'cancelled' => 'Dibatalkan',
+    'pending' => tr('Processing', 'Diproses'),
+    'paid' => tr('Paid', 'Dibayar'),
+    'rejected' => tr('Rejected', 'Ditolak'),
+    'cancelled' => tr('Cancelled', 'Dibatalkan'),
     _ => status,
   };
 
@@ -198,7 +199,7 @@ class TalentPayoutService {
   static String errorMessage(int status, String? serverMessage) {
     final text = serverMessage?.trim() ?? '';
     if (text.toLowerCase().contains('not sufficient')) {
-      return 'Saldo koin tidak cukup.';
+      return tr('Not enough coins.', 'Saldo koin tidak cukup.');
     }
     if ((status == 400 || status == 404 || status == 409) &&
         text.isNotEmpty &&
@@ -206,15 +207,27 @@ class TalentPayoutService {
       return text;
     }
     if (status == 400) {
-      return 'Data belum lengkap atau tidak valid.';
+      return tr(
+        'The data is incomplete or invalid.',
+        'Data belum lengkap atau tidak valid.',
+      );
     }
     if (status == 401) {
-      return 'Sesi kamu berakhir. Silakan masuk lagi.';
+      return tr(
+        'Your session has ended. Please sign in again.',
+        'Sesi kamu berakhir. Silakan masuk lagi.',
+      );
     }
     if (status == 403) {
-      return 'Akun ini tidak bisa mencairkan koin.';
+      return tr(
+        'This account cannot withdraw coins.',
+        'Akun ini tidak bisa mencairkan koin.',
+      );
     }
-    return 'Terjadi kesalahan. Coba lagi sebentar lagi.';
+    return tr(
+      'Something went wrong. Please try again shortly.',
+      'Terjadi kesalahan. Coba lagi sebentar lagi.',
+    );
   }
 }
 

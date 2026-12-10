@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/auth_service.dart';
 import '../shared/loading_splash.dart';
+import '../../core/l10n/app_language.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -66,7 +67,7 @@ class _LoginScreenState extends State<LoginScreen> {
           identifier: identifier.trim(),
           password: password,
         ),
-        message: 'Memproses login...',
+        message: tr('Signing in...', 'Memproses masuk...'),
       );
 
       if (!mounted) {
@@ -85,9 +86,11 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       } else {
         await _showLoginResultDialog(
-          title: 'Login Gagal',
-          message:
-              'Role "$normalizedRole" dari backend belum didukung di aplikasi.',
+          title: tr('Login Failed', 'Masuk Gagal'),
+          message: tr(
+            'Role "$normalizedRole" from the server is not supported in the app yet.',
+            'Peran "$normalizedRole" dari server belum didukung di aplikasi.',
+          ),
         );
       }
     } on AuthServiceException catch (error) {
@@ -95,7 +98,7 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
       await _showLoginResultDialog(
-        title: 'Login Gagal',
+        title: tr('Login Failed', 'Masuk Gagal'),
         message: error.message,
       );
     } catch (_) {
@@ -103,8 +106,11 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
       await _showLoginResultDialog(
-        title: 'Login Gagal',
-        message: 'Terjadi kesalahan saat login. Coba lagi.',
+        title: tr('Login Failed', 'Masuk Gagal'),
+        message: tr(
+          'Something went wrong while signing in. Please try again.',
+          'Terjadi kesalahan saat masuk. Coba lagi.',
+        ),
       );
     }
   }
@@ -117,7 +123,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final outcome = await AppLoadingOverlay.of(context)
           .run<GoogleSignInOutcome?>(
             () => AuthService.signInWithGoogle(role: role),
-            message: 'Masuk dengan Google...',
+            message: tr('Signing in with Google...', 'Masuk dengan Google...'),
           );
       if (!mounted || outcome == null) {
         return;
@@ -130,8 +136,10 @@ class _LoginScreenState extends State<LoginScreen> {
       final signup = outcome.signup;
       if (signup != null) {
         _showSnackBar(
-          'Akun Google belum terdaftar. Lengkapi data untuk membuat akun '
-          '${role == 'talent' ? 'talent' : 'user'}.',
+          tr(
+            'This Google account is not registered yet. Complete the details to create a ${role == 'talent' ? 'talent' : 'user'} account.',
+            'Akun Google belum terdaftar. Lengkapi data untuk membuat akun ${role == 'talent' ? 'talent' : 'pengguna'}.',
+          ),
         );
         Navigator.pushNamed(
           context,
@@ -142,15 +150,18 @@ class _LoginScreenState extends State<LoginScreen> {
     } on AuthServiceException catch (error) {
       if (mounted) {
         await _showLoginResultDialog(
-          title: 'Login Google Gagal',
+          title: tr('Google Login Failed', 'Masuk Google Gagal'),
           message: error.message,
         );
       }
     } catch (error) {
       if (mounted) {
         await _showLoginResultDialog(
-          title: 'Login Google Gagal',
-          message: 'Terjadi kesalahan saat login dengan Google. Coba lagi.',
+          title: tr('Google Login Failed', 'Masuk Google Gagal'),
+          message: tr(
+            'Something went wrong while signing in with Google. Please try again.',
+            'Terjadi kesalahan saat masuk dengan Google. Coba lagi.',
+          ),
         );
       }
     }
@@ -171,7 +182,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   String? _validateForm() {
     if (identifier.trim().isEmpty || password.isEmpty) {
-      return 'Username dan password wajib diisi.';
+      return tr(
+        'Username and password are required.',
+        'Nama pengguna dan kata sandi wajib diisi.',
+      );
     }
 
     return null;
@@ -197,7 +211,7 @@ class _LoginScreenState extends State<LoginScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('OK'),
+              child: Text(tr('OK', 'Oke')),
             ),
           ],
         );
@@ -252,8 +266,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Attention',
+                  Text(
+                    tr('Attention', 'Perhatian'),
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
@@ -261,8 +275,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'Connect with people who care',
+                  Text(
+                    tr(
+                      'Connect with people who care',
+                      'Terhubung dengan orang yang peduli',
+                    ),
                     style: TextStyle(color: Color(0xFF4B5563)),
                   ),
                   const SizedBox(height: 24),
@@ -316,7 +333,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ),
                                     elevation: loginType == 'user' ? 2 : 0,
                                   ),
-                                  child: const Text('Login as User'),
+                                  child: Text(
+                                    tr(
+                                      'Login as User',
+                                      'Masuk sebagai Pengguna',
+                                    ),
+                                  ),
                                 ),
                               ),
                               Expanded(
@@ -341,7 +363,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ),
                                     elevation: loginType == 'talent' ? 2 : 0,
                                   ),
-                                  child: const Text('Login as Talent'),
+                                  child: Text(
+                                    tr(
+                                      'Login as Talent',
+                                      'Masuk sebagai Talent',
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -353,8 +380,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Welcome Back!',
+                              Text(
+                                tr('Welcome Back!', 'Selamat Datang Kembali!'),
                                 style: TextStyle(
                                   fontSize: 22,
                                   fontWeight: FontWeight.w600,
@@ -364,8 +391,14 @@ class _LoginScreenState extends State<LoginScreen> {
                               const SizedBox(height: 4),
                               Text(
                                 loginType == 'user'
-                                    ? 'Sign in to find someone to talk with'
-                                    : 'Sign in to start connecting with users',
+                                    ? tr(
+                                        'Sign in to find someone to talk with',
+                                        'Masuk untuk mencari teman bicara',
+                                      )
+                                    : tr(
+                                        'Sign in to start connecting with users',
+                                        'Masuk untuk mulai terhubung dengan pengguna',
+                                      ),
                                 style: const TextStyle(
                                   color: Color(0xFF6B7280),
                                   fontSize: 14,
@@ -374,8 +407,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               const SizedBox(height: 24),
 
                               // Identifier Input
-                              const Text(
-                                'Username',
+                              Text(
+                                tr('Username', 'Nama pengguna'),
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,
@@ -390,7 +423,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                     Icons.person_outline,
                                     color: Color(0xFF9CA3AF),
                                   ),
-                                  hintText: 'Enter your username',
+                                  hintText: tr(
+                                    'Enter your username',
+                                    'Masukkan nama pengguna',
+                                  ),
                                   filled: true,
                                   fillColor: Color(0xFFF9FAFB),
                                   border: OutlineInputBorder(
@@ -421,8 +457,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               const SizedBox(height: 18),
 
                               // Password Input
-                              const Text(
-                                'Password',
+                              Text(
+                                tr('Password', 'Kata sandi'),
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,
@@ -441,7 +477,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                         Icons.lock_outline,
                                         color: Color(0xFF9CA3AF),
                                       ),
-                                      hintText: 'Enter your password',
+                                      hintText: tr(
+                                        'Enter your password',
+                                        'Masukkan kata sandi',
+                                      ),
                                       filled: true,
                                       fillColor: Color(0xFFF9FAFB),
                                       border: OutlineInputBorder(
@@ -498,7 +537,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
-                                  child: const Text('Forgot Password?'),
+                                  child: Text(
+                                    tr('Forgot Password?', 'Lupa Kata Sandi?'),
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 18),
@@ -540,8 +581,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ),
                                       elevation: 0,
                                     ),
-                                    child: const Text(
-                                      'Sign In',
+                                    child: Text(
+                                      tr('Sign In', 'Masuk'),
                                       style: TextStyle(
                                         fontWeight: FontWeight.w600,
                                         fontSize: 16,
@@ -565,12 +606,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                         thickness: 1,
                                       ),
                                     ),
-                                    const Padding(
+                                    Padding(
                                       padding: EdgeInsets.symmetric(
                                         horizontal: 8,
                                       ),
                                       child: Text(
-                                        'Or continue with',
+                                        tr(
+                                          'Or continue with',
+                                          'Atau lanjut dengan',
+                                        ),
                                         style: TextStyle(
                                           color: Color(0xFF6B7280),
                                           fontSize: 13,
@@ -622,7 +666,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                   Expanded(
                                     child: OutlinedButton.icon(
                                       onPressed: () => _showSnackBar(
-                                        'Login Facebook segera hadir.',
+                                        tr(
+                                          'Facebook login is coming soon.',
+                                          'Masuk Facebook segera hadir.',
+                                        ),
                                       ),
                                       icon: Icon(
                                         Icons.facebook,
@@ -650,8 +697,11 @@ class _LoginScreenState extends State<LoginScreen> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  const Text(
-                                    "Don't have an account? ",
+                                  Text(
+                                    tr(
+                                      "Don't have an account? ",
+                                      'Belum punya akun? ',
+                                    ),
                                     style: TextStyle(
                                       fontSize: 13,
                                       color: Color(0xFF6B7280),
@@ -667,7 +717,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                    child: const Text('Sign Up'),
+                                    child: Text(tr('Sign Up', 'Daftar')),
                                   ),
                                 ],
                               ),
@@ -679,8 +729,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                   child: Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      const Text(
-                                        'Want to become a talent? ',
+                                      Text(
+                                        tr(
+                                          'Want to become a talent? ',
+                                          'Mau jadi talent? ',
+                                        ),
                                         style: TextStyle(
                                           fontSize: 13,
                                           color: Color(0xFF6B7280),
@@ -699,7 +752,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                        child: const Text('Join as Talent'),
+                                        child: Text(
+                                          tr(
+                                            'Join as Talent',
+                                            'Gabung sebagai Talent',
+                                          ),
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -713,13 +771,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   // Additional Info
                   const SizedBox(height: 24),
-                  const Text.rich(
+                  Text.rich(
                     TextSpan(
-                      text: 'By continuing, you agree to our ',
+                      text: tr(
+                        'By continuing, you agree to our ',
+                        'Dengan melanjutkan, kamu setuju dengan ',
+                      ),
                       style: TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
                       children: [
                         TextSpan(
-                          text: 'Terms of Service',
+                          text: tr('Terms of Service', 'Syarat Layanan'),
                           style: TextStyle(
                             color: Color(0xFF92400E),
                             decoration: TextDecoration.underline,
@@ -727,7 +788,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         TextSpan(text: ' and '),
                         TextSpan(
-                          text: 'Privacy Policy',
+                          text: tr('Privacy Policy', 'Kebijakan Privasi'),
                           style: TextStyle(
                             color: Color(0xFF92400E),
                             decoration: TextDecoration.underline,

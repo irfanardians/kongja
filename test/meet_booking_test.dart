@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:kongja/core/auth/auth_session.dart';
 import 'package:kongja/core/services/auth_service.dart';
 import 'package:kongja/core/services/meet_booking_service.dart';
+import 'package:kongja/screens/shared/meet_booking_detail.dart';
 import 'package:kongja/screens/shared/report_problem_dialog.dart';
 import 'package:kongja/shared/demo_schedule_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 Map<String, dynamic> booking({
   String status = 'pending',
   DateTime? cancelBefore,
+  DateTime? cancelUntil,
   DateTime? completeFrom,
   DateTime? autoCompleteAt,
   bool isUnderReview = false,
@@ -30,6 +32,9 @@ Map<String, dynamic> booking({
   'coin_amount': 300,
   'cancel_reason': null,
   'cancel_before': (cancelBefore ?? DateTime.utc(2030, 1, 9, 17))
+      .toIso8601String(),
+  // Cancelling is allowed until the 12:00 WIB start.
+  'cancel_until': (cancelUntil ?? DateTime.utc(2030, 1, 10, 5))
       .toIso8601String(),
   'complete_from': (completeFrom ?? DateTime.utc(2030, 1, 10, 5))
       .toIso8601String(),
@@ -116,7 +121,8 @@ void main() {
       return (request.canUserCancel, request.canUserComplete);
     }
 
-    // Up to H-1, then on day H before the start, then after the start.
+    // Refundable, then a late cancel before the start, then after the
+    // start, then once the booked hours are over.
     expect(await actions(booking(status: 'accepted', cancelBefore: future)), (
       true,
       false,
@@ -125,11 +131,27 @@ void main() {
       await actions(
         booking(status: 'accepted', cancelBefore: past, completeFrom: future),
       ),
+      (true, false),
+    );
+    expect(
+      await actions(
+        booking(
+          status: 'accepted',
+          cancelBefore: past,
+          cancelUntil: past,
+          completeFrom: future,
+        ),
+      ),
       (false, false),
     );
     expect(
       await actions(
-        booking(status: 'accepted', cancelBefore: past, completeFrom: past),
+        booking(
+          status: 'accepted',
+          cancelBefore: past,
+          cancelUntil: past,
+          completeFrom: past,
+        ),
       ),
       (false, true),
     );
@@ -256,6 +278,62 @@ void main() {
       {'reason': 'talent_no_show'},
     ]);
     expect(demoScheduleStore.value.single.isUnderReview, isTrue);
+  });
+
+  testWidgets('every submitted booking is listed and opens its details', (
+    tester,
+  ) async {
+    final today = {
+      ...booking(status: 'pending'),
+      'id': 'booking-a',
+      'talent': {
+        'account_id': 'talent-a',
+        'display_name': 'Talent A',
+        'avatar_url': null,
+      },
+      'maps_url': 'https://maps.example/a',
+      'dress_code': 'Kasual rapi',
+      'expires_at': DateTime.now()
+          .add(const Duration(minutes: 30))
+          .toUtc()
+          .toIso8601String(),
+    };
+    final tomorrow = {
+      ...booking(status: 'accepted'),
+      'id': 'booking-b',
+      'talent': {
+        'account_id': 'talent-b',
+        'display_name': 'Talent B',
+        'avatar_url': null,
+      },
+      'date': '2030-01-11',
+      'meeting_address': 'Kemang',
+    };
+    await withServer((_) => ok([today, tomorrow]), () async {
+      await tester.pumpWidget(const MaterialApp(home: MeetBookingListScreen()));
+      await tester.pumpAndSettle();
+
+      // Both talents are listed, with whether each has answered.
+      expect(find.text('Talent A'), findsOneWidget);
+      expect(find.text('Talent B'), findsOneWidget);
+      expect(find.textContaining('Talent belum menjawab'), findsOneWidget);
+      expect(find.text('Talent sudah menerima jadwal ini.'), findsOneWidget);
+
+      await tester.tap(find.text('Talent A'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Detail Jadwal'), findsOneWidget);
+      expect(find.text('Senopati'), findsOneWidget);
+      expect(find.text('Lobby'), findsOneWidget);
+      expect(find.text('Kasual rapi'), findsOneWidget);
+      expect(find.text('https://maps.example/a'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Batas jawaban talent'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Batas jawaban talent'), findsOneWidget);
+    });
   });
 
   test('prices are read by duration', () async {

@@ -1,6 +1,10 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import '../../core/services/review_service.dart';
+import '../../core/l10n/app_language.dart';
+import 'skeleton.dart';
 
 const Color _gold = Color(0xFFF1B62D);
 
@@ -60,7 +64,7 @@ class _ReviewTile extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    'Anonim',
+                    tr('Anonymous', 'Anonim'),
                     style: TextStyle(
                       color: strong,
                       fontWeight: FontWeight.w700,
@@ -77,7 +81,9 @@ class _ReviewTile extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                review.comment.isEmpty ? 'Tanpa komentar' : review.comment,
+                review.comment.isEmpty
+                    ? tr('No comment', 'Tanpa komentar')
+                    : review.comment,
                 style: TextStyle(
                   color: soft,
                   fontStyle: review.comment.isEmpty
@@ -94,7 +100,7 @@ class _ReviewTile extends StatelessWidget {
 }
 
 /// The reviews block on a talent's profile, as a user sees it: the summary
-/// and the latest reviews, all anonymous.
+/// and the 4 newest reviews, all anonymous. The rest are one tap away.
 class TalentReviewsCard extends StatelessWidget {
   const TalentReviewsCard({
     super.key,
@@ -105,120 +111,146 @@ class TalentReviewsCard extends StatelessWidget {
   final ReceivedReviews reviews;
   final bool isLoading;
 
-  static const int _preview = 2;
+  static const int preview = 4;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Text(
-                'Ulasan',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 16,
-                ),
-              ),
-              const SizedBox(width: 8),
-              _Stars(rating: reviews.averageRating),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  reviews.reviewCount == 0
-                      ? 'Belum ada ulasan'
-                      : '${reviews.averageLabel} (${reviews.reviewCount} ulasan)',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-              ),
-            ],
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E1A17).withValues(alpha: 0.62),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
           ),
-          const SizedBox(height: 14),
-          if (isLoading && reviews.reviewCount == 0)
-            const Center(
-              child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white70,
-                ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    tr('Reviews', 'Ulasan'),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (reviews.reviewCount > 0) ...[
+                    const Icon(Icons.star_rounded, size: 18, color: _gold),
+                    const SizedBox(width: 4),
+                    Text(
+                      reviews.averageLabel,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      tr(
+                        '(${reviews.reviewCount})',
+                        '(${reviews.reviewCount})',
+                      ),
+                      style: const TextStyle(
+                        color: Color(0xFFCFC6BD),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            )
-          else if (reviews.reviewCount == 0)
-            const Text(
-              'Talent ini belum punya ulasan. Ulasan muncul setelah user '
-              'menyelesaikan chat, telepon, video call atau meet.',
-              style: TextStyle(color: Colors.white70, height: 1.4),
-            )
-          else ...[
-            for (final review in reviews.reviews.take(_preview)) ...[
-              _ReviewTile(review: review, onDark: true),
-              const SizedBox(height: 12),
-            ],
-            InkWell(
-              onTap: () => showTalentReviewsSheet(context, reviews),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text(
-                  reviews.reviewCount > _preview
-                      ? 'Lihat semua ${reviews.reviewCount} ulasan'
-                      : 'Lihat ringkasan ulasan',
-                  style: const TextStyle(
-                    color: _gold,
-                    fontWeight: FontWeight.w600,
+              const SizedBox(height: 14),
+              if (isLoading && reviews.reviewCount == 0)
+                const SkeletonLines(lines: 3, dark: true)
+              else if (reviews.reviewCount == 0)
+                Text(
+                  tr(
+                    'This talent has no reviews yet. Reviews appear after a user finishes a chat, call, video call or meetup.',
+                    'Talent ini belum punya ulasan. Ulasan muncul setelah pengguna '
+                        'menyelesaikan obrolan, telepon, panggilan video atau pertemuan.',
+                  ),
+                  style: const TextStyle(color: Color(0xFFEDE6DE), height: 1.4),
+                )
+              else ...[
+                for (final (index, review)
+                    in reviews.reviews.take(preview).indexed) ...[
+                  if (index > 0)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Divider(height: 1, color: Color(0x26FFFFFF)),
+                    ),
+                  _ReviewTile(review: review, onDark: true),
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => TalentReviewsScreen(reviews: reviews),
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Color(0x66FFFFFF)),
+                      minimumSize: const Size.fromHeight(44),
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Text(
+                      tr(
+                        'See all ${reviews.reviewCount} reviews',
+                        'Lihat semua ${reviews.reviewCount} ulasan',
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ],
-        ],
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-/// All reviews with the star breakdown.
-Future<void> showTalentReviewsSheet(
-  BuildContext context,
-  ReceivedReviews reviews,
-) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
-    builder: (context) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.75,
-      maxChildSize: 0.95,
-      builder: (context, controller) => ListView(
-        controller: controller,
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+/// All reviews of a talent: the star breakdown and every review, filterable
+/// by stars.
+class TalentReviewsScreen extends StatefulWidget {
+  const TalentReviewsScreen({super.key, required this.reviews});
+
+  final ReceivedReviews reviews;
+
+  @override
+  State<TalentReviewsScreen> createState() => _TalentReviewsScreenState();
+}
+
+class _TalentReviewsScreenState extends State<TalentReviewsScreen> {
+  /// Stars to show, or null for all.
+  int? _stars;
+
+  @override
+  Widget build(BuildContext context) {
+    final reviews = widget.reviews;
+    final shown = _stars == null
+        ? reviews.reviews
+        : reviews.reviews.where((review) => review.rating == _stars).toList();
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: Text(tr('All reviews', 'Semua Ulasan')),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE0D8CF),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
           Row(
             children: [
               Text(
@@ -230,16 +262,21 @@ Future<void> showTalentReviewsSheet(
                 ),
               ),
               const SizedBox(width: 14),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _Stars(rating: reviews.averageRating, size: 20),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${reviews.reviewCount} ulasan · nama pengulas disembunyikan',
-                    style: const TextStyle(color: Color(0xFF6B5E55)),
-                  ),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Stars(rating: reviews.averageRating, size: 20),
+                    const SizedBox(height: 4),
+                    Text(
+                      tr(
+                        '${reviews.reviewCount} reviews · reviewer names hidden',
+                        '${reviews.reviewCount} ulasan · nama pengulas disembunyikan',
+                      ),
+                      style: const TextStyle(color: Color(0xFF6B5E55)),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -284,13 +321,49 @@ Future<void> showTalentReviewsSheet(
                 ],
               ),
             ),
-          const Divider(height: 32),
-          for (final review in reviews.reviews) ...[
+          const SizedBox(height: 16),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _filterChip(null, tr('All', 'Semua')),
+                for (var stars = 5; stars >= 1; stars--)
+                  _filterChip(stars, '$stars ★'),
+              ],
+            ),
+          ),
+          const Divider(height: 28),
+          if (shown.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: Center(
+                child: Text(
+                  tr(
+                    'No reviews with these stars.',
+                    'Belum ada ulasan dengan bintang ini.',
+                  ),
+                  style: const TextStyle(color: Color(0xFF8D8781)),
+                ),
+              ),
+            ),
+          for (final review in shown) ...[
             _ReviewTile(review: review, onDark: false),
             const SizedBox(height: 16),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _filterChip(int? stars, String label) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      label: Text(label),
+      selected: _stars == stars,
+      onSelected: (_) => setState(() => _stars = stars),
+      selectedColor: const Color(0xFFFFF0D2),
+      side: const BorderSide(color: Color(0xFFE9DFD3)),
+      showCheckmark: false,
     ),
   );
 }

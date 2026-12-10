@@ -6,6 +6,7 @@ import 'package:http_parser/http_parser.dart';
 import '../auth/auth_session.dart';
 import '../config/api_config.dart';
 import 'api_cache_store.dart';
+import '../l10n/app_language.dart';
 
 class ApiClient {
   ApiClient._();
@@ -54,7 +55,10 @@ class ApiClient {
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiClientException(
-        'Request gagal. Server mengembalikan status ${response.statusCode}.',
+        tr(
+          'Request failed. The server returned status ${response.statusCode}.',
+          'Permintaan gagal. Server mengembalikan status ${response.statusCode}.',
+        ),
       );
     }
 

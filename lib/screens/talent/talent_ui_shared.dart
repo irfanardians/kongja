@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/chat_service.dart';
 import '../../core/services/telephone_session_service.dart';
+import '../../core/l10n/app_language.dart';
 
 const Color talentBg = Color(0xFFFFF8E1);
 const Color talentAmberDark = Color(0xFFB45309);
@@ -83,12 +84,14 @@ class _TalentBottomNavState extends State<TalentBottomNav> {
   }
 
   late final WidgetsBindingObserver _lifecycleObserver =
-      _TalentBottomNavLifecycleObserver(onResumed: () {
-        if (!mounted) {
-          return;
-        }
-        _loadNotificationCount(forceRefresh: true);
-      });
+      _TalentBottomNavLifecycleObserver(
+        onResumed: () {
+          if (!mounted) {
+            return;
+          }
+          _loadNotificationCount(forceRefresh: true);
+        },
+      );
 
   Future<void> _loadNotificationCount({bool forceRefresh = false}) async {
     try {
@@ -109,9 +112,11 @@ class _TalentBottomNavState extends State<TalentBottomNav> {
       final telephoneAlerts = telephoneSessions.where((session) {
         final status = session.status.trim().toLowerCase();
         final callStatus = session.callStatus.trim().toLowerCase();
-        final isExpired = session.validUntil != null &&
+        final isExpired =
+            session.validUntil != null &&
             DateTime.now().isAfter(session.validUntil!);
-        final isCompleted = status == 'completed' ||
+        final isCompleted =
+            status == 'completed' ||
             session.closedReason.trim().toLowerCase() ==
                 'manual_end_transaction';
         if (isExpired || isCompleted) {
@@ -137,22 +142,22 @@ class _TalentBottomNavState extends State<TalentBottomNav> {
     final items = [
       _TalentNavItem(
         icon: Icons.home_rounded,
-        label: 'Home',
+        label: tr('Home', 'Beranda'),
         route: '/talent-home',
       ),
       _TalentNavItem(
         icon: Icons.local_activity_rounded,
-        label: 'Activity',
+        label: tr('Activity', 'Aktivitas'),
         route: '/talent-messages',
       ),
       _TalentNavItem(
         icon: Icons.person_rounded,
-        label: 'Profile',
+        label: tr('Profile', 'Profil'),
         route: '/talent-profile',
       ),
       _TalentNavItem(
         icon: Icons.settings_rounded,
-        label: 'Settings',
+        label: tr('Settings', 'Pengaturan'),
         route: '/talent-settings',
       ),
     ];

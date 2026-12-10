@@ -11,6 +11,10 @@ import '../../core/services/telephone_session_service.dart';
 import 'call_chrome.dart';
 import 'session_billing.dart';
 import 'slide_to_answer.dart';
+import '../../core/l10n/app_language.dart';
+import 'skeleton.dart';
+import '../../core/services/auth_service.dart';
+import '../../core/services/session_extension.dart';
 
 class TelephoneSessionScreen extends StatefulWidget {
   const TelephoneSessionScreen({
@@ -40,6 +44,9 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
   TelephoneLiveKitStatus _liveKitStatus =
       TelephoneLiveKitService.instance.status;
   bool _extensionOffered = false;
+
+  /// The request for more time the talent was already asked about.
+  String _askedExtensionKey = '';
   final CallChrome _chrome = CallChrome();
 
   bool get _isUser =>
@@ -52,6 +59,7 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
       if (mounted) {
         setState(() {});
         _maybeOfferExtension();
+        _maybeAskTalentToExtend();
       }
     });
     _callEventSubscription = TelephoneSessionService.realtime.eventStream
@@ -94,16 +102,58 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
 
     setState(() {
       _callBanner = switch (event.event) {
-        'call_ringing' => _isUser ? 'Memanggil talent...' : 'Panggilan masuk',
-        'call_accepted' => 'Panggilan tersambung',
-        'call_rejected' => 'Panggilan ditolak',
-        'call_missed' => 'Panggilan tidak dijawab. Koin tidak terpakai.',
-        'call_ended' => 'Panggilan ditutup. Sisa waktu tetap tersimpan.',
-        'call_auto_ended' => 'Sesi selesai otomatis',
-        'call_transaction_completed' => 'Transaksi selesai',
-        'call_extended' => 'Paket ditambah',
-        'call_reported' => 'Sesi dilaporkan dan sedang ditinjau',
-        'connect_error' => 'Koneksi realtime telepon gagal',
+        'call_ringing' =>
+          _isUser
+              ? tr('Calling the talent...', 'Memanggil talent...')
+              : tr('Incoming call', 'Panggilan masuk'),
+        'call_accepted' => tr('Call connected', 'Panggilan tersambung'),
+        'call_rejected' => tr('Call declined', 'Panggilan ditolak'),
+        'call_missed' => tr(
+          'The call was not answered. No coins were used.',
+          'Panggilan tidak dijawab. Koin tidak terpakai.',
+        ),
+        'call_ended' => tr(
+          'Call closed. The remaining time is saved.',
+          'Panggilan ditutup. Sisa waktu tetap tersimpan.',
+        ),
+        'call_auto_ended' => tr(
+          'Session finished automatically',
+          'Sesi selesai otomatis',
+        ),
+        'call_transaction_completed' => tr(
+          'Transaction finished',
+          'Transaksi selesai',
+        ),
+        'call_extended' => tr(
+          'The talent accepted. One more hour was added.',
+          'Talent menyetujui. Waktu bertambah 1 jam.',
+        ),
+        'call_extension_requested' =>
+          _isUser
+              ? tr(
+                  'Waiting for the talent to accept more time...',
+                  'Menunggu talent menyetujui tambahan waktu...',
+                )
+              : tr(
+                  'The user asks for more time',
+                  'Pengguna meminta tambahan waktu',
+                ),
+        'call_extension_rejected' => tr(
+          'The talent cannot add more time. The session ends as planned.',
+          'Talent tidak bisa menambah waktu. Sesi berakhir sesuai jadwal.',
+        ),
+        'call_extension_failed' => tr(
+          'Not enough coins, so no time was added.',
+          'Koin tidak cukup, jadi waktu tidak ditambah.',
+        ),
+        'call_reported' => tr(
+          'Session reported and under review',
+          'Sesi dilaporkan dan sedang ditinjau',
+        ),
+        'connect_error' => tr(
+          'Realtime call connection failed',
+          'Koneksi waktu nyata telepon gagal',
+        ),
         _ => _callBanner,
       };
     });
@@ -175,6 +225,20 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
         _session = session;
       });
       unawaited(_syncLiveKit(session));
+    } on NotEnoughCoinsException {
+      if (!mounted) {
+        return;
+      }
+      if (_isUser) {
+        await showNotEnoughCoinsDialog(context);
+      } else {
+        setState(() {
+          _errorMessage = tr(
+            'The user no longer has enough coins. No time was added.',
+            'Koin pengguna tidak cukup lagi. Waktu tidak ditambah.',
+          );
+        });
+      }
     } catch (error) {
       if (!mounted) {
         return;
@@ -233,7 +297,54 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
     }
   }
 
-  /// Offers one more package once, when the connected time drops to 5 minutes.
+  /// Talent: asks once per request whether to accept one more hour.
+  void _maybeAskTalentToExtend() {
+    final session = _session;
+    final request = session?.extensionRequest;
+    if (session == null ||
+        _isUser ||
+        _isSubmitting ||
+        !session.canAnswerExtension ||
+        request == null ||
+        !request.isPending ||
+        request.key == _askedExtensionKey) {
+      return;
+    }
+    _askedExtensionKey = request.key;
+    unawaited(_answerExtension());
+  }
+
+  /// Talent: [accept] null asks first.
+  Future<void> _answerExtension({bool? accept}) async {
+    final session = _session;
+    final request = session?.extensionRequest;
+    if (session == null || request == null || !request.isPending) {
+      return;
+    }
+    final decision =
+        accept ??
+        await askAcceptExtension(
+          context,
+          minutes: (session.billing.packageDurationSeconds / 60).round(),
+          coins: request.coinAmount,
+        );
+    if (decision == null || !mounted) {
+      return;
+    }
+    await _runAction((roomId) async {
+      if (decision) {
+        await SessionExtensionService.accept(roomId);
+      } else {
+        await SessionExtensionService.reject(roomId);
+      }
+      return TelephoneSessionService.getSessionDetail(
+        roomId,
+        forceRefresh: true,
+      );
+    });
+  }
+
+  /// Offers one more hour once, when [extensionOfferSeconds] are left.
   void _maybeOfferExtension() {
     final session = _session;
     if (session == null || !_isUser || _isSubmitting) {
@@ -267,10 +378,13 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
     if (!confirmed || !mounted) {
       return;
     }
-    await _runAction(
-      (roomId) =>
-          TelephoneSessionService.extend(roomId, expectedCoinAmount: price),
-    );
+    await _runAction((roomId) async {
+      await SessionExtensionService.request(roomId, expectedCoinAmount: price);
+      return TelephoneSessionService.getSessionDetail(
+        roomId,
+        forceRefresh: true,
+      );
+    });
   }
 
   Future<void> _finish() async {
@@ -320,7 +434,7 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F4F6),
       body: _isLoading && session == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const SafeArea(child: SkeletonList(rows: 4))
           : CallChromeArea(
               chrome: _chrome,
               canHide: canHide,
@@ -394,7 +508,7 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
                                           ),
                                         ),
                                         _StatusPill(
-                                          label: 'Sisa waktu',
+                                          label: tr('Time left', 'Sisa waktu'),
                                           value: formatCallDuration(
                                             session == null
                                                 ? 0
@@ -421,6 +535,10 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
                                         onExtend: _extend,
                                         onFinish: _finish,
                                         onReport: _report,
+                                        onAcceptExtension: () =>
+                                            _answerExtension(accept: true),
+                                        onRejectExtension: () =>
+                                            _answerExtension(accept: false),
                                       ),
                                     ],
                                     const SizedBox(height: 22),
@@ -500,9 +618,9 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
 
   _PrimaryAction _primaryAction(TelephoneSessionDetail? session) {
     if (session == null) {
-      return const _PrimaryAction(
+      return _PrimaryAction(
         icon: Icons.hourglass_empty_rounded,
-        label: 'Memuat',
+        label: tr('Loading', 'Memuat'),
         backgroundColor: Color(0xFF9BA3B3),
       );
     }
@@ -510,7 +628,7 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
     if (session.canAccept) {
       return _PrimaryAction(
         icon: Icons.call_rounded,
-        label: 'Angkat',
+        label: tr('Answer', 'Angkat'),
         backgroundColor: const Color(0xFF18B26A),
         onPressed: _isSubmitting
             ? null
@@ -521,7 +639,7 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
     if (session.canEnd) {
       return _PrimaryAction(
         icon: Icons.call_end_rounded,
-        label: 'Akhiri panggilan',
+        label: tr('End call', 'Akhiri panggilan'),
         backgroundColor: const Color(0xFFFF2D3F),
         onPressed: _isSubmitting
             ? null
@@ -532,7 +650,7 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
     if (session.canRing) {
       return _PrimaryAction(
         icon: Icons.call_rounded,
-        label: 'Telepon',
+        label: tr('Call', 'Telepon'),
         backgroundColor: const Color(0xFF18B26A),
         onPressed: _isSubmitting
             ? null
@@ -542,7 +660,9 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
 
     return _PrimaryAction(
       icon: Icons.phone_disabled_rounded,
-      label: _isUser ? 'Tidak tersedia' : 'Menunggu',
+      label: _isUser
+          ? tr('Not available', 'Tidak tersedia')
+          : tr('Waiting', 'Menunggu'),
       backgroundColor: const Color(0xFFB7BDC8),
     );
   }
@@ -556,7 +676,7 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
     return [
       _SecondaryActionChip(
         icon: Icons.call_end_rounded,
-        label: 'Tolak',
+        label: tr('Decline', 'Tolak'),
         onPressed: _isSubmitting
             ? null
             : () => _runAction(TelephoneSessionService.reject),
@@ -854,7 +974,7 @@ class _BottomControls extends StatelessWidget {
                         children: [
                           _ControlButton(
                             icon: Icons.call_end_rounded,
-                            label: 'Tolak',
+                            label: tr('Decline', 'Tolak'),
                             onPressed: onReject,
                             backgroundColor: const Color(0xFFFF2D3F),
                             foregroundColor: Colors.white,
@@ -875,7 +995,9 @@ class _BottomControls extends StatelessWidget {
                         icon: microphoneEnabled
                             ? Icons.mic_none_rounded
                             : Icons.mic_off_rounded,
-                        label: microphoneEnabled ? 'Mute' : 'Unmute',
+                        label: microphoneEnabled
+                            ? tr('Mute', 'Bisukan')
+                            : tr('Unmute', 'Bunyikan'),
                         onPressed: onToggleMicrophone,
                         backgroundColor: microphoneEnabled
                             ? Colors.white.withValues(alpha: 0.12)

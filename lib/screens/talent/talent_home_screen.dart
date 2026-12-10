@@ -9,6 +9,7 @@
 // Komponen reusable dibuat di folder components terpisah.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../shared/logout_flow.dart';
 
@@ -21,6 +22,9 @@ import '../../shared/demo_schedule_store.dart';
 import 'talent_analytics_widgets.dart';
 import 'talent_ui_shared.dart';
 import '../shared/background_permissions_sheet.dart';
+import '../shared/decline_reason_dialog.dart';
+import '../../core/l10n/app_language.dart';
+import '../shared/skeleton.dart';
 
 class TalentHomeScreen extends StatefulWidget {
   const TalentHomeScreen({Key? key, this.showBottomNav = true})
@@ -33,21 +37,20 @@ class TalentHomeScreen extends StatefulWidget {
 }
 
 class _TalentHomeScreenState extends State<TalentHomeScreen> {
-  static const String _defaultTalentAvatarUrl =
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100';
-
   // TODO: Ambil data talent home dari backend
   // Gunakan Provider/Bloc untuk fetch data
 
   bool isOnline = true;
-  double currentRating = 4.8;
+  double currentRating = 0;
   int todayEarnings = 0;
   int weeklyEarnings = 0;
   int monthlyEarnings = 0;
   bool showTierDetails = false;
   String _backendLevel = '';
   String _stageName = 'Talent';
-  String _talentAvatarUrl = _defaultTalentAvatarUrl;
+
+  /// Empty until the profile has a photo.
+  String _talentAvatarUrl = '';
   bool _isUpdatingOnlineStatus = false;
 
   @override
@@ -144,8 +147,13 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
         _isUpdatingOnlineStatus = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Gagal mengubah status online. Coba lagi.'),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to change online status. Please try again.',
+              'Gagal mengubah status daring. Coba lagi.',
+            ),
+          ),
         ),
       );
       return;
@@ -411,9 +419,9 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
               : null,
           body: Stack(
             children: [
-              RefreshIndicator(
-                color: const Color(0xFFB45309),
-                backgroundColor: Colors.white,
+              SkeletonRefresh(
+                skeleton: const SkeletonPage(),
+                background: talentBg,
                 onRefresh: _refreshHomeData,
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -452,9 +460,17 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                         children: [
                                           CircleAvatar(
                                             radius: 28,
-                                            backgroundImage: NetworkImage(
-                                              _talentAvatarUrl,
-                                            ),
+                                            backgroundImage:
+                                                _talentAvatarUrl.isEmpty
+                                                ? null
+                                                : NetworkImage(
+                                                    _talentAvatarUrl,
+                                                  ),
+                                            child: _talentAvatarUrl.isEmpty
+                                                ? const Icon(
+                                                    Icons.person_rounded,
+                                                  )
+                                                : null,
                                           ),
                                           Positioned(
                                             bottom: 0,
@@ -487,7 +503,10 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                                   WrapCrossAlignment.center,
                                               children: [
                                                 Text(
-                                                  'Welcome Back!',
+                                                  tr(
+                                                    'Welcome Back!',
+                                                    'Selamat Datang Kembali!',
+                                                  ),
                                                   style: const TextStyle(
                                                     fontSize: 18,
                                                     fontWeight: FontWeight.bold,
@@ -624,8 +643,14 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                       const SizedBox(width: 8),
                                       Text(
                                         isOnline
-                                            ? "You're Online"
-                                            : "You're Offline",
+                                            ? tr(
+                                                "You're Online",
+                                                'Kamu Sedang Daring',
+                                              )
+                                            : tr(
+                                                "You're Offline",
+                                                'Kamu Sedang Luring',
+                                              ),
                                         style: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.w500,
@@ -654,11 +679,11 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
-                              children: const [
+                              children: [
                                 Icon(Icons.emoji_events, color: Colors.amber),
                                 SizedBox(width: 8),
                                 Text(
-                                  'Your Tier Status',
+                                  tr('Your Tier Status', 'Status Tingkat Kamu'),
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 16,
@@ -694,8 +719,11 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              const Text(
-                                                'Current Tier',
+                                              Text(
+                                                tr(
+                                                  'Current Tier',
+                                                  'Tingkat Saat Ini',
+                                                ),
                                                 style: TextStyle(
                                                   color: Colors.white70,
                                                   fontSize: 12,
@@ -747,8 +775,8 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              const Text(
-                                                'This Month',
+                                              Text(
+                                                tr('This Month', 'Bulan Ini'),
                                                 style: TextStyle(
                                                   color: Colors.white70,
                                                   fontSize: 12,
@@ -782,8 +810,8 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              const Text(
-                                                'Rating',
+                                              Text(
+                                                tr('Rating', 'Penilaian'),
                                                 style: TextStyle(
                                                   color: Colors.white70,
                                                   fontSize: 12,
@@ -810,7 +838,10 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                           MainAxisAlignment.spaceBetween,
                                       children: [
                                         Text(
-                                          'Progress to ${nextTier['name']}',
+                                          tr(
+                                            'Progress to ${nextTier['name']}',
+                                            'Progres ke ${nextTier['name']}',
+                                          ),
                                           style: const TextStyle(
                                             color: Colors.white70,
                                             fontSize: 12,
@@ -871,7 +902,10 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                           ),
                                         ),
                                         child: Text(
-                                          '⚠️ You need a minimum rating of ${nextTier['minRating']} to unlock ${nextTier['name']} tier. Current rating: $currentRating',
+                                          tr(
+                                            '⚠️ You need a minimum rating of ${nextTier['minRating']} to unlock ${nextTier['name']} tier. Current rating: $currentRating',
+                                            '⚠️ Kamu butuh penilaian minimal ${nextTier['minRating']} untuk membuka tingkat ${nextTier['name']}. Penilaian sekarang: $currentRating',
+                                          ),
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontSize: 12,
@@ -886,9 +920,12 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                         color: Colors.white.withOpacity(0.2),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
-                                      child: const Center(
+                                      child: Center(
                                         child: Text(
-                                          '🎉 Congratulations! You\'ve reached the highest tier!',
+                                          tr(
+                                            '🎉 Congratulations! You\'ve reached the highest tier!',
+                                            '🎉 Selamat! Kamu sudah di tingkat tertinggi!',
+                                          ),
                                           style: TextStyle(
                                             color: Colors.white,
                                             fontSize: 13,
@@ -972,8 +1009,11 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                                               8,
                                                             ),
                                                       ),
-                                                      child: const Text(
-                                                        'CURRENT',
+                                                      child: Text(
+                                                        tr(
+                                                          'CURRENT',
+                                                          'SAAT INI',
+                                                        ),
                                                         style: TextStyle(
                                                           color: Colors.white,
                                                           fontSize: 10,
@@ -983,7 +1023,10 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                                 ],
                                               ),
                                               Text(
-                                                '💰 Earn: 🪙 ${tier['minCoins']}${tier['maxCoins'] != null ? ' - ${tier['maxCoins']}' : '+'} / month',
+                                                tr(
+                                                  '💰 Earn: 🪙 ${tier['minCoins']}${tier['maxCoins'] != null ? ' - ${tier['maxCoins']}' : '+'} / month',
+                                                  '💰 Dapat: 🪙 ${tier['minCoins']}${tier['maxCoins'] != null ? ' - ${tier['maxCoins']}' : '+'} / bulan',
+                                                ),
                                                 style: const TextStyle(
                                                   fontSize: 12,
                                                   color: Colors.black54,
@@ -991,7 +1034,10 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                               ),
                                               if (tier['minRating'] != null)
                                                 Text(
-                                                  '⭐ Rating: Minimum ${tier['minRating']}',
+                                                  tr(
+                                                    '⭐ Rating: Minimum ${tier['minRating']}',
+                                                    '⭐ Penilaian: Minimal ${tier['minRating']}',
+                                                  ),
                                                   style: const TextStyle(
                                                     fontSize: 12,
                                                     color: Colors.black54,
@@ -1029,7 +1075,10 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                     ),
                                     SizedBox(height: 8),
                                     Text(
-                                      "Today's Earnings",
+                                      tr(
+                                        "Today's Earnings",
+                                        'Pendapatan Hari Ini',
+                                      ),
                                       style: TextStyle(
                                         fontSize: 13,
                                         color: Colors.black54,
@@ -1055,11 +1104,11 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                 ),
                                 padding: const EdgeInsets.all(16),
                                 child: Column(
-                                  children: const [
+                                  children: [
                                     Icon(Icons.chat, color: Colors.blue),
                                     SizedBox(height: 8),
                                     Text(
-                                      'Active Chats',
+                                      tr('Active Chats', 'Obrolan Aktif'),
                                       style: TextStyle(
                                         fontSize: 13,
                                         color: Colors.black54,
@@ -1086,8 +1135,8 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Quick Actions',
+                            Text(
+                              tr('Quick Actions', 'Aksi Cepat'),
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
@@ -1099,28 +1148,28 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                               children: [
                                 _quickActionButton(
                                   Icons.calendar_today,
-                                  'Schedule',
+                                  tr('Schedule', 'Jadwal'),
                                   Colors.blue[100]!,
                                   Colors.blue,
                                   _openScheduleSheet,
                                 ),
                                 _quickActionButton(
                                   Icons.trending_up,
-                                  'Analytics',
+                                  tr('Analytics', 'Analitik'),
                                   Colors.purple[100]!,
                                   Colors.purple,
                                   _openAnalyticsSheet,
                                 ),
                                 _quickActionButton(
                                   Icons.emoji_events,
-                                  'Achievements',
+                                  tr('Achievements', 'Pencapaian'),
                                   Colors.amber[100]!,
                                   Colors.amber,
                                   _openAchievementsSheet,
                                 ),
                                 _quickActionButton(
                                   Icons.calendar_month,
-                                  'Availability',
+                                  tr('Availability', 'Ketersediaan'),
                                   Colors.green[100]!,
                                   Colors.green,
                                   _openAvailabilitySheet,
@@ -1150,7 +1199,10 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    "This Week's Earnings",
+                                    tr(
+                                      "This Week's Earnings",
+                                      'Pendapatan Minggu Ini',
+                                    ),
                                     style: TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.bold,
@@ -1164,107 +1216,18 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                               ),
                               SizedBox(height: 8),
                               Text(
-                                '🪙 ${_formatCoinAmount(weeklyEarnings)} Coins',
+                                tr(
+                                  '🪙 ${_formatCoinAmount(weeklyEarnings)} Coins',
+                                  '🪙 ${_formatCoinAmount(weeklyEarnings)} Koin',
+                                ),
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 22,
                                 ),
                               ),
-                              Text(
-                                '↑ 23% from last week',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.access_time,
-                                    color: Colors.white,
-                                    size: 18,
-                                  ),
-                                  SizedBox(width: 6),
-                                  Text(
-                                    'Total hours: 34.5h',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
-                              ),
                             ],
                           ),
-                        ),
-                      ),
-
-                      // Recent Chats
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text(
-                                  'Recent Chats',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: () {},
-                                  child: const Text(
-                                    'View All',
-                                    style: TextStyle(color: Colors.amber),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black12,
-                                    blurRadius: 4,
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                children: [
-                                  _chatTile(
-                                    'Sarah Johnson',
-                                    'Thank you for the chat!',
-                                    '2 min ago',
-                                    'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100',
-                                    2,
-                                  ),
-                                  _chatTile(
-                                    'Mike Chen',
-                                    'Are you available now?',
-                                    '15 min ago',
-                                    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100',
-                                    1,
-                                  ),
-                                  _chatTile(
-                                    'Emma Wilson',
-                                    'Great conversation!',
-                                    '1 hr ago',
-                                    'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100',
-                                    0,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
                         ),
                       ),
 
@@ -1277,8 +1240,8 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  "Today's Schedule",
+                                Text(
+                                  tr("Today's Schedule", 'Jadwal Hari Ini'),
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 16,
@@ -1295,7 +1258,10 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
-                                      '${pendingRequests.length} new request',
+                                      tr(
+                                        '${pendingRequests.length} new request',
+                                        '${pendingRequests.length} permintaan baru',
+                                      ),
                                       style: const TextStyle(
                                         color: Color(0xFFB45309),
                                         fontSize: 12,
@@ -1338,20 +1304,26 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                           ),
                                         ),
                                         const SizedBox(width: 12),
-                                        const Expanded(
+                                        Expanded(
                                           child: Column(
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                'No offline requests yet',
+                                                tr(
+                                                  'No offline requests yet',
+                                                  'Belum ada permintaan pertemuan',
+                                                ),
                                                 style: TextStyle(
                                                   fontWeight: FontWeight.w600,
                                                 ),
                                               ),
                                               SizedBox(height: 2),
                                               Text(
-                                                'Confirmed meet requests from users will appear here',
+                                                tr(
+                                                  'Confirmed meet requests from users will appear here',
+                                                  'Permintaan pertemuan dari pengguna akan muncul di sini',
+                                                ),
                                                 maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
@@ -1371,8 +1343,11 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       padding: const EdgeInsets.all(12),
-                                      child: const Text(
-                                        'Once a user confirms Meet Offline from the profile screen, the schedule request will appear here as a pending request for the talent.',
+                                      child: Text(
+                                        tr(
+                                          'Once a user confirms Meet Offline from the profile screen, the schedule request will appear here as a pending request for the talent.',
+                                          'Saat pengguna mengonfirmasi Pertemuan dari halaman profil, permintaannya muncul di sini sebagai permintaan yang menunggu jawabanmu.',
+                                        ),
                                         style: TextStyle(
                                           color: Colors.blue,
                                           fontSize: 13,
@@ -1408,7 +1383,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                               ),
                             ),
                             icon: const Icon(Icons.logout),
-                            label: const Text('Logout'),
+                            label: Text(tr('Logout', 'Keluar')),
                             onPressed: () => confirmAndLogout(context),
                           ),
                         ),
@@ -1454,50 +1429,6 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
     );
   }
 
-  Widget _chatTile(
-    String name,
-    String message,
-    String time,
-    String avatarUrl,
-    int unread,
-  ) {
-    return ListTile(
-      leading: Stack(
-        children: [
-          CircleAvatar(backgroundImage: NetworkImage(avatarUrl), radius: 24),
-          if (unread > 0)
-            Positioned(
-              right: 0,
-              top: 0,
-              child: Container(
-                width: 18,
-                height: 18,
-                decoration: const BoxDecoration(
-                  color: Colors.red,
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: Text(
-                    '$unread',
-                    style: const TextStyle(color: Colors.white, fontSize: 10),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-      title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
-      subtitle: Text(message, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Text(
-        time,
-        style: const TextStyle(fontSize: 12, color: Colors.black45),
-      ),
-      onTap: () {
-        // TODO: Navigate to chat detail
-      },
-    );
-  }
-
   Widget _scheduleRequestCard(DemoMeetRequest request) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -1532,7 +1463,10 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                         ),
                       ),
                       Text(
-                        'Requested ${request.requestedAtLabel}',
+                        tr(
+                          'Requested ${request.requestedAtLabel}',
+                          'Diminta ${request.requestedAtLabel}',
+                        ),
                         style: const TextStyle(
                           fontSize: 12,
                           color: Colors.black54,
@@ -1550,8 +1484,8 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                     color: const Color(0xFFFFF1E3),
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  child: const Text(
-                    'Pending',
+                  child: Text(
+                    tr('Pending', 'Menunggu'),
                     style: TextStyle(
                       color: Color(0xFFCA6C34),
                       fontWeight: FontWeight.w700,
@@ -1566,7 +1500,10 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                _scheduleTag(Icons.auto_awesome_rounded, request.eventType),
+                _scheduleTag(
+                  Icons.auto_awesome_rounded,
+                  eventTypeLabel(request.eventType),
+                ),
                 _scheduleTag(
                   Icons.monetization_on_outlined,
                   request.coinsLabel,
@@ -1576,20 +1513,40 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
             const SizedBox(height: 14),
             _scheduleDetail(
               Icons.calendar_today_rounded,
-              'Date',
+              tr('Date', 'Tanggal'),
               request.dateLabel,
             ),
             _scheduleDetail(
               Icons.schedule_rounded,
-              'Time',
+              tr('Time', 'Jam'),
               '${request.startTimeLabel} - ${request.endTimeLabel} • ${request.durationLabel}',
             ),
             _scheduleDetail(
               Icons.location_on_outlined,
-              'Location',
+              tr('Location', 'Lokasi'),
               request.meetingAddress,
             ),
-            _scheduleDetail(Icons.place_outlined, 'Landmark', request.landmark),
+            _scheduleDetail(
+              Icons.place_outlined,
+              tr('Landmark', 'Patokan'),
+              request.landmark,
+            ),
+            if (request.mapsUrl.isNotEmpty)
+              _mapsLinkTile(context, request.mapsUrl),
+            if (request.dressCode.isNotEmpty)
+              _scheduleDetail(
+                Icons.checkroom_outlined,
+                tr('Dress code', 'Kode berpakaian'),
+                request.dressCode,
+              ),
+            _scheduleDetail(
+              Icons.directions_walk_rounded,
+              tr('Transport', 'Transportasi'),
+              tr(
+                'You travel to the meeting point yourself; the user does not pick you up.',
+                'Kamu berangkat sendiri ke titik temu; pengguna tidak menjemput.',
+              ),
+            ),
           ],
         ),
       ),
@@ -1673,28 +1630,58 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
   String _activeTab = 'pending';
   final Set<String> _updatingIds = {};
 
+  Future<void> _confirmDecline(DemoMeetRequest request) async {
+    final reason = await askDeclineReason(
+      context,
+      title: tr('Why are you declining?', 'Kenapa kamu menolak?'),
+      confirmLabel: tr('Decline', 'Tolak'),
+      hint: tr(
+        'The user will see your reason and get their coins back.',
+        'Pengguna akan melihat alasanmu dan koinnya dikembalikan.',
+      ),
+    );
+    if (reason != null && mounted) {
+      await _respond(request, DemoMeetRequestStatus.rejected, reason: reason);
+    }
+  }
+
   Future<void> _confirmCancel(DemoMeetRequest request) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Cancel this booking?'),
+        title: Text(tr('Cancel this booking?', 'Batalkan pemesanan ini?')),
         content: Text(
-          '${request.userName} • ${request.dateLabel}\n\n${request.coinsLabel} will be returned to the user.',
+          tr(
+            '${request.userName} • ${request.dateLabel}\n\n${request.coinsLabel} will be returned to the user. You will be asked for a reason next.',
+            '${request.userName} • ${request.dateLabel}\n\n${request.coinsLabel} akan dikembalikan ke pengguna. Setelah ini kamu akan diminta alasannya.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Back'),
+            child: Text(tr('Back', 'Kembali')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Cancel booking'),
+            child: Text(tr('Continue', 'Lanjut')),
           ),
         ],
       ),
     );
-    if (confirmed == true && mounted) {
-      await _respond(request, DemoMeetRequestStatus.cancelled);
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    final reason = await askDeclineReason(
+      context,
+      title: tr('Why are you cancelling?', 'Kenapa kamu membatalkan?'),
+      confirmLabel: tr('Cancel booking', 'Batalkan pemesanan'),
+      hint: tr(
+        'The user will see your reason.',
+        'Pengguna akan melihat alasanmu.',
+      ),
+    );
+    if (reason != null && mounted) {
+      await _respond(request, DemoMeetRequestStatus.cancelled, reason: reason);
     }
   }
 
@@ -1702,19 +1689,22 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Selesaikan meetup?'),
+        title: Text(tr('Finish the meetup?', 'Selesaikan pertemuan?')),
         content: Text(
-          '${request.coinsLabel} akan masuk ke saldo kamu. Lakukan bersama '
-          'user setelah meetup benar-benar selesai.',
+          tr(
+            '${request.coinsLabel} will go to your balance. Do this together with the user after the meetup is really over.',
+            '${request.coinsLabel} akan masuk ke saldo kamu. Lakukan bersama '
+                'pengguna setelah pertemuan benar-benar selesai.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Nanti'),
+            child: Text(tr('Later', 'Nanti')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Selesai'),
+            child: Text(tr('Finish', 'Selesai')),
           ),
         ],
       ),
@@ -1726,16 +1716,25 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
 
   Future<void> _respond(
     DemoMeetRequest request,
-    DemoMeetRequestStatus status,
-  ) async {
+    DemoMeetRequestStatus status, {
+    DeclineReason? reason,
+  }) async {
     setState(() => _updatingIds.add(request.id));
     String? errorMessage;
     try {
-      await demoScheduleStore.changeStatus(request.id, status);
+      await demoScheduleStore.changeStatus(
+        request.id,
+        status,
+        reason: reason?.code,
+        note: reason?.note ?? '',
+      );
     } catch (error) {
       errorMessage = error is AuthServiceException
           ? error.message
-          : 'Could not update the booking. Please try again.';
+          : tr(
+              'Could not update the booking. Please try again.',
+              'Pemesanan gagal diubah. Coba lagi.',
+            );
       // The user may have cancelled in the meantime.
       demoScheduleStore.refresh().ignore();
     }
@@ -1750,12 +1749,12 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Booking not updated'),
+          title: Text(tr('Booking not updated', 'Pemesanan tidak berubah')),
           content: Text(message),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('OK'),
+              child: Text(tr('OK', 'Oke')),
             ),
           ],
         ),
@@ -1766,8 +1765,11 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
   @override
   Widget build(BuildContext context) {
     return _TalentSheetFrame(
-      title: 'Booking Schedule',
-      subtitle: 'Manage booking requests and accepted sessions',
+      title: tr('Booking Schedule', 'Jadwal Pemesanan'),
+      subtitle: tr(
+        'Manage booking requests and accepted sessions',
+        'Kelola permintaan pemesanan dan sesi yang diterima',
+      ),
       child: ValueListenableBuilder<List<DemoMeetRequest>>(
         valueListenable: demoScheduleStore,
         builder: (context, requests, _) {
@@ -1791,7 +1793,7 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
                 children: [
                   _scheduleTab(
                     'pending',
-                    'Pending',
+                    tr('Pending', 'Menunggu'),
                     requests
                         .where(
                           (item) =>
@@ -1800,18 +1802,23 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
                         .length,
                   ),
                   const SizedBox(width: 8),
-                  _scheduleTab('upcoming', 'Upcoming', null),
+                  _scheduleTab('upcoming', tr('Upcoming', 'Akan datang'), null),
                   const SizedBox(width: 8),
-                  _scheduleTab('history', 'History', null),
+                  _scheduleTab('history', tr('History', 'Riwayat'), null),
                 ],
               ),
               const SizedBox(height: 18),
               if (filtered.isEmpty)
                 _EmptyTalentState(
                   icon: Icons.event_note_rounded,
-                  title: 'No bookings in this section',
-                  subtitle:
-                      'New requests and session updates will appear here.',
+                  title: tr(
+                    'No bookings in this section',
+                    'Belum ada pemesanan di bagian ini',
+                  ),
+                  subtitle: tr(
+                    'New requests and session updates will appear here.',
+                    'Permintaan baru dan pembaruan sesi akan muncul di sini.',
+                  ),
                 )
               else
                 ...filtered.map(
@@ -1920,7 +1927,10 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'Requested ${request.requestedAtLabel}',
+                      tr(
+                        'Requested ${request.requestedAtLabel}',
+                        'Diminta ${request.requestedAtLabel}',
+                      ),
                       style: const TextStyle(
                         fontSize: 12,
                         color: Colors.black54,
@@ -1933,24 +1943,51 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
             ],
           ),
           const SizedBox(height: 14),
-          _detailRow(Icons.calendar_today_rounded, 'Date', request.dateLabel),
+          _detailRow(
+            Icons.calendar_today_rounded,
+            tr('Date', 'Tanggal'),
+            request.dateLabel,
+          ),
           _detailRow(
             Icons.schedule_rounded,
-            'Time',
+            tr('Time', 'Jam'),
             '${request.startTimeLabel} - ${request.endTimeLabel} • ${request.durationLabel}',
           ),
           _detailRow(
             Icons.location_on_outlined,
-            'Location',
+            tr('Location', 'Lokasi'),
             request.meetingAddress,
           ),
-          _detailRow(Icons.place_outlined, 'Landmark', request.landmark),
+          _detailRow(
+            Icons.place_outlined,
+            tr('Landmark', 'Patokan'),
+            request.landmark,
+          ),
+          if (request.mapsUrl.isNotEmpty)
+            _mapsLinkTile(context, request.mapsUrl),
+          if (request.dressCode.isNotEmpty)
+            _detailRow(
+              Icons.checkroom_outlined,
+              tr('Dress code', 'Kode berpakaian'),
+              request.dressCode,
+            ),
+          _detailRow(
+            Icons.directions_walk_rounded,
+            tr('Transport', 'Transportasi'),
+            tr(
+              'You travel to the meeting point yourself; the user does not pick you up.',
+              'Kamu berangkat sendiri ke titik temu; pengguna tidak menjemput.',
+            ),
+          ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              _pillTag(Icons.auto_awesome_rounded, request.eventType),
+              _pillTag(
+                Icons.auto_awesome_rounded,
+                eventTypeLabel(request.eventType),
+              ),
               _pillTag(Icons.monetization_on_outlined, request.coinsLabel),
             ],
           ),
@@ -1981,8 +2018,7 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
                   child: OutlinedButton.icon(
                     onPressed: _updatingIds.contains(request.id)
                         ? null
-                        : () =>
-                              _respond(request, DemoMeetRequestStatus.rejected),
+                        : () => _confirmDecline(request),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFFD54343),
                       side: const BorderSide(color: Color(0xFFF0B1B1)),
@@ -1992,17 +2028,20 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
                       ),
                     ),
                     icon: const Icon(Icons.close_rounded),
-                    label: const Text('Decline'),
+                    label: Text(tr('Decline', 'Tolak')),
                   ),
                 ),
               ],
             ),
           ],
           if (request.isUnderReview)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 12),
               child: Text(
-                'Under review. Coins stay on hold until an admin decides.',
+                tr(
+                  'Under review. Coins stay on hold until an admin decides.',
+                  'Sedang ditinjau. Koin tetap ditahan sampai admin memutuskan.',
+                ),
                 style: TextStyle(fontSize: 12, color: Colors.black54),
               ),
             ),
@@ -2013,7 +2052,7 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
                 onPressed: _updatingIds.contains(request.id)
                     ? null
                     : () => _confirmCancel(request),
-                child: const Text('Cancel booking'),
+                child: Text(tr('Cancel booking', 'Batalkan pemesanan')),
               ),
             ),
           // Either side can finish it once the booked hours are over.
@@ -2024,7 +2063,7 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
                 onPressed: _updatingIds.contains(request.id)
                     ? null
                     : () => _confirmComplete(request),
-                child: const Text('Selesai'),
+                child: Text(tr('Finish', 'Selesai')),
               ),
             ),
         ],
@@ -2105,27 +2144,27 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
       case DemoMeetRequestStatus.pending:
         bgColor = const Color(0xFFFFF3D6);
         textColor = const Color(0xFFB7791F);
-        label = 'Pending';
+        label = tr('Pending', 'Menunggu');
         break;
       case DemoMeetRequestStatus.accepted:
         bgColor = const Color(0xFFE6F7EC);
         textColor = const Color(0xFF218C4F);
-        label = 'Accepted';
+        label = tr('Accepted', 'Diterima');
         break;
       case DemoMeetRequestStatus.rejected:
         bgColor = const Color(0xFFFFE8E8);
         textColor = const Color(0xFFD54343);
-        label = 'Rejected';
+        label = tr('Rejected', 'Ditolak');
         break;
       case DemoMeetRequestStatus.cancelled:
         bgColor = const Color(0xFFFFE8E8);
         textColor = const Color(0xFFD54343);
-        label = 'Cancelled';
+        label = tr('Cancelled', 'Dibatalkan');
         break;
       case DemoMeetRequestStatus.completed:
         bgColor = const Color(0xFFE8F1FF);
         textColor = const Color(0xFF356AC3);
-        label = 'Completed';
+        label = tr('Completed', 'Selesai');
         break;
     }
 
@@ -2203,7 +2242,14 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal sinkron availability talent: $error')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to sync talent availability: $error',
+              'Gagal sinkron ketersediaan talent: $error',
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) {
@@ -2215,8 +2261,11 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
   @override
   Widget build(BuildContext context) {
     return _TalentSheetFrame(
-      title: 'Set Availability',
-      subtitle: 'Mark green days as available and red days as holiday/offline.',
+      title: tr('Set Availability', 'Atur Ketersediaan'),
+      subtitle: tr(
+        'Mark green days as available and red days as holiday/offline.',
+        'Tandai hari hijau sebagai tersedia dan merah sebagai libur/luring.',
+      ),
       child: ValueListenableBuilder<List<DemoMeetRequest>>(
         valueListenable: demoScheduleStore,
         builder: (context, _, __) {
@@ -2227,7 +2276,7 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
               if (_isSyncingAvailability)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 10),
-                  child: LinearProgressIndicator(minHeight: 3),
+                  child: SkeletonLines(lines: 1, lineHeight: 6),
                 ),
               Container(
                 padding: const EdgeInsets.all(14),
@@ -2236,8 +2285,11 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: const Color(0xFFD1E5FF)),
                 ),
-                child: const Text(
-                  'Tap multiple future dates to queue changes. Red dates are unavailable to users. Submit to sync all changes to backend. Dates with active bookings cannot be changed.',
+                child: Text(
+                  tr(
+                    'Tap multiple future dates to queue changes. Red dates are unavailable to users. Submit to sync all changes to backend. Dates with active bookings cannot be changed.',
+                    'Ketuk beberapa tanggal ke depan untuk mengantre perubahan. Tanggal merah tidak bisa dipilih pengguna. Kirim untuk menyimpan semua perubahan. Tanggal yang sudah ada pemesanan aktif tidak bisa diubah.',
+                  ),
                   style: TextStyle(color: Color(0xFF3A6EA5), height: 1.45),
                 ),
               ),
@@ -2279,24 +2331,33 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
               const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
-                children: const [
-                  _LegendDot(color: Color(0xFF4CAF50), label: 'Available'),
+                children: [
+                  _LegendDot(
+                    color: Color(0xFF4CAF50),
+                    label: tr('Available', 'Tersedia'),
+                  ),
                   SizedBox(width: 16),
-                  _LegendDot(color: Color(0xFFE34A57), label: 'Holiday'),
+                  _LegendDot(
+                    color: Color(0xFFE34A57),
+                    label: tr('Holiday', 'Libur'),
+                  ),
                   SizedBox(width: 16),
-                  _LegendDot(color: Color(0xFF8C95A2), label: 'Booked'),
+                  _LegendDot(
+                    color: Color(0xFF8C95A2),
+                    label: tr('Booked', 'Sudah dipesan'),
+                  ),
                 ],
               ),
               const SizedBox(height: 14),
               Row(
-                children: const [
-                  Expanded(child: Center(child: Text('Sun'))),
-                  Expanded(child: Center(child: Text('Mon'))),
-                  Expanded(child: Center(child: Text('Tue'))),
-                  Expanded(child: Center(child: Text('Wed'))),
-                  Expanded(child: Center(child: Text('Thu'))),
-                  Expanded(child: Center(child: Text('Fri'))),
-                  Expanded(child: Center(child: Text('Sat'))),
+                children: [
+                  Expanded(child: Center(child: Text(tr('Sun', 'Min')))),
+                  Expanded(child: Center(child: Text(tr('Mon', 'Sen')))),
+                  Expanded(child: Center(child: Text(tr('Tue', 'Sel')))),
+                  Expanded(child: Center(child: Text(tr('Wed', 'Rab')))),
+                  Expanded(child: Center(child: Text(tr('Thu', 'Kam')))),
+                  Expanded(child: Center(child: Text(tr('Fri', 'Jum')))),
+                  Expanded(child: Center(child: Text(tr('Sat', 'Sab')))),
                 ],
               ),
               const SizedBox(height: 10),
@@ -2401,14 +2462,19 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
       context: context,
       builder: (context) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('Submit availability changes?'),
+        title: Text(
+          tr('Submit availability changes?', 'Kirim perubahan ketersediaan?'),
+        ),
         content: Text(
-          'You selected $total date${total == 1 ? '' : 's'}. This will update backend status for all selected dates.',
+          tr(
+            'You selected $total date${total == 1 ? '' : 's'}. This will update backend status for all selected dates.',
+            'Kamu memilih $total tanggal. Status semua tanggal yang dipilih akan diperbarui.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel', 'Batal')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
@@ -2416,7 +2482,7 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
               backgroundColor: const Color(0xFF2B211C),
               foregroundColor: Colors.white,
             ),
-            child: const Text('Submit'),
+            child: Text(tr('Submit', 'Kirim')),
           ),
         ],
       ),
@@ -2489,7 +2555,10 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '$successCount date${successCount == 1 ? '' : 's'} updated successfully.',
+              tr(
+                '$successCount date${successCount == 1 ? '' : 's'} updated successfully.',
+                '$successCount tanggal berhasil diperbarui.',
+              ),
             ),
           ),
         );
@@ -2499,7 +2568,10 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '${failedKeys.length} date${failedKeys.length == 1 ? '' : 's'} failed to update. Please retry.',
+              tr(
+                '${failedKeys.length} date${failedKeys.length == 1 ? '' : 's'} failed to update. Please retry.',
+                '${failedKeys.length} tanggal gagal diperbarui. Coba lagi.',
+              ),
             ),
           ),
         );
@@ -2528,7 +2600,10 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
         children: [
           Expanded(
             child: Text(
-              '${_pendingDateStatusByKey.length} selected • Close: $closeCount • Open: $openCount',
+              tr(
+                '${_pendingDateStatusByKey.length} selected • Close: $closeCount • Open: $openCount',
+                '${_pendingDateStatusByKey.length} dipilih • Tutup: $closeCount • Buka: $openCount',
+              ),
               style: const TextStyle(
                 color: Color(0xFF8A4B16),
                 fontWeight: FontWeight.w600,
@@ -2540,7 +2615,7 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
             onPressed: _isSyncingAvailability
                 ? null
                 : () => setState(() => _pendingDateStatusByKey.clear()),
-            child: const Text('Clear'),
+            child: Text(tr('Clear', 'Hapus')),
           ),
           const SizedBox(width: 4),
           FilledButton(
@@ -2551,7 +2626,7 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
               backgroundColor: const Color(0xFF2B211C),
               foregroundColor: Colors.white,
             ),
-            child: const Text('Submit'),
+            child: Text(tr('Submit', 'Kirim')),
           ),
         ],
       ),
@@ -2653,19 +2728,19 @@ class _TalentAvailabilitySheetState extends State<_TalentAvailabilitySheet> {
   }
 
   String _monthLabel(DateTime month) {
-    const names = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
+    final names = [
+      tr('January', 'Januari'),
+      tr('February', 'Februari'),
+      tr('March', 'Maret'),
+      tr('April', 'April'),
+      tr('May', 'Mei'),
+      tr('June', 'Juni'),
+      tr('July', 'Juli'),
+      tr('August', 'Agustus'),
+      tr('September', 'September'),
+      tr('October', 'Oktober'),
+      tr('November', 'November'),
+      tr('December', 'Desember'),
     ];
     return '${names[month.month - 1]} ${month.year}';
   }
@@ -2706,8 +2781,11 @@ class _TalentAnalyticsSheetState extends State<_TalentAnalyticsSheet> {
   Widget build(BuildContext context) {
     final analytics = _analytics;
     return _TalentSheetFrame(
-      title: 'Analytics',
-      subtitle: 'Pantau pendapatan koin dan progres tier kamu',
+      title: tr('Analytics', 'Analitik'),
+      subtitle: tr(
+        'Track your coin earnings and tier progress',
+        'Pantau pendapatan koin dan progres tingkat kamu',
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2715,49 +2793,6 @@ class _TalentAnalyticsSheetState extends State<_TalentAnalyticsSheet> {
             TalentCoinsCard(coins: analytics.coins),
             const SizedBox(height: 18),
           ],
-          GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.15,
-            children: [
-              _AnalyticsStatCard(
-                title: '30 Hari Terakhir',
-                value: analytics == null
-                    ? '🪙 -'
-                    : '🪙 ${formatCoins(analytics.monthTotal)}',
-                icon: Icons.attach_money_rounded,
-                iconColor: const Color(0xFF2BAE66),
-              ),
-              const _AnalyticsStatCard(
-                title: 'Total Hours',
-                value: '142.5h',
-                trend: '+8%',
-                trendUp: true,
-                icon: Icons.schedule_rounded,
-                iconColor: Color(0xFF356AC3),
-              ),
-              const _AnalyticsStatCard(
-                title: 'Total Chats',
-                value: '156',
-                trend: '-3%',
-                trendUp: false,
-                icon: Icons.chat_bubble_rounded,
-                iconColor: Color(0xFF8B5CF6),
-              ),
-              const _AnalyticsStatCard(
-                title: 'Avg / Hour',
-                value: '🪙 59',
-                trend: '+12%',
-                trendUp: true,
-                icon: Icons.people_alt_rounded,
-                iconColor: Color(0xFFD97706),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
           if (analytics != null) ...[
             TalentEarningsChart(analytics: analytics),
             const SizedBox(height: 18),
@@ -2774,67 +2809,21 @@ class _TalentAnalyticsSheetState extends State<_TalentAnalyticsSheet> {
                   ? Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text(
-                          'Gagal memuat analytics.',
+                        Text(
+                          tr(
+                            'Failed to load analytics.',
+                            'Gagal memuat analitik.',
+                          ),
                           style: TextStyle(color: Colors.black54),
                         ),
                         TextButton(
                           onPressed: _load,
-                          child: const Text('Coba lagi'),
+                          child: Text(tr('Try again', 'Coba lagi')),
                         ),
                       ],
                     )
-                  : const CircularProgressIndicator(),
+                  : const SkeletonBlock(radius: 22),
             ),
-          const SizedBox(height: 18),
-          const Text(
-            'Performance Insights',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
-          const _InsightCard(
-            color: Color(0xFFEAF8EF),
-            accent: Color(0xFF2BAE66),
-            icon: Icons.trending_up_rounded,
-            title: 'Great Performance!',
-            description:
-                'Your earnings are 15% higher than last month. Keep this momentum going.',
-          ),
-          const SizedBox(height: 10),
-          const _InsightCard(
-            color: Color(0xFFEAF2FF),
-            accent: Color(0xFF356AC3),
-            icon: Icons.schedule_rounded,
-            title: 'Peak Time: 7PM - 10PM',
-            description:
-                'Most users connect during evening hours. Staying online then can improve earnings.',
-          ),
-          const SizedBox(height: 10),
-          const _InsightCard(
-            color: Color(0xFFFFF6E7),
-            accent: Color(0xFFD97706),
-            icon: Icons.people_alt_rounded,
-            title: 'Response Rate: 92%',
-            description:
-                'Excellent response speed. Users are more likely to book when you reply quickly.',
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'Monthly Goals',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
-          const _GoalProgress(
-            label: 'Earnings Goal',
-            value: '🪙 8,450 / 10,000',
-            progress: 0.845,
-          ),
-          const SizedBox(height: 10),
-          const _GoalProgress(
-            label: 'Hours Goal',
-            value: '142.5h / 160h',
-            progress: 0.89,
-          ),
         ],
       ),
     );
@@ -2861,8 +2850,11 @@ class _TalentAchievementsSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _TalentSheetFrame(
-      title: 'Achievements',
-      subtitle: 'View your tier progress, unlocked badges, and next rewards',
+      title: tr('Achievements', 'Pencapaian'),
+      subtitle: tr(
+        'View your tier progress, unlocked badges, and next rewards',
+        'Lihat progres tingkat, lencana yang sudah terbuka, dan hadiah berikutnya',
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2888,8 +2880,8 @@ class _TalentAchievementsSheet extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Current Tier',
+                          Text(
+                            tr('Current Tier', 'Tingkat Saat Ini'),
                             style: TextStyle(color: Colors.white70),
                           ),
                           Text(
@@ -2907,7 +2899,10 @@ class _TalentAchievementsSheet extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Monthly Earnings: 🪙 $monthlyEarnings',
+                  tr(
+                    'Monthly Earnings: 🪙 $monthlyEarnings',
+                    'Pendapatan Bulanan: 🪙 $monthlyEarnings',
+                  ),
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w600,
@@ -2915,7 +2910,7 @@ class _TalentAchievementsSheet extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Rating: ⭐ $currentRating',
+                  tr('Rating: ⭐ $currentRating', 'Penilaian: ⭐ $currentRating'),
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w600,
@@ -2927,7 +2922,10 @@ class _TalentAchievementsSheet extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Progress to ${nextTier!['name']}',
+                        tr(
+                          'Progress to ${nextTier!['name']}',
+                          'Progres ke ${nextTier!['name']}',
+                        ),
                         style: const TextStyle(color: Colors.white70),
                       ),
                       Text(
@@ -2956,8 +2954,8 @@ class _TalentAchievementsSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          const Text(
-            'Tier Ladder',
+          Text(
+            tr('Tier Ladder', 'Tangga Tingkat'),
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 12),
@@ -2992,12 +2990,18 @@ class _TalentAchievementsSheet extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Earn 🪙 ${tier['minCoins']}${tier['maxCoins'] != null ? ' - ${tier['maxCoins']}' : '+'} per month',
+                          tr(
+                            'Earn 🪙 ${tier['minCoins']}${tier['maxCoins'] != null ? ' - ${tier['maxCoins']}' : '+'} per month',
+                            'Dapat 🪙 ${tier['minCoins']}${tier['maxCoins'] != null ? ' - ${tier['maxCoins']}' : '+'} per bulan',
+                          ),
                           style: const TextStyle(color: Colors.black54),
                         ),
                         if (tier['minRating'] != null)
                           Text(
-                            'Requires minimum ⭐ ${tier['minRating']}',
+                            tr(
+                              'Requires minimum ⭐ ${tier['minRating']}',
+                              'Butuh minimal ⭐ ${tier['minRating']}',
+                            ),
                             style: const TextStyle(color: Colors.black54),
                           ),
                       ],
@@ -3013,8 +3017,8 @@ class _TalentAchievementsSheet extends StatelessWidget {
                         color: const Color(0xFFE0A100),
                         borderRadius: BorderRadius.circular(999),
                       ),
-                      child: const Text(
-                        'CURRENT',
+                      child: Text(
+                        tr('CURRENT', 'SAAT INI'),
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 11,
@@ -3208,182 +3212,35 @@ class _AvailabilityCalendarCell {
   final bool canToggle;
 }
 
-class _AnalyticsStatCard extends StatelessWidget {
-  const _AnalyticsStatCard({
-    required this.title,
-    required this.value,
-    this.trend,
-    this.trendUp = true,
-    required this.icon,
-    required this.iconColor,
-  });
-
-  final String title;
-  final String value;
-  final String? trend;
-  final bool trendUp;
-  final IconData icon;
-  final Color iconColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: iconColor.withOpacity(0.12),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: iconColor),
+/// The map link, with a button to copy it into a maps app.
+Widget _mapsLinkTile(BuildContext context, String url) {
+  return Padding(
+    padding: const EdgeInsets.only(top: 4, bottom: 4),
+    child: Row(
+      children: [
+        const Icon(Icons.map_outlined, size: 18, color: Colors.black54),
+        const SizedBox(width: 8),
+        Expanded(
+          child: SelectableText(
+            url,
+            style: const TextStyle(fontSize: 12, color: Color(0xFF2B6CB0)),
           ),
-          const Spacer(),
-          Text(title, style: const TextStyle(color: Colors.black54)),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-          ),
-          if (trend != null) ...[
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Icon(
-                  trendUp
-                      ? Icons.trending_up_rounded
-                      : Icons.trending_down_rounded,
-                  size: 16,
-                  color: trendUp
-                      ? const Color(0xFF2BAE66)
-                      : const Color(0xFFD54343),
+        ),
+        IconButton(
+          tooltip: tr('Copy map link', 'Salin tautan peta'),
+          icon: const Icon(Icons.copy_rounded, size: 18),
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: url));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(tr('Map link copied', 'Tautan peta disalin')),
                 ),
-                const SizedBox(width: 4),
-                Text(
-                  trend!,
-                  style: TextStyle(
-                    color: trendUp
-                        ? const Color(0xFF2BAE66)
-                        : const Color(0xFFD54343),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _InsightCard extends StatelessWidget {
-  const _InsightCard({
-    required this.color,
-    required this.accent,
-    required this.icon,
-    required this.title,
-    required this.description,
-  });
-
-  final Color color;
-  final Color accent;
-  final IconData icon;
-  final String title;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
-            child: Icon(icon, color: Colors.white),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  description,
-                  style: const TextStyle(color: Colors.black54, height: 1.45),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GoalProgress extends StatelessWidget {
-  const _GoalProgress({
-    required this.label,
-    required this.value,
-    required this.progress,
-  });
-
-  final String label;
-  final String value;
-  final double progress;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 10,
-              backgroundColor: const Color(0xFFF1E7DB),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                Color(0xFFB45309),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+              );
+            }
+          },
+        ),
+      ],
+    ),
+  );
 }

@@ -106,7 +106,7 @@ void main() {
     expect(find.text('8'), findsOneWidget); // Today's date under its bar.
 
     // Silver: either condition, with progress; Gold not decided yet.
-    expect(find.text('Jadi member minimal 7 hari'), findsOneWidget);
+    expect(find.text('Jadi anggota minimal 7 hari'), findsOneWidget);
     expect(find.text('3 / 7 hari'), findsOneWidget);
     expect(find.text('Terima 1.000 koin dalam 30 hari'), findsOneWidget);
     expect(find.text('500 / 1.000 koin'), findsOneWidget);

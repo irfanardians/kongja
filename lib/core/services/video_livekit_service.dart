@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../config/api_config.dart';
 import 'auth_service.dart';
+import 'media_permissions.dart';
 import 'call_audio.dart';
 import 'video_session_service.dart';
+import '../l10n/app_language.dart';
 
 enum VideoLiveKitConnectionState {
   idle,
@@ -73,24 +74,27 @@ class VideoLiveKitStatus {
   String get label {
     switch (state) {
       case VideoLiveKitConnectionState.idle:
-        return 'Belum terhubung';
+        return tr('Not connected', 'Belum terhubung');
       case VideoLiveKitConnectionState.connecting:
-        return 'Menghubungkan video';
+        return tr('Connecting video', 'Menghubungkan video');
       case VideoLiveKitConnectionState.connected:
         if (remoteParticipantCount <= 0) {
-          return 'Menunggu lawan bicara join';
+          return tr(
+            'Waiting for the other person to join',
+            'Menunggu lawan bicara bergabung',
+          );
         }
         return remoteVideoTrackCount > 0
-            ? 'Video terhubung'
-            : 'Video belum tampil';
+            ? tr('Video connected', 'Video terhubung')
+            : tr('Video not showing yet', 'Video belum tampil');
       case VideoLiveKitConnectionState.reconnecting:
-        return 'Menyambung ulang video';
+        return tr('Reconnecting video', 'Menyambung ulang video');
       case VideoLiveKitConnectionState.disconnected:
-        return 'Video terputus';
+        return tr('Video disconnected', 'Video terputus');
       case VideoLiveKitConnectionState.unsupported:
-        return 'LiveKit nonaktif';
+        return tr('LiveKit is off', 'LiveKit nonaktif');
       case VideoLiveKitConnectionState.failed:
-        return 'Video gagal terhubung';
+        return tr('Video failed to connect', 'Video gagal terhubung');
     }
   }
 
@@ -184,7 +188,10 @@ class VideoLiveKitService {
       _emit(
         const VideoLiveKitStatus.idle().copyWith(
           state: VideoLiveKitConnectionState.unsupported,
-          message: 'Backend belum mengaktifkan LiveKit untuk sesi ini.',
+          message: tr(
+            'The server has not enabled LiveKit for this session.',
+            'Server belum mengaktifkan LiveKit untuk sesi ini.',
+          ),
         ),
       );
       return Future.value();
@@ -285,8 +292,10 @@ class VideoLiveKitService {
     _emit(
       _status.copyWith(
         cameraPosition: nextPosition,
-        message:
-            'Kamera berpindah ke ${nextPosition == CameraPosition.front ? 'depan' : 'belakang'}.',
+        message: tr(
+          'Camera switched to the ${nextPosition == CameraPosition.front ? 'front' : 'back'}.',
+          'Kamera berpindah ke ${nextPosition == CameraPosition.front ? 'depan' : 'belakang'}.',
+        ),
       ),
     );
   }
@@ -336,7 +345,10 @@ class VideoLiveKitService {
               _preferredAudioOutputRoute == VideoAudioOutputRoute.speaker,
           audioOutputRoute: _preferredAudioOutputRoute,
           cameraPosition: _status.cameraPosition,
-          message: 'Mengambil akses LiveKit...',
+          message: tr(
+            'Getting LiveKit access...',
+            'Mengambil akses LiveKit...',
+          ),
         ),
       );
 
@@ -346,7 +358,9 @@ class VideoLiveKitService {
       );
       final serverUrl = ApiConfig.resolveExternalUrl(access.serverUrl);
       if (serverUrl.isEmpty) {
-        throw const AuthServiceException('Server LiveKit tidak valid.');
+        throw AuthServiceException(
+          tr('Invalid LiveKit server.', 'Server LiveKit tidak valid.'),
+        );
       }
 
       await disconnect();
@@ -363,7 +377,10 @@ class VideoLiveKitService {
           roomId: session.roomId,
           roomName: access.roomName,
           participantIdentity: access.participantIdentity,
-          message: 'Menghubungkan ke room video...',
+          message: tr(
+            'Connecting to the video room...',
+            'Menghubungkan ke ruang video...',
+          ),
         ),
       );
 
@@ -411,19 +428,7 @@ class VideoLiveKitService {
     }
   }
 
-  Future<void> _ensureMediaPermissions() async {
-    if (kIsWeb) {
-      return;
-    }
-
-    final cameraStatus = await Permission.camera.request();
-    final microphoneStatus = await Permission.microphone.request();
-    if (!cameraStatus.isGranted || !microphoneStatus.isGranted) {
-      throw const AuthServiceException(
-        'Izin kamera dan mikrofon diperlukan untuk video call.',
-      );
-    }
-  }
+  Future<void> _ensureMediaPermissions() => ensureCallPermissions(camera: true);
 
   void _bindRoomEvents(Room room, EventsListener<RoomEvent> listener) {
     listener
@@ -450,8 +455,16 @@ class VideoLiveKitService {
             room,
             state: VideoLiveKitConnectionState.connected,
             fallbackMessage: isVideoTrack
-                ? 'Video remote sudah tersubscribe.'
-                : (isAudioTrack ? 'Audio remote sudah tersubscribe.' : null),
+                ? tr(
+                    'Remote video subscribed.',
+                    'Video lawan bicara sudah diterima.',
+                  )
+                : (isAudioTrack
+                      ? tr(
+                          'Remote audio subscribed.',
+                          'Audio lawan bicara sudah diterima.',
+                        )
+                      : null),
           ),
         );
       })
@@ -465,8 +478,10 @@ class VideoLiveKitService {
           _snapshotStatus(
             room,
             state: VideoLiveKitConnectionState.connected,
-            fallbackMessage:
-                'Track remote gagal tersubscribe: ${event.reason.name}.',
+            fallbackMessage: tr(
+              'Remote track failed to subscribe: ${event.reason.name}.',
+              'Trek lawan bicara gagal diterima: ${event.reason.name}.',
+            ),
           ),
         );
       })
@@ -475,8 +490,10 @@ class VideoLiveKitService {
           _snapshotStatus(
             room,
             state: VideoLiveKitConnectionState.reconnecting,
-            fallbackMessage:
-                'Koneksi video terputus, mencoba menyambung ulang...',
+            fallbackMessage: tr(
+              'Video connection lost, trying to reconnect...',
+              'Koneksi video terputus, mencoba menyambung ulang...',
+            ),
           ),
         );
       })
@@ -485,7 +502,10 @@ class VideoLiveKitService {
           _snapshotStatus(
             room,
             state: VideoLiveKitConnectionState.reconnecting,
-            fallbackMessage: 'Melanjutkan sesi video...',
+            fallbackMessage: tr(
+              'Resuming the video session...',
+              'Melanjutkan sesi video...',
+            ),
           ),
         );
       })
@@ -506,7 +526,9 @@ class VideoLiveKitService {
             speakerEnabled:
                 _preferredAudioOutputRoute == VideoAudioOutputRoute.speaker,
             audioOutputRoute: _preferredAudioOutputRoute,
-            message: event.reason?.name ?? 'Room video terputus.',
+            message:
+                event.reason?.name ??
+                tr('Video room disconnected.', 'Ruang video terputus.'),
           ),
         );
       });
@@ -603,14 +625,23 @@ class VideoLiveKitService {
     }
 
     if (remoteParticipantCount <= 0) {
-      return 'Room LiveKit tersambung, tetapi lawan bicara belum join.';
+      return tr(
+        'The LiveKit room is connected, but the other person has not joined yet.',
+        'Ruang LiveKit tersambung, tetapi lawan bicara belum bergabung.',
+      );
     }
 
     if (remoteVideoTrackCount <= 0) {
-      return 'Lawan bicara sudah join, tetapi video remote belum tampil.';
+      return tr(
+        'The other person has joined, but their video is not showing yet.',
+        'Lawan bicara sudah bergabung, tetapi video lawan bicara belum tampil.',
+      );
     }
 
-    return 'Video dan audio remote siap ditampilkan.';
+    return tr(
+      'Remote video and audio are ready.',
+      'Video dan audio lawan bicara siap ditampilkan.',
+    );
   }
 
   void _emit(VideoLiveKitStatus nextStatus) {

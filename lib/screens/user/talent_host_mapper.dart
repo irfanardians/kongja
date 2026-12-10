@@ -1,5 +1,6 @@
 import '../../core/utils/country_code.dart';
 import 'user_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
 
 /// Turns talents from the server (`/talents`, `/favorites`) into the cards
 /// of the user screens. Shared by Home and Favorites.
@@ -18,7 +19,10 @@ DemoUserHost mapTalentToHost(Map<String, dynamic> talent, int index) {
     fallback: 'Talent ${index + 1}',
   );
   final bio = _stringValue(talent['bio']);
-  final city = _stringValue(talent['city'], fallback: 'Unknown City');
+  final city = _stringValue(
+    talent['city'],
+    fallback: tr('Unknown City', 'Kota tidak diketahui'),
+  );
   final country = _stringValue(talent['country'], fallback: 'Indonesia');
   final avatarUrl = _stringValue(
     talent['avatar_url'],
@@ -32,7 +36,7 @@ DemoUserHost mapTalentToHost(Map<String, dynamic> talent, int index) {
       ? bio
       : specialties.isNotEmpty
       ? specialties.join(' • ')
-      : 'Ready to connect';
+      : tr('Ready to connect', 'Siap terhubung');
 
   return DemoUserHost(
     id: accountId.hashCode == 0 ? index + 1 : accountId.hashCode,
@@ -158,7 +162,7 @@ String _capitalize(String value) {
 String _tierLabel(String level) {
   final normalized = level.trim();
   if (normalized.isEmpty) {
-    return 'Basic';
+    return tr('Basic', 'Dasar');
   }
 
   return _capitalize(normalized);

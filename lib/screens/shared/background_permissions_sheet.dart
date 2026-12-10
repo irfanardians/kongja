@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/services/background_permissions.dart';
-import 'push_diagnostics_panel.dart';
+import '../../core/l10n/app_language.dart';
+import 'skeleton.dart';
 
 /// Offers the setup once after login, when something is missing.
 Future<void> offerBackgroundPermissionsOnce(
@@ -84,7 +85,9 @@ class _BackgroundPermissionsSheetState
   @override
   Widget build(BuildContext context) {
     final status = _status;
-    final what = widget.receivesCalls ? 'panggilan dan pesan' : 'pesan';
+    final what = widget.receivesCalls
+        ? tr('calls and messages', 'panggilan dan pesan')
+        : 'pesan';
     return SafeArea(
       child: SingleChildScrollView(
         child: Padding(
@@ -105,7 +108,7 @@ class _BackgroundPermissionsSheetState
               ),
               const SizedBox(height: 16),
               Text(
-                'Agar $what selalu masuk',
+                tr('So $what always come through', 'Agar $what selalu masuk'),
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
@@ -114,30 +117,44 @@ class _BackgroundPermissionsSheetState
               ),
               const SizedBox(height: 6),
               Text(
-                'Seperti WhatsApp, Kongja perlu izin ini supaya $what tetap '
-                'muncul walaupun aplikasi ditutup.',
+                tr(
+                  'Like WhatsApp, Kongja needs these permissions so $what still appear even when the app is closed.',
+                  'Seperti WhatsApp, Kongja perlu izin ini supaya $what tetap '
+                      'muncul walaupun aplikasi ditutup.',
+                ),
                 style: const TextStyle(color: Color(0xFF6B5E55), height: 1.4),
               ),
               const SizedBox(height: 16),
               if (status == null)
                 const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: SkeletonLines(lines: 4, lineHeight: 18),
                 )
               else ...[
                 _PermissionRow(
                   icon: Icons.notifications_active_outlined,
-                  title: 'Notifikasi',
+                  title: tr('Notifications', 'Notifikasi'),
                   subtitle: !status.notifications
-                      ? 'Wajib: tanpa ini pesan, booking dan panggilan tidak '
-                            'muncul sama sekali.'
+                      ? tr(
+                          'Required: without this, messages, bookings and calls never appear.',
+                          'Wajib: tanpa ini pesan, pemesanan dan panggilan tidak '
+                              'muncul sama sekali.',
+                        )
                       : status.blockedChannels.isNotEmpty
-                      ? 'Kategori dimatikan: '
-                            '${status.blockedChannels.join(', ')}. Aktifkan '
-                            'lagi di pengaturan notifikasi.'
-                      : 'Pesan, booking dan panggilan muncul di layar HP.',
+                      ? tr(
+                          'Categories turned off: ${status.blockedChannels.join(', ')}. Turn them back on in the notification settings.',
+                          'Kategori dimatikan: '
+                              '${status.blockedChannels.join(', ')}. Aktifkan '
+                              'lagi di pengaturan notifikasi.',
+                        )
+                      : tr(
+                          'Messages, bookings and calls appear on your phone screen.',
+                          'Pesan, pemesanan dan panggilan muncul di layar HP.',
+                        ),
                   granted: status.notificationsWork,
-                  fixLabel: status.notifications ? 'Buka' : 'Izinkan',
+                  customFixLabel: status.notifications
+                      ? tr('Open', 'Buka')
+                      : tr('Allow', 'Izinkan'),
                   onFix: status.notifications
                       ? BackgroundPermissions.openNotificationSettings
                       : BackgroundPermissions.requestNotifications,
@@ -145,38 +162,51 @@ class _BackgroundPermissionsSheetState
                 if (widget.receivesCalls && status.fullScreenCalls != null)
                   _PermissionRow(
                     icon: Icons.ring_volume_outlined,
-                    title: 'Layar panggilan penuh',
-                    subtitle:
-                        'Panggilan masuk tampil penuh, juga di layar '
-                        'kunci.',
+                    title: tr(
+                      'Full-screen call screen',
+                      'Layar panggilan penuh',
+                    ),
+                    subtitle: tr(
+                      'Incoming calls show full screen, also on the lock screen.',
+                      'Panggilan masuk tampil penuh, juga di layar '
+                          'kunci.',
+                    ),
                     granted: status.fullScreenCalls!,
                     onFix: BackgroundPermissions.requestFullScreenCalls,
                   ),
                 if (widget.receivesCalls && status.overlay != null)
                   _PermissionRow(
                     icon: Icons.open_in_new_rounded,
-                    title: 'Tampil di atas aplikasi lain',
-                    subtitle:
-                        'Layar panggilan langsung terbuka saat HP sedang '
-                        'dipakai.',
+                    title: tr(
+                      'Display over other apps',
+                      'Tampil di atas aplikasi lain',
+                    ),
+                    subtitle: tr(
+                      'The call screen opens right away while you use your phone.',
+                      'Layar panggilan langsung terbuka saat HP sedang '
+                          'dipakai.',
+                    ),
                     granted: status.overlay!,
                     onFix: BackgroundPermissions.requestOverlay,
                   ),
                 _PermissionRow(
                   icon: Icons.battery_charging_full_rounded,
-                  title: 'Jalan di latar belakang',
-                  subtitle: 'Baterai tanpa batasan, agar tidak dimatikan HP.',
+                  title: tr('Run in the background', 'Jalan di latar belakang'),
+                  subtitle: tr(
+                    'Unrestricted battery, so the phone does not stop the app.',
+                    'Baterai tanpa batasan, agar tidak dimatikan HP.',
+                  ),
                   granted: status.batteryUnrestricted,
                   onFix: BackgroundPermissions.requestBatteryUnrestricted,
                 ),
                 if (status.needsAutostart)
                   _PermissionRow(
                     icon: Icons.rocket_launch_outlined,
-                    title: 'Mulai otomatis (Autostart)',
+                    title: tr('Autostart', 'Mulai otomatis (Mulai otomatis)'),
                     subtitle: status.autostartHint,
                     // The phone does not tell apps this one; trust the user.
                     granted: _autostartOpened ? null : false,
-                    fixLabel: 'Buka',
+                    customFixLabel: tr('Open', 'Buka'),
                     onFix: () async {
                       await BackgroundPermissions.openAutostartSettings();
                       if (mounted) {
@@ -185,8 +215,6 @@ class _BackgroundPermissionsSheetState
                     },
                   ),
               ],
-              const Divider(height: 20),
-              const PushDiagnosticsPanel(),
               const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
@@ -196,7 +224,7 @@ class _BackgroundPermissionsSheetState
                     backgroundColor: const Color(0xFF8B5A3C),
                     minimumSize: const Size.fromHeight(48),
                   ),
-                  child: const Text('Selesai'),
+                  child: Text(tr('Done', 'Selesai')),
                 ),
               ),
             ],
@@ -214,7 +242,7 @@ class _PermissionRow extends StatelessWidget {
     required this.subtitle,
     required this.granted,
     required this.onFix,
-    this.fixLabel = 'Izinkan',
+    this.customFixLabel,
   });
 
   final IconData icon;
@@ -224,7 +252,9 @@ class _PermissionRow extends StatelessWidget {
   /// Null: cannot be checked, shown as "sudah dibuka".
   final bool? granted;
   final Future<void> Function() onFix;
-  final String fixLabel;
+  final String? customFixLabel;
+
+  String get fixLabel => customFixLabel ?? tr('Allow', 'Izinkan');
 
   @override
   Widget build(BuildContext context) {
@@ -267,7 +297,9 @@ class _PermissionRow extends StatelessWidget {
               style: OutlinedButton.styleFrom(
                 visualDensity: VisualDensity.compact,
               ),
-              child: Text(granted == null ? 'Buka lagi' : fixLabel),
+              child: Text(
+                granted == null ? tr('Open again', 'Buka lagi') : fixLabel,
+              ),
             ),
         ],
       ),

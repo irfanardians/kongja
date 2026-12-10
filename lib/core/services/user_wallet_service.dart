@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'api_client.dart';
+import '../l10n/app_language.dart';
 
 /// What a redeemed voucher gave the user.
 class VoucherClaimResult {
@@ -29,6 +30,19 @@ class UserWalletService {
     );
 
     return _extractAvailableCoinBalance(decoded);
+  }
+
+  /// True when the server runs in free coin mode (every service costs 0), as
+  /// of the last wallet read. Then the app must not refuse on balance.
+  static bool get isFreeCoinMode {
+    final decoded = ApiClient.peekCachedJson('/wallets/user');
+    if (decoded is Map<String, dynamic>) {
+      final data = decoded['data'];
+      if (data is Map<String, dynamic>) {
+        return data['free_coin_mode'] == true;
+      }
+    }
+    return false;
   }
 
   static int? peekCachedAvailableCoinBalance() {
@@ -123,22 +137,43 @@ class UserWalletService {
   static String voucherErrorMessage(int status, String? serverMessage) {
     switch (status) {
       case 404:
-        return 'Kode voucher tidak ditemukan. Periksa lagi 16 angkanya.';
+        return tr(
+          'Voucher code not found. Please check the 16 digits.',
+          'Kode voucher tidak ditemukan. Periksa lagi 16 angkanya.',
+        );
       case 400:
         if ((serverMessage ?? '').contains('no longer active')) {
-          return 'Kode voucher ini sudah dipakai atau tidak berlaku lagi.';
+          return tr(
+            'This voucher code has already been used or is no longer valid.',
+            'Kode voucher ini sudah dipakai atau tidak berlaku lagi.',
+          );
         }
-        return 'Kode voucher harus 16 angka.';
+        return tr(
+          'The voucher code must be 16 digits.',
+          'Kode voucher harus 16 angka.',
+        );
       case 429:
         // The server already explains how long to wait, in Indonesian.
         return serverMessage ??
-            'Terlalu banyak kode yang salah. Coba lagi nanti.';
+            tr(
+              'Too many wrong codes. Please try again later.',
+              'Terlalu banyak kode yang salah. Coba lagi nanti.',
+            );
       case 401:
-        return 'Sesi login berakhir. Silakan masuk lagi.';
+        return tr(
+          'Your session has ended. Please sign in again.',
+          'Sesi masuk berakhir. Silakan masuk lagi.',
+        );
       case 403:
-        return 'Hanya akun user yang bisa menukar voucher.';
+        return tr(
+          'Only user accounts can redeem vouchers.',
+          'Hanya akun pengguna yang bisa menukar voucher.',
+        );
       default:
-        return 'Gagal menukar voucher. Coba lagi sebentar lagi.';
+        return tr(
+          'Failed to redeem the voucher. Please try again shortly.',
+          'Gagal menukar voucher. Coba lagi sebentar lagi.',
+        );
     }
   }
 

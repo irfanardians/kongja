@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../core/l10n/app_language.dart';
 
 class ReviewComposerResult {
   const ReviewComposerResult({
@@ -22,7 +23,7 @@ Future<ReviewComposerResult?> showReviewComposerSheet({
   required String targetName,
   required String targetAvatar,
   required String sessionLabel,
-  String confirmLabel = 'Confirm Review',
+  String? confirmLabel,
 }) {
   return showModalBottomSheet<ReviewComposerResult>(
     context: context,
@@ -34,7 +35,7 @@ Future<ReviewComposerResult?> showReviewComposerSheet({
       targetName: targetName,
       targetAvatar: targetAvatar,
       sessionLabel: sessionLabel,
-      confirmLabel: confirmLabel,
+      confirmLabel: confirmLabel ?? tr('Confirm Review', 'Konfirmasi Ulasan'),
     ),
   );
 }
@@ -93,8 +94,13 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
                     backgroundColor: Color(0xFFFFF1E3),
                     child: Icon(Icons.photo_library_rounded),
                   ),
-                  title: const Text('Choose from Gallery'),
-                  subtitle: const Text('Select a review photo from gallery'),
+                  title: Text(tr('Choose from Gallery', 'Pilih dari Galeri')),
+                  subtitle: Text(
+                    tr(
+                      'Select a review photo from gallery',
+                      'Pilih foto ulasan dari galeri',
+                    ),
+                  ),
                   onTap: () => Navigator.pop(context, ImageSource.gallery),
                 ),
                 ListTile(
@@ -103,8 +109,10 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
                     backgroundColor: Color(0xFFFFF1E3),
                     child: Icon(Icons.photo_camera_rounded),
                   ),
-                  title: const Text('Take with Camera'),
-                  subtitle: const Text('Capture a new photo now'),
+                  title: Text(tr('Take with Camera', 'Ambil dengan Kamera')),
+                  subtitle: Text(
+                    tr('Capture a new photo now', 'Ambil foto baru sekarang'),
+                  ),
                   onTap: () => Navigator.pop(context, ImageSource.camera),
                 ),
               ],
@@ -231,8 +239,8 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
                 ),
               ),
               const SizedBox(height: 18),
-              const Text(
-                'Star Rating',
+              Text(
+                tr('Star Rating', 'Penilaian Bintang'),
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
@@ -254,8 +262,8 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
                 ),
               ),
               const SizedBox(height: 18),
-              const Text(
-                'Write a Review',
+              Text(
+                tr('Write a Review', 'Tulis Ulasan'),
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
@@ -264,8 +272,10 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
                 maxLines: 5,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText:
-                      'Share your experience, what went well, and any helpful notes.',
+                  hintText: tr(
+                    'Share your experience, what went well, and any helpful notes.',
+                    'Ceritakan pengalamanmu, apa yang menyenangkan, dan catatan yang membantu.',
+                  ),
                   filled: true,
                   fillColor: Colors.white,
                   border: OutlineInputBorder(
@@ -279,8 +289,8 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
                 ),
               ),
               const SizedBox(height: 18),
-              const Text(
-                'Add Photo',
+              Text(
+                tr('Add Photo', 'Tambah Foto'),
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
@@ -304,9 +314,12 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Photo attached to your review.',
+                          tr(
+                            'Photo attached to your review.',
+                            'Foto sudah ditambahkan ke ulasanmu.',
+                          ),
                           style: TextStyle(
                             color: Color(0xFF5F5751),
                             height: 1.4,
@@ -324,7 +337,12 @@ class _ReviewComposerSheetState extends State<_ReviewComposerSheet> {
                 OutlinedButton.icon(
                   onPressed: _pickAttachment,
                   icon: const Icon(Icons.add_a_photo_rounded),
-                  label: const Text('Add from Gallery or Camera'),
+                  label: Text(
+                    tr(
+                      'Add from Gallery or Camera',
+                      'Tambah dari Galeri atau Kamera',
+                    ),
+                  ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: const Color(0xFF2C241F),
                     side: const BorderSide(color: Color(0xFFE8DDD1)),

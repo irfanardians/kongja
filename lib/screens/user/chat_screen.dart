@@ -11,6 +11,11 @@ import '../../core/services/chat_notification_service.dart';
 import '../../core/services/chat_service.dart';
 import '../../core/config/api_config.dart';
 import 'user_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
+import '../shared/skeleton.dart';
+import '../shared/session_billing.dart';
+import '../shared/loading_splash.dart';
+import '../../core/services/user_wallet_service.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, this.session, this.host});
@@ -38,7 +43,7 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _isSending = false;
   String _lastMarkedReadMessageKey = '';
 
-  DemoUserHost get _host => widget.host ?? demoUserHosts.first;
+  DemoUserHost get _host => widget.host ?? emptyUserHost;
   String get _roomId => widget.session?.roomId ?? '';
   String get _counterpartAccountId =>
       widget.session?.counterpartAccountId ?? '';
@@ -173,9 +178,13 @@ class _ChatScreenState extends State<ChatScreen> {
         return;
       }
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Gagal memuat pesan: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Failed to load messages: $error', 'Gagal memuat pesan: $error'),
+          ),
+        ),
+      );
     }
   }
 
@@ -226,7 +235,14 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal mengirim file. Coba lagi.')),
+          SnackBar(
+            content: Text(
+              tr(
+                'Failed to send the file. Please try again.',
+                'Gagal mengirim berkas. Coba lagi.',
+              ),
+            ),
+          ),
         );
       }
     } finally {
@@ -244,15 +260,27 @@ class _ChatScreenState extends State<ChatScreen> {
 
     if (_shouldSuppressDuplicateSend(draft)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pesan yang sama baru saja dikirim.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'The same message was just sent.',
+              'Pesan yang sama baru saja dikirim.',
+            ),
+          ),
+        ),
       );
       return;
     }
 
     if (_roomId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Room chat belum tersedia untuk percakapan ini.'),
+        SnackBar(
+          content: Text(
+            tr(
+              'The chat room is not available for this conversation yet.',
+              'Ruang obrolan belum tersedia untuk percakapan ini.',
+            ),
+          ),
         ),
       );
       return;
@@ -338,9 +366,16 @@ class _ChatScreenState extends State<ChatScreen> {
       _messageController.selection = TextSelection.fromPosition(
         TextPosition(offset: _messageController.text.length),
       );
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Gagal mengirim pesan: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to send the message: $error',
+              'Gagal mengirim pesan: $error',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -408,7 +443,14 @@ class _ChatScreenState extends State<ChatScreen> {
         _isSending = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengirim ulang pesan: $error')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to resend the message: $error',
+              'Gagal mengirim ulang pesan: $error',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -652,6 +694,144 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  /// "Selesai": ends the paid chat (talent paid in full) or cancels an order
+  /// the talent has not opened (coins back).
+  Future<void> _finishChat() async {
+    final waiting =
+        ChatService.roomClock(_roomId).value?.isWaitingForTalent == true;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          waiting
+              ? tr('Cancel this order?', 'Batalkan pesanan ini?')
+              : tr('End this chat session?', 'Akhiri sesi obrolan?'),
+        ),
+        content: Text(
+          waiting
+              ? tr(
+                  'The talent has not opened the chat yet. Your coins come back in full.',
+                  'Talent belum masuk. Koin kamu dikembalikan penuh.',
+                )
+              : tr(
+                  'The session ends now and the held coins go to the talent in full. You cannot send messages in this session any more.',
+                  'Sesi berakhir sekarang dan koin yang ditahan diteruskan penuh '
+                      'ke talent. Kamu tidak bisa mengirim pesan lagi di sesi ini.',
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(tr('Back', 'Kembali')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(
+              waiting ? tr('Cancel order', 'Batalkan') : tr('End', 'Akhiri'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    try {
+      await AppLoadingOverlay.of(context).run(
+        () => ChatService.finishChat(_roomId),
+        message: tr('Ending the chat...', 'Mengakhiri obrolan...'),
+      );
+    } on Exception catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
+  }
+
+  /// After the chat ended: a new paid chat with the same talent.
+  Future<void> _startNewChat() async {
+    final price = ChatService.roomClock(_roomId).value?.packagePrice;
+    try {
+      final balance = await AppLoadingOverlay.of(context).run(
+        () => UserWalletService.getAvailableCoinBalance(forceRefresh: true),
+        message: tr('Checking your balance...', 'Memeriksa saldo...'),
+      );
+      if (!mounted) {
+        return;
+      }
+      if (!UserWalletService.isFreeCoinMode &&
+          price != null &&
+          balance < price) {
+        await showNotEnoughCoinsDialog(context);
+        return;
+      }
+    } on Exception {
+      // Could not read the balance: the server still checks it.
+    }
+    if (!mounted) {
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr('Start a new chat?', 'Mulai sesi obrolan baru?')),
+        content: Text(
+          price == null
+              ? tr(
+                  'A new 1-hour chat with this talent.',
+                  'Obrolan baru 1 jam dengan talent ini.',
+                )
+              : tr(
+                  'A new 1-hour chat for $price coins. The coins are held now and come back if the talent does not open it within 10 minutes.',
+                  'Obrolan baru 1 jam seharga $price koin. Koin ditahan sekarang '
+                      'dan kembali kalau talent tidak masuk dalam 10 menit.',
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(tr('Cancel', 'Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(tr('Start', 'Mulai')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    try {
+      final session = await AppLoadingOverlay.of(context).run(
+        () => ChatService.reactivateRoom(_roomId, expectedCoinAmount: price),
+        message: tr('Ordering the chat...', 'Memesan obrolan...'),
+      );
+      if (!mounted) {
+        return;
+      }
+      await Navigator.pushReplacement(
+        context,
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/chat-session'),
+          builder: (_) => ChatScreen(host: widget.host, session: session),
+        ),
+      );
+    } on NotEnoughCoinsException {
+      if (mounted) {
+        await showNotEnoughCoinsDialog(context);
+      }
+    } on Exception catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = widget.session?.counterpartName.trim().isNotEmpty == true
@@ -732,19 +912,29 @@ class _ChatScreenState extends State<ChatScreen> {
                       ],
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0x8A6C422A),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      widget.session?.lastMessageTimeLabel ?? '--:--',
-                      style: const TextStyle(color: Colors.white),
-                    ),
+                  // "Selesai" while the paid chat runs or waits.
+                  ValueListenableBuilder(
+                    valueListenable: ChatService.roomClock(_roomId),
+                    builder: (context, clock, _) {
+                      if (clock == null || !clock.canFinish) {
+                        return const SizedBox.shrink();
+                      }
+                      return TextButton(
+                        onPressed: _finishChat,
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          backgroundColor: const Color(0x8A6C422A),
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                        child: Text(
+                          clock.isWaitingForTalent
+                              ? tr('Cancel', 'Batalkan')
+                              : tr('Finish', 'Selesai'),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -752,22 +942,29 @@ class _ChatScreenState extends State<ChatScreen> {
             if (_roomId.isNotEmpty) ChatTimerBar(roomId: _roomId, isUser: true),
             Expanded(
               child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const SkeletonChat()
                   : _roomId.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
-                        'Room chat backend belum tersedia untuk percakapan ini.',
+                        tr(
+                          'The chat room is not available for this conversation yet.',
+                          'Ruang obrolan server belum tersedia untuk percakapan ini.',
+                        ),
                         style: TextStyle(color: Color(0xFF8B837D)),
                       ),
                     )
                   : _messages.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
-                        'Belum ada pesan di room ini.',
+                        tr(
+                          'No messages in this room yet.',
+                          'Belum ada pesan di ruang ini.',
+                        ),
                         style: TextStyle(color: Color(0xFF8B837D)),
                       ),
                     )
-                  : RefreshIndicator(
+                  : SkeletonRefresh(
+                      skeleton: const SkeletonChat(),
                       onRefresh: () =>
                           _loadMessages(forceRefresh: true, showLoading: false),
                       child: ListView.builder(
@@ -840,10 +1037,13 @@ class _ChatScreenState extends State<ChatScreen> {
                                     if (isUser &&
                                         outgoingState ==
                                             _OutgoingMessageState.failed)
-                                      const Padding(
+                                      Padding(
                                         padding: EdgeInsets.only(top: 6),
                                         child: Text(
-                                          'Tap untuk kirim ulang',
+                                          tr(
+                                            'Tap to resend',
+                                            'Ketuk untuk kirim ulang',
+                                          ),
                                           style: TextStyle(
                                             color: Color(0xFFFFC9C9),
                                             fontSize: 11,
@@ -882,6 +1082,8 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             ChatComposerGate(
               roomId: _roomId,
+              isUser: true,
+              onReorder: _startNewChat,
               child: Container(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
                 decoration: const BoxDecoration(
@@ -898,7 +1100,10 @@ class _ChatScreenState extends State<ChatScreen> {
                             textInputAction: TextInputAction.send,
                             onSubmitted: (_) => _sendMessage(),
                             decoration: InputDecoration(
-                              hintText: 'Type a message...',
+                              hintText: tr(
+                                'Type a message...',
+                                'Ketik pesan...',
+                              ),
                               filled: true,
                               fillColor: const Color(0xFFF4F4F4),
                               border: OutlineInputBorder(
@@ -930,7 +1135,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                     ),
                                   ),
                                 )
-                              : const Text('Send'),
+                              : Text(tr('Send', 'Kirim')),
                         ),
                       ],
                     ),
@@ -940,9 +1145,12 @@ class _ChatScreenState extends State<ChatScreen> {
                         TextButton.icon(
                           onPressed: () {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
+                              SnackBar(
                                 content: Text(
-                                  'Fitur gift belum tersedia di backend chat.',
+                                  tr(
+                                    'Gifts are not available in chat yet.',
+                                    'Fitur hadiah belum tersedia di server obrolan.',
+                                  ),
                                 ),
                               ),
                             );
@@ -951,8 +1159,8 @@ class _ChatScreenState extends State<ChatScreen> {
                             Icons.card_giftcard_rounded,
                             color: Color(0xFF4C4844),
                           ),
-                          label: const Text(
-                            'Send Gift',
+                          label: Text(
+                            tr('Send Gift', 'Kirim Hadiah'),
                             style: TextStyle(color: Color(0xFF4C4844)),
                           ),
                         ),
@@ -963,8 +1171,8 @@ class _ChatScreenState extends State<ChatScreen> {
                             Icons.image_outlined,
                             color: Color(0xFF4C4844),
                           ),
-                          label: const Text(
-                            'Foto',
+                          label: Text(
+                            tr('Photo', 'Foto'),
                             style: TextStyle(color: Color(0xFF4C4844)),
                           ),
                         ),
@@ -975,8 +1183,8 @@ class _ChatScreenState extends State<ChatScreen> {
                             Icons.mic_rounded,
                             color: Color(0xFF4C4844),
                           ),
-                          label: const Text(
-                            'Voice Note',
+                          label: Text(
+                            tr('Voice Note', 'Pesan Suara'),
                             style: TextStyle(color: Color(0xFF4C4844)),
                           ),
                         ),

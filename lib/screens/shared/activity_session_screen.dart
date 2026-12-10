@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/l10n/app_language.dart';
 
 enum ActivitySessionMode { phone, video }
 
@@ -54,7 +55,9 @@ class _ActivitySessionScreenState extends State<ActivitySessionScreen> {
                     child: Column(
                       children: [
                         Text(
-                          isVideo ? 'Video Call' : 'Phone Call',
+                          isVideo
+                              ? tr('Video Call', 'Panggilan video')
+                              : tr('Phone Call', 'Panggilan Telepon'),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 20,
@@ -160,7 +163,8 @@ class _ActivitySessionScreenState extends State<ActivitySessionScreen> {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        widget.statusLabel ?? 'Session is active',
+                        widget.statusLabel ??
+                            tr('Session is active', 'Sesi sedang berjalan'),
                         style: const TextStyle(
                           color: Color(0xFFD8CBC0),
                           fontSize: 13,
@@ -189,7 +193,8 @@ class _ActivitySessionScreenState extends State<ActivitySessionScreen> {
                         ? Icons.volume_up_rounded
                         : Icons.volume_off_rounded,
                     background: const Color(0xFF2E2A27),
-                    onTap: () => setState(() => _speakerEnabled = !_speakerEnabled),
+                    onTap: () =>
+                        setState(() => _speakerEnabled = !_speakerEnabled),
                   ),
                   if (isVideo)
                     _controlButton(
@@ -197,7 +202,8 @@ class _ActivitySessionScreenState extends State<ActivitySessionScreen> {
                           ? Icons.videocam_rounded
                           : Icons.videocam_off_rounded,
                       background: const Color(0xFF2E2A27),
-                      onTap: () => setState(() => _cameraEnabled = !_cameraEnabled),
+                      onTap: () =>
+                          setState(() => _cameraEnabled = !_cameraEnabled),
                     ),
                   _controlButton(
                     icon: Icons.call_end_rounded,

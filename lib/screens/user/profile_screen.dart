@@ -13,6 +13,7 @@
 // Untuk pengembangan backend, pastikan response sesuai kebutuhan UI.
 
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:kongja/core/utils/country_code.dart';
 import 'package:flutter/material.dart';
@@ -22,6 +23,7 @@ import '../shared/talent_reviews_card.dart';
 
 import '../../core/services/auth_service.dart';
 import '../shared/session_billing.dart';
+import '../../core/services/chat_room_clock.dart';
 import '../../core/services/chat_service.dart';
 import '../../core/services/meet_booking_service.dart';
 import '../../core/services/talent_availability_service.dart';
@@ -36,6 +38,8 @@ import '../shared/video_session_screen.dart';
 import 'chat_screen.dart';
 import 'user_ui_shared.dart';
 import '../../core/services/favorite_service.dart';
+import '../../core/l10n/app_language.dart';
+import '../shared/skeleton.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({Key? key}) : super(key: key);
@@ -50,8 +54,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _didReadRouteArguments = false;
   bool _isLoadingTalentProfile = false;
   int _currentBalance = 0;
-  bool idVerified = false;
-  bool selfieVerified = false;
   StreamSubscription<TalentPresenceChange>? _presenceSub;
   ReceivedReviews _reviews = ReceivedReviews.empty;
   bool _isLoadingReviews = false;
@@ -59,7 +61,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// Set while the talent cannot take a new session (another user, meetup).
   String? _sessionBlockReason;
 
-  DemoUserHost get host => _host ?? demoUserHosts.first;
+  DemoUserHost get host => _host ?? emptyUserHost;
 
   @override
   void initState() {
@@ -101,8 +103,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             duration: const Duration(seconds: 2),
             content: Text(
               liked
-                  ? '${host.name} ditambahkan ke Favorites'
-                  : '${host.name} dihapus dari Favorites',
+                  ? tr(
+                      '${host.name} added to Favorites',
+                      '${host.name} ditambahkan ke Favorit',
+                    )
+                  : tr(
+                      '${host.name} removed from Favorites',
+                      '${host.name} dihapus dari Favorit',
+                    ),
             ),
           ),
         );
@@ -115,7 +123,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           content: Text(
             error is AuthServiceException
                 ? error.message
-                : 'Like belum tersimpan. Coba lagi.',
+                : tr(
+                    'The like was not saved. Please try again.',
+                    'Tanda suka belum tersimpan. Coba lagi.',
+                  ),
           ),
         ),
       );
@@ -238,7 +249,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
       setState(() => _isLoadingTalentProfile = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memuat profil talent: $error')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to load the talent profile: $error',
+              'Gagal memuat profil talent: $error',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -249,7 +267,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }) {
     final description = profile.bio.trim().isNotEmpty
         ? profile.bio.trim()
-        : fallbackHost?.description ?? 'Ready to connect';
+        : fallbackHost?.description ?? tr('Ready to connect', 'Siap terhubung');
     final tierLabel = _tierLabel(profile.level);
     final badges = _buildBadges(
       tierLabel: tierLabel,
@@ -295,7 +313,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       isOnline: profile.isOnline,
       location: location.isNotEmpty
           ? location
-          : (fallbackHost?.location ?? 'Unknown location'),
+          : (fallbackHost?.location ??
+                tr('Unknown location', 'Lokasi tidak diketahui')),
       biography: profile.bio.trim().isNotEmpty
           ? profile.bio.trim()
           : (fallbackHost?.biography ?? description),
@@ -331,7 +350,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _tierLabel(String level) {
     final normalized = level.trim();
     if (normalized.isEmpty) {
-      return 'Basic';
+      return tr('Basic', 'Dasar');
     }
     return _capitalize(normalized);
   }
@@ -344,7 +363,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   String _priceLabel(String serviceType) {
     final amount = _priceForService(serviceType, host.servicePrices);
-    return amount == null ? 'Harga belum diatur' : '🪙 $amount / jam';
+    return amount == null
+        ? tr('No price set yet', 'Harga belum diatur')
+        : tr('🪙 $amount / hour', '🪙 $amount / jam');
   }
 
   String _formatCoinBalance(int value) {
@@ -370,7 +391,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: 'Photo gallery',
+      barrierLabel: tr('Photo gallery', 'Galeri foto'),
       barrierColor: Colors.black.withValues(alpha: 0.94),
       pageBuilder: (context, _, __) {
         return StatefulBuilder(
@@ -444,6 +465,119 @@ class _ProfileScreenState extends State<ProfileScreen> {
     pageController.dispose();
   }
 
+  /// Before ordering a chat, checks for an open chat with this talent and
+  /// lets the user continue it or end it first.
+  Future<void> _startChatSession() async {
+    final talentAccountId = (_talentAccountId ?? host.accountId).trim();
+    ChatSessionSummary? open;
+    ChatRoomClock? clock;
+
+    if (talentAccountId.isNotEmpty) {
+      try {
+        await AppLoadingOverlay.of(context).run(() async {
+          final sessions = await ChatService.getChatSessions(
+            forceRefresh: true,
+          );
+          for (final session in sessions) {
+            if (session.counterpartAccountId != talentAccountId) {
+              continue;
+            }
+            final status = session.status.toLowerCase();
+            if (status == 'pending' ||
+                (status == 'confirmed' && session.isActiveNow)) {
+              open = session;
+              break;
+            }
+          }
+          if (open != null) {
+            await ChatService.refreshRoom(open!.roomId);
+            clock = ChatService.roomClock(open!.roomId).value;
+          }
+        }, message: tr('Checking sessions...', 'Memeriksa sesi...'));
+      } catch (_) {
+        // Could not check: carry on, the server still guards the order.
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    final openChat = open;
+    if (openChat == null || clock?.isClosed == true) {
+      await _showPaymentSheet('chat');
+      return;
+    }
+
+    final canFinish = clock?.canFinish == true;
+    final choice = await showDialog<OpenPackageChoice>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Chat still open', 'Obrolan masih berjalan')),
+        content: Text(
+          canFinish
+              ? tr(
+                  'You still have an open chat with ${host.name}. Continue it, or end it first and start a new paid session.',
+                  'Anda masih punya obrolan yang berjalan dengan ${host.name}. Lanjutkan obrolan itu, atau akhiri dulu lalu mulai sesi berbayar baru.',
+                )
+              : tr(
+                  'You still have an open chat with ${host.name}. Continue it first.',
+                  'Anda masih punya obrolan yang berjalan dengan ${host.name}. Lanjutkan obrolan itu dulu.',
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr('Cancel', 'Batal')),
+          ),
+          if (canFinish)
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(context, OpenPackageChoice.endAndStartNew),
+              child: Text(tr('End & start new', 'Akhiri & mulai baru')),
+            ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(context, OpenPackageChoice.continueSession),
+            child: Text(tr('Continue', 'Lanjutkan')),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) {
+      return;
+    }
+
+    if (choice == OpenPackageChoice.continueSession) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/chat-session'),
+          builder: (context) => ChatScreen(host: host, session: openChat),
+        ),
+      );
+      return;
+    }
+
+    try {
+      await AppLoadingOverlay.of(context).run(
+        () => ChatService.finishChat(openChat.roomId),
+        message: tr(
+          'Ending the previous session...',
+          'Mengakhiri sesi sebelumnya...',
+        ),
+      );
+    } on AuthServiceException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+      return;
+    }
+    if (mounted) {
+      await _showPaymentSheet('chat');
+    }
+  }
+
   /// Before showing a price, checks for a package with time left with this
   /// talent and lets the user continue it or finish it first.
   Future<void> _startMediaSession(String type) async {
@@ -457,7 +591,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           () => isVideo
               ? VideoSessionService.getVideoSessions(forceRefresh: true)
               : TelephoneSessionService.getSessions(forceRefresh: true),
-          message: 'Memeriksa sesi...',
+          message: tr('Checking sessions...', 'Memeriksa sesi...'),
         );
         open = findOpenPackage(sessions, talentAccountId);
       } catch (_) {
@@ -507,8 +641,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         () => isVideo
             ? VideoSessionService.endTransaction(roomId)
             : TelephoneSessionService.endTransaction(roomId),
-        message: 'Mengakhiri sesi sebelumnya...',
+        message: tr(
+          'Ending the previous session...',
+          'Mengakhiri sesi sebelumnya...',
+        ),
       );
+    } on NotEnoughCoinsException {
+      if (mounted) {
+        await showNotEnoughCoinsDialog(context);
+      }
     } on AuthServiceException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -519,7 +660,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal mengakhiri sesi: $error')),
+          SnackBar(
+            content: Text(
+              tr(
+                'Failed to end the session: $error',
+                'Gagal mengakhiri sesi: $error',
+              ),
+            ),
+          ),
         );
       }
       return;
@@ -530,14 +678,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _showPaymentSheet(String type) async {
+    // Always the real balance from the server, never a stale one.
+    await AppLoadingOverlay.of(context).run(
+      () => _loadWalletBalance(forceRefresh: true),
+      message: tr('Checking your balance...', 'Memeriksa saldo...'),
+    );
+    if (!mounted) {
+      return;
+    }
     final servicePrice = _priceForService(type, host.servicePrices);
+    final notEnoughCoins =
+        !UserWalletService.isFreeCoinMode &&
+        servicePrice != null &&
+        _currentBalance < servicePrice;
     final title = type == 'chat'
-        ? 'Start Chat'
+        ? tr('Start Chat', 'Mulai Obrolan')
         : type == 'voice'
-        ? 'Start Voice Call'
+        ? tr('Start Voice Call', 'Mulai Telepon')
         : type == 'video'
-        ? 'Start Video Call'
-        : 'Start Meet';
+        ? tr('Start Video Call', 'Mulai Panggilan video')
+        : tr('Start Meet', 'Mulai Pertemuan');
 
     await showModalBottomSheet<void>(
       context: context,
@@ -570,12 +730,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 8),
               Text(
                 type == 'chat'
-                    ? 'You will be charged based on the talent chat tier pricing'
+                    ? tr(
+                        'You will be charged based on the talent chat tier pricing',
+                        'Biaya mengikuti harga obrolan sesuai tingkat talent',
+                      )
                     : type == 'voice'
-                    ? 'You will be charged based on the talent voice tier pricing'
+                    ? tr(
+                        'You will be charged based on the talent voice tier pricing',
+                        'Biaya mengikuti harga telepon sesuai tingkat talent',
+                      )
                     : type == 'video'
-                    ? 'You will be charged based on the talent video tier pricing'
-                    : 'You will be charged based on the talent meet tier pricing',
+                    ? tr(
+                        'You will be charged based on the talent video tier pricing',
+                        'Biaya mengikuti harga panggilan video sesuai tingkat talent',
+                      )
+                    : tr(
+                        'You will be charged based on the talent meet tier pricing',
+                        'Biaya mengikuti harga pertemuan sesuai tingkat talent',
+                      ),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Color(0xFF817A74)),
               ),
@@ -591,8 +763,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 child: Column(
                   children: [
-                    const Text(
-                      'Current Balance',
+                    Text(
+                      tr('Current Balance', 'Saldo Saat Ini'),
                       style: TextStyle(color: Color(0xFF817A74)),
                     ),
                     const SizedBox(height: 4),
@@ -606,8 +778,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 12),
                     Text(
                       servicePrice == null
-                          ? 'Harga belum diatur'
-                          : 'Tarif: 🪙 $servicePrice / jam',
+                          ? tr('No price set yet', 'Harga belum diatur')
+                          : tr(
+                              'Rate: 🪙 $servicePrice / hour',
+                              'Tarif: 🪙 $servicePrice / jam',
+                            ),
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         color: userAmberDark,
@@ -617,209 +792,300 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () async {
-                    Navigator.pop(context);
-                    if (type == 'chat') {
-                      final talentAccountId =
-                          (_talentAccountId ?? host.accountId).trim();
-                      if (talentAccountId.isEmpty) {
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'ID talent tidak ditemukan. Coba buka ulang profil talent ini.',
-                            ),
+              if (notEnoughCoins) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFDECEC),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: Color(0xFFD54343),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          tr(
+                            'Not enough coins. You need 🪙 ${servicePrice - _currentBalance} more to start.',
+                            'Koin tidak cukup. Kamu butuh 🪙 ${servicePrice - _currentBalance} lagi untuk memulai.',
                           ),
-                        );
-                        return;
-                      }
-
-                      try {
-                        final session = await AppLoadingOverlay.of(this.context)
-                            .run(
-                              () => ChatService.createChatRoom(
-                                talentAccountId: talentAccountId,
-                              ),
-                              message: 'Membuat room chat...',
-                            );
-                        if (!mounted) {
-                          return;
-                        }
-
-                        await Navigator.push(
-                          this.context,
-                          MaterialPageRoute<void>(
-                            builder: (context) =>
-                                ChatScreen(host: host, session: session),
-                          ),
-                        );
-                      } on AuthServiceException catch (error) {
-                        if (!mounted) {
-                          return;
-                        }
-                        ScaffoldMessenger.of(
-                          this.context,
-                        ).showSnackBar(SnackBar(content: Text(error.message)));
-                      } catch (error) {
-                        if (!mounted) {
-                          return;
-                        }
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          SnackBar(
-                            content: Text('Gagal membuat room chat: $error'),
-                          ),
-                        );
-                      }
-                    } else if (type == 'voice') {
-                      final talentAccountId =
-                          (_talentAccountId ?? host.accountId).trim();
-                      if (talentAccountId.isEmpty) {
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'ID talent tidak ditemukan. Coba buka ulang profil talent ini.',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-
-                      try {
-                        final session = await AppLoadingOverlay.of(this.context)
-                            .run(
-                              () =>
-                                  TelephoneSessionService.createOrReuseSession(
-                                    talentAccountId: talentAccountId,
-                                  ),
-                              message: 'Membuat sesi telephone...',
-                            );
-                        if (!mounted) {
-                          return;
-                        }
-
-                        final peerName =
-                            session.counterpartName.trim().isNotEmpty
-                            ? session.counterpartName
-                            : host.name;
-                        final peerAvatar =
-                            session.counterpartAvatarUrl.trim().isNotEmpty
-                            ? session.counterpartAvatarUrl
-                            : host.imageUrl;
-
-                        await Navigator.push(
-                          this.context,
-                          MaterialPageRoute<void>(
-                            builder: (context) => TelephoneSessionScreen(
-                              roomId: session.roomId,
-                              fallbackPeerName: peerName,
-                              fallbackPeerAvatar: peerAvatar,
-                            ),
-                          ),
-                        );
-                      } on AuthServiceException catch (error) {
-                        if (!mounted) {
-                          return;
-                        }
-                        ScaffoldMessenger.of(
-                          this.context,
-                        ).showSnackBar(SnackBar(content: Text(error.message)));
-                      } catch (error) {
-                        if (!mounted) {
-                          return;
-                        }
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Gagal membuat sesi telephone: $error',
-                            ),
-                          ),
-                        );
-                      }
-                    } else if (type == 'video') {
-                      final talentAccountId =
-                          (_talentAccountId ?? host.accountId).trim();
-                      if (talentAccountId.isEmpty) {
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'ID talent tidak ditemukan. Coba buka ulang profil talent ini.',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-
-                      try {
-                        final session = await AppLoadingOverlay.of(this.context)
-                            .run(
-                              () => VideoSessionService.createSession(
-                                talentAccountId: talentAccountId,
-                              ),
-                              message: 'Membuat sesi video...',
-                            );
-                        if (!mounted) {
-                          return;
-                        }
-
-                        final peerName =
-                            session.counterpartName.trim().isNotEmpty
-                            ? session.counterpartName
-                            : host.name;
-                        final peerAvatar =
-                            session.counterpartAvatarUrl.trim().isNotEmpty
-                            ? session.counterpartAvatarUrl
-                            : host.imageUrl;
-
-                        await Navigator.push(
-                          this.context,
-                          MaterialPageRoute<void>(
-                            builder: (context) => VideoSessionScreen(
-                              roomId: session.roomId,
-                              fallbackPeerName: peerName,
-                              fallbackPeerAvatar: peerAvatar,
-                            ),
-                          ),
-                        );
-                      } on AuthServiceException catch (error) {
-                        if (!mounted) {
-                          return;
-                        }
-                        ScaffoldMessenger.of(
-                          this.context,
-                        ).showSnackBar(SnackBar(content: Text(error.message)));
-                      } catch (error) {
-                        if (!mounted) {
-                          return;
-                        }
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          SnackBar(
-                            content: Text('Gagal membuat sesi video: $error'),
-                          ),
-                        );
-                      }
-                    } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            '$title started with ${host.name} (${type.toLowerCase()})',
+                          style: const TextStyle(
+                            color: Color(0xFFB33636),
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      );
-                    }
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: userAmberDark,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(52),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
+                      ),
+                    ],
                   ),
-                  child: const Text('Confirm'),
                 ),
-              ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () async {
+                      Navigator.pop(context);
+                      await Navigator.pushNamed(this.context, '/topup');
+                      await _loadWalletBalance(forceRefresh: true);
+                    },
+                    icon: const Icon(Icons.add_circle_outline_rounded),
+                    label: Text(tr('Top Up Coins', 'Isi Ulang Koin')),
+                  ),
+                ),
+              ] else
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () async {
+                      Navigator.pop(context);
+                      if (type == 'chat') {
+                        final talentAccountId =
+                            (_talentAccountId ?? host.accountId).trim();
+                        if (talentAccountId.isEmpty) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                tr(
+                                  'Talent ID not found. Try opening this talent\'s profile again.',
+                                  'ID talent tidak ditemukan. Coba buka ulang profil talent ini.',
+                                ),
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+
+                        try {
+                          final session =
+                              await AppLoadingOverlay.of(this.context).run(
+                                () => ChatService.createChatRoom(
+                                  talentAccountId: talentAccountId,
+                                  expectedCoinAmount: servicePrice,
+                                ),
+                                message: tr(
+                                  'Creating the chat room...',
+                                  'Membuat ruang obrolan...',
+                                ),
+                              );
+                          if (!mounted) {
+                            return;
+                          }
+
+                          await Navigator.push(
+                            this.context,
+                            MaterialPageRoute<void>(
+                              builder: (context) =>
+                                  ChatScreen(host: host, session: session),
+                            ),
+                          );
+                        } on NotEnoughCoinsException {
+                          if (mounted) {
+                            await showNotEnoughCoinsDialog(this.context);
+                          }
+                        } on AuthServiceException catch (error) {
+                          if (!mounted) {
+                            return;
+                          }
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(content: Text(error.message)),
+                          );
+                        } catch (error) {
+                          if (!mounted) {
+                            return;
+                          }
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                tr(
+                                  'Failed to create the chat room: $error',
+                                  'Gagal membuat ruang obrolan: $error',
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                      } else if (type == 'voice') {
+                        final talentAccountId =
+                            (_talentAccountId ?? host.accountId).trim();
+                        if (talentAccountId.isEmpty) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                tr(
+                                  'Talent ID not found. Try opening this talent\'s profile again.',
+                                  'ID talent tidak ditemukan. Coba buka ulang profil talent ini.',
+                                ),
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+
+                        try {
+                          final session =
+                              await AppLoadingOverlay.of(this.context).run(
+                                () =>
+                                    TelephoneSessionService.createOrReuseSession(
+                                      talentAccountId: talentAccountId,
+                                    ),
+                                message: tr(
+                                  'Creating the call session...',
+                                  'Membuat sesi telepon...',
+                                ),
+                              );
+                          if (!mounted) {
+                            return;
+                          }
+
+                          final peerName =
+                              session.counterpartName.trim().isNotEmpty
+                              ? session.counterpartName
+                              : host.name;
+                          final peerAvatar =
+                              session.counterpartAvatarUrl.trim().isNotEmpty
+                              ? session.counterpartAvatarUrl
+                              : host.imageUrl;
+
+                          await Navigator.push(
+                            this.context,
+                            MaterialPageRoute<void>(
+                              builder: (context) => TelephoneSessionScreen(
+                                roomId: session.roomId,
+                                fallbackPeerName: peerName,
+                                fallbackPeerAvatar: peerAvatar,
+                              ),
+                            ),
+                          );
+                        } on NotEnoughCoinsException {
+                          if (mounted) {
+                            await showNotEnoughCoinsDialog(this.context);
+                          }
+                        } on AuthServiceException catch (error) {
+                          if (!mounted) {
+                            return;
+                          }
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(content: Text(error.message)),
+                          );
+                        } catch (error) {
+                          if (!mounted) {
+                            return;
+                          }
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                tr(
+                                  'Failed to create the call session: $error',
+                                  'Gagal membuat sesi telepon: $error',
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                      } else if (type == 'video') {
+                        final talentAccountId =
+                            (_talentAccountId ?? host.accountId).trim();
+                        if (talentAccountId.isEmpty) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                tr(
+                                  'Talent ID not found. Try opening this talent\'s profile again.',
+                                  'ID talent tidak ditemukan. Coba buka ulang profil talent ini.',
+                                ),
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+
+                        try {
+                          final session =
+                              await AppLoadingOverlay.of(this.context).run(
+                                () => VideoSessionService.createSession(
+                                  talentAccountId: talentAccountId,
+                                ),
+                                message: tr(
+                                  'Creating the video session...',
+                                  'Membuat sesi video...',
+                                ),
+                              );
+                          if (!mounted) {
+                            return;
+                          }
+
+                          final peerName =
+                              session.counterpartName.trim().isNotEmpty
+                              ? session.counterpartName
+                              : host.name;
+                          final peerAvatar =
+                              session.counterpartAvatarUrl.trim().isNotEmpty
+                              ? session.counterpartAvatarUrl
+                              : host.imageUrl;
+
+                          await Navigator.push(
+                            this.context,
+                            MaterialPageRoute<void>(
+                              builder: (context) => VideoSessionScreen(
+                                roomId: session.roomId,
+                                fallbackPeerName: peerName,
+                                fallbackPeerAvatar: peerAvatar,
+                              ),
+                            ),
+                          );
+                        } on NotEnoughCoinsException {
+                          if (mounted) {
+                            await showNotEnoughCoinsDialog(this.context);
+                          }
+                        } on AuthServiceException catch (error) {
+                          if (!mounted) {
+                            return;
+                          }
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(content: Text(error.message)),
+                          );
+                        } catch (error) {
+                          if (!mounted) {
+                            return;
+                          }
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                tr(
+                                  'Failed to create the video session: $error',
+                                  'Gagal membuat sesi video: $error',
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              tr(
+                                '$title started with ${host.name} (${type.toLowerCase()})',
+                                '$title dimulai dengan ${host.name} (${type.toLowerCase()})',
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: userAmberDark,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(52),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    child: Text(tr('Confirm', 'Konfirmasi')),
+                  ),
+                ),
             ],
           ),
         );
@@ -830,9 +1096,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _handleMeet() async {
     if (_isMeetLocked) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Fitur meet ditutup untuk talent Bronze. Talent harus naik ke tier Silver agar fitur meet bisa diakses.',
+            tr(
+              'Meetups are closed for Bronze talents. The talent must reach the Silver tier to unlock meetups.',
+              'Fitur pertemuan ditutup untuk talent Bronze. Talent harus naik ke tingkat Silver agar fitur pertemuan bisa diakses.',
+            ),
           ),
         ),
       );
@@ -847,7 +1116,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         hostName: host.name,
         talentAccountId: (_talentAccountId ?? host.accountId).trim(),
         hostLocation: host.location,
-        verificationBypassed: !idVerified || !selfieVerified,
       ),
     );
 
@@ -862,15 +1130,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       builder: (context) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('Schedule Request Sent'),
-        content: const Text(
-          'Your schedule request has been sent to the talent. Please wait for their response to see whether they accept or decline it.',
+        title: Text(tr('Schedule Request Sent', 'Permintaan Jadwal Terkirim')),
+        content: Text(
+          tr(
+            'Your schedule request has been sent to the talent. Please wait for their response to see whether they accept or decline it.',
+            'Permintaan jadwalmu sudah dikirim ke talent. Tunggu jawabannya untuk tahu diterima atau ditolak.',
+          ),
         ),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(context),
             style: FilledButton.styleFrom(backgroundColor: userAmberDark),
-            child: const Text('OK'),
+            child: Text(tr('OK', 'Oke')),
           ),
         ],
       ),
@@ -890,10 +1161,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
+                    Colors.black.withValues(alpha: 0.25),
                     Colors.transparent,
-                    Colors.black.withValues(alpha: 0.45),
+                    Colors.black.withValues(alpha: 0.55),
                     const Color(0xFF171717),
                   ],
+                  stops: const [0, 0.22, 0.5, 0.78],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                 ),
@@ -948,142 +1221,112 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(24, 40, 24, 32),
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(height: 160),
-                        if (_isLoadingTalentProfile)
-                          const Padding(
-                            padding: EdgeInsets.only(bottom: 16),
-                            child: LinearProgressIndicator(minHeight: 3),
-                          ),
+                        // The name sits just below the photo's main part on
+                        // every phone; the buttons below stay where they were.
+                        SizedBox(
+                          height: (MediaQuery.sizeOf(context).height * 0.22)
+                              .clamp(120.0, 220.0),
+                        ),
                         if (_sessionBlockReason != null)
                           _SessionBusyBanner(message: _sessionBlockReason!),
                         Text(
                           host.age > 0
                               ? '${host.name}, ${host.age}'
                               : host.name,
-                          style: const TextStyle(
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
                             color: Colors.white,
-                            fontSize: 40,
-                            fontWeight: FontWeight.w700,
+                            fontSize: _nameFontSize(host.name),
+                            fontWeight: FontWeight.w800,
+                            height: 1.15,
+                            shadows: _textShadow,
                           ),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           host.description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 18,
+                            color: Color(0xFFF1ECE6),
+                            fontSize: 16,
+                            height: 1.4,
+                            shadows: _textShadow,
                           ),
                         ),
+                        // Loading below the name, so the name never jumps.
+                        if (_isLoadingTalentProfile)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 12),
+                            child: SkeletonLines(lines: 2, dark: true),
+                          ),
                         const SizedBox(height: 16),
-                        if (host.languages.isNotEmpty) ...[
-                          const Text(
-                            'Languages',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: host.languages
-                                .map(
-                                  (language) => Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.12,
-                                      ),
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.14,
-                                        ),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      language,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: host.badges
-                              .map(
-                                (badge) => Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.16),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    badge,
-                                    style: const TextStyle(color: Colors.white),
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                        ),
-                        if (host.biography.trim().isNotEmpty) ...[
-                          const SizedBox(height: 18),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.10),
-                              ),
-                            ),
+                        if (host.languages.isNotEmpty ||
+                            host.badges.isNotEmpty ||
+                            host.biography.trim().isNotEmpty)
+                          _FrostedPanel(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Biography',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 16,
+                                if (host.languages.isNotEmpty) ...[
+                                  _panelLabel(
+                                    Icons.translate_rounded,
+                                    tr('Languages', 'Bahasa'),
                                   ),
-                                ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  host.biography,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 15,
-                                    height: 1.6,
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      for (final language in host.languages)
+                                        _InfoChip(label: language),
+                                    ],
                                   ),
-                                ),
+                                ],
+                                if (host.badges.isNotEmpty) ...[
+                                  if (host.languages.isNotEmpty)
+                                    const SizedBox(height: 14),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      for (final badge in host.badges)
+                                        _InfoChip(label: badge, accent: true),
+                                    ],
+                                  ),
+                                ],
+                                if (host.biography.trim().isNotEmpty) ...[
+                                  if (host.languages.isNotEmpty ||
+                                      host.badges.isNotEmpty)
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        vertical: 14,
+                                      ),
+                                      child: Divider(
+                                        height: 1,
+                                        color: Color(0x33FFFFFF),
+                                      ),
+                                    ),
+                                  _panelLabel(
+                                    Icons.person_outline_rounded,
+                                    tr('Biography', 'Biografi'),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _ExpandableText(text: host.biography.trim()),
+                                ],
                               ],
                             ),
                           ),
-                        ],
                         const SizedBox(height: 18),
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton(
-                            onPressed: () => _showPaymentSheet('chat'),
+                            onPressed: _startChatSession,
                             style: FilledButton.styleFrom(
                               backgroundColor: const Color(0xFFCA6C34),
                               foregroundColor: Colors.white,
@@ -1095,8 +1338,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             child: Text(
                               _priceForService('chat', host.servicePrices) ==
                                       null
-                                  ? 'Chat Now'
-                                  : 'Chat Now • ${_priceLabel('chat')}',
+                                  ? tr('Chat Now', 'Obrolan Sekarang')
+                                  : tr(
+                                      'Chat Now • ${_priceLabel('chat')}',
+                                      'Obrolan Sekarang • ${_priceLabel('chat')}',
+                                    ),
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
@@ -1122,8 +1368,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     color: Colors.white,
                                   ),
                                   const SizedBox(width: 8),
-                                  const Text(
-                                    'Photos',
+                                  Text(
+                                    tr('Photos', 'Foto'),
                                     style: TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.w700,
@@ -1132,7 +1378,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                   const Spacer(),
                                   Text(
-                                    '${host.portfolio.length} photos',
+                                    tr(
+                                      '${host.portfolio.length} photos',
+                                      '${host.portfolio.length} foto',
+                                    ),
                                     style: const TextStyle(
                                       color: Colors.white70,
                                       fontSize: 13,
@@ -1199,7 +1448,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 aspectRatio: 0.78,
                                 child: _actionCard(
                                   Icons.call_rounded,
-                                  'Voice',
+                                  tr('Voice', 'Telepon'),
                                   _priceLabel('voice'),
                                   const Color(0xFF31B56A),
                                   () => _startMediaSession('voice'),
@@ -1225,16 +1474,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 aspectRatio: 0.78,
                                 child: _actionCard(
                                   Icons.location_on_rounded,
-                                  'Meet',
+                                  tr('Meet', 'Pertemuan'),
                                   _isMeetLocked
-                                      ? 'Silver tier only'
+                                      ? tr(
+                                          'Silver tier only',
+                                          'Khusus tingkat Silver',
+                                        )
                                       : _priceLabel('meet'),
                                   const Color(0xFFCA6C34),
                                   _handleMeet,
-                                  showWarning:
-                                      _isMeetLocked ||
-                                      !idVerified ||
-                                      !selfieVerified,
+                                  showWarning: _isMeetLocked,
                                   disabled: _isMeetLocked,
                                 ),
                               ),
@@ -1257,6 +1506,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
   }
+
+  /// Long names get smaller letters, so most fit on one or two lines.
+  double _nameFontSize(String name) {
+    final length = name.trim().length;
+    if (length <= 14) {
+      return 34;
+    }
+    if (length <= 22) {
+      return 29;
+    }
+    return 25;
+  }
+
+  Widget _panelLabel(IconData icon, String text) => Row(
+    children: [
+      Icon(icon, size: 16, color: const Color(0xFFF3C892)),
+      const SizedBox(width: 6),
+      Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+          fontSize: 15,
+        ),
+      ),
+    ],
+  );
 
   Widget _glassButton(
     IconData icon,
@@ -1418,8 +1694,8 @@ class _SessionBusyBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Sedang sesi',
+                Text(
+                  tr('In a session', 'Sedang sesi'),
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
@@ -1444,33 +1720,31 @@ class _MeetOfflineSheet extends StatefulWidget {
     required this.hostName,
     required this.talentAccountId,
     required this.hostLocation,
-    required this.verificationBypassed,
   });
 
   final String hostName;
   final String talentAccountId;
   final String hostLocation;
-  final bool verificationBypassed;
 
   @override
   State<_MeetOfflineSheet> createState() => _MeetOfflineSheetState();
 }
 
 class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
-  static const List<String> _eventTypes = ['Casual Event', 'Formal Event'];
-  static const List<String> _weekdayLabels = [
-    'Sun',
-    'Mon',
-    'Tue',
-    'Wed',
-    'Thu',
-    'Fri',
-    'Sat',
+  static const List<String> _eventTypes = [
+    'Date',
+    'Kondangan',
+    'Acara Keluarga',
+    'Reuni',
+    'Other',
   ];
+  static List<String> get _weekdayLabels => weekdayNamesShortSundayFirst;
 
   final TextEditingController _meetingAddressController =
       TextEditingController();
   final TextEditingController _landmarkController = TextEditingController();
+  final TextEditingController _dressCodeController = TextEditingController();
+  final TextEditingController _mapsUrlController = TextEditingController();
 
   String _selectedEventType = _eventTypes.first;
   late DateTime _selectedDate;
@@ -1479,6 +1753,7 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
   int? _selectedDuration;
   bool _isLoadingAvailability = false;
   bool _isSubmitting = false;
+  bool _noPickupAccepted = false;
   // Hours to coins. Null until loaded.
   Map<int, int>? _prices;
 
@@ -1561,6 +1836,8 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
   void dispose() {
     _meetingAddressController.dispose();
     _landmarkController.dispose();
+    _dressCodeController.dispose();
+    _mapsUrlController.dispose();
     super.dispose();
   }
 
@@ -1612,7 +1889,9 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
     ];
   }
 
-  DateTime get _firstBookableDate => normalizeDemoDate(DateTime.now());
+  /// Booked at the latest the day before (H-1): never on the day itself.
+  DateTime get _firstBookableDate =>
+      normalizeDemoDate(DateTime.now().add(const Duration(days: 1)));
 
   DateTime get _lastBookableDate =>
       normalizeDemoDate(DateTime.now().add(const Duration(days: 90)));
@@ -1702,14 +1981,31 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
   }
 
   Future<void> _confirmRequest() async {
+    if (!_noPickupAccepted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Please confirm that the talent will come to the meeting point by themselves.',
+              'Pastikan talent datang sendiri ke titik temu.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
     if (_meetingAddressController.text.trim().isEmpty ||
         _landmarkController.text.trim().isEmpty ||
         _selectedStartHour == null ||
         _selectedDuration == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Please complete the event type, address, landmark, date, time, and duration first.',
+            tr(
+              'Please complete the event type, address, landmark, date, time, and duration first.',
+              'Lengkapi dulu jenis acara, alamat, patokan, tanggal, jam dan durasi.',
+            ),
           ),
         ),
       );
@@ -1722,9 +2018,12 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
       date: _selectedDate,
     )) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'This date is unavailable because the talent is on holiday or another user has already booked it. Please choose a different date.',
+            tr(
+              'This date is unavailable because the talent is on holiday or another user has already booked it. Please choose a different date.',
+              'Tanggal ini tidak tersedia karena talent sedang libur atau sudah dipesan pengguna lain. Silakan pilih tanggal lain.',
+            ),
           ),
         ),
       );
@@ -1732,12 +2031,33 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
     }
 
     setState(() => _isSubmitting = true);
+    // Real balance check before booking: the server holds the coins at once.
+    try {
+      final balance = await UserWalletService.getAvailableCoinBalance(
+        forceRefresh: true,
+      );
+      if (!UserWalletService.isFreeCoinMode &&
+          balance < _prices![_selectedDuration!]!) {
+        if (mounted) {
+          setState(() => _isSubmitting = false);
+          await showNotEnoughCoinsDialog(context);
+        }
+        return;
+      }
+    } catch (_) {
+      // Could not read the balance: the server still refuses if it is short.
+    }
+    if (!mounted) {
+      return;
+    }
     try {
       final request = await MeetBookingService.create(
         talentAccountId: widget.talentAccountId,
         eventType: _selectedEventType,
         meetingAddress: _meetingAddressController.text.trim(),
         landmark: _landmarkController.text.trim(),
+        dressCode: _dressCodeController.text.trim(),
+        mapsUrl: _mapsUrlController.text.trim(),
         date: _selectedDate,
         startHour: _selectedStartHour!,
         durationHours: _selectedDuration!,
@@ -1748,6 +2068,11 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
       } else {
         demoScheduleStore.addRequest(request);
       }
+    } on NotEnoughCoinsException {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+        await showNotEnoughCoinsDialog(context);
+      }
     } catch (error) {
       if (!mounted) {
         return;
@@ -1757,16 +2082,19 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Booking failed'),
+          title: Text(tr('Booking failed', 'Pemesanan gagal')),
           content: Text(
             error is AuthServiceException
                 ? error.message
-                : 'Could not reach the server. Please check My Schedule before trying again.',
+                : tr(
+                    'Could not reach the server. Please check My Schedule before trying again.',
+                    'Server tidak bisa dihubungi. Cek Jadwal Saya dulu sebelum mencoba lagi.',
+                  ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('OK'),
+              child: Text(tr('OK', 'Oke')),
             ),
           ],
         ),
@@ -1833,8 +2161,8 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Meet Offline',
+                                  Text(
+                                    tr('Meet Offline', 'Pertemuan Luring'),
                                     style: TextStyle(
                                       fontSize: 24,
                                       fontWeight: FontWeight.w800,
@@ -1843,7 +2171,10 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'Book a date with ${widget.hostName}',
+                                    tr(
+                                      'Book a date with ${widget.hostName}',
+                                      'Atur jadwal bertemu dengan ${widget.hostName}',
+                                    ),
                                     style: const TextStyle(
                                       color: Color(0xFF7D6F64),
                                     ),
@@ -1857,48 +2188,14 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                             ),
                           ],
                         ),
-                        if (widget.verificationBypassed) ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFF1E3),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: const Color(0xFFFFD3AA),
-                              ),
-                            ),
-                            child: const Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  Icons.info_outline_rounded,
-                                  color: userAmberDark,
-                                  size: 18,
-                                ),
-                                SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Demo mode is active. ID and selfie verification are temporarily bypassed so you can preview the full meet request flow.',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: userAmberDark,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
                         if (_isLoadingAvailability) ...[
                           const SizedBox(height: 12),
-                          const LinearProgressIndicator(minHeight: 3),
+                          const SkeletonLines(lines: 2),
                         ],
                         const SizedBox(height: 18),
                         _sheetSectionTitle(
                           Icons.auto_awesome_rounded,
-                          'Event Type',
+                          tr('Event Type', 'Jenis Acara'),
                         ),
                         const SizedBox(height: 10),
                         Container(
@@ -1918,7 +2215,7 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                                     (type) => DropdownMenuItem<String>(
                                       value: type,
                                       child: Text(
-                                        type,
+                                        eventTypeLabel(type),
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -1938,26 +2235,93 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                         const SizedBox(height: 18),
                         _sheetSectionTitle(
                           Icons.location_on_outlined,
-                          'Meeting Location',
+                          tr('Meeting Location', 'Lokasi Bertemu'),
                         ),
                         const SizedBox(height: 10),
                         _sheetField(
                           controller: _meetingAddressController,
-                          label: 'Meeting address',
-                          hint: 'Enter the full address for the meetup',
+                          label: tr('Meeting address', 'Alamat pertemuan'),
+                          hint: tr(
+                            'Enter the full address for the meetup',
+                            'Masukkan alamat lengkap untuk pertemuan',
+                          ),
                           maxLines: 2,
                         ),
                         const SizedBox(height: 12),
                         _sheetField(
                           controller: _landmarkController,
-                          label: 'Landmark',
-                          hint:
-                              'Example: main lobby entrance or next to the coffee shop',
+                          label: tr('Landmark', 'Patokan'),
+                          hint: tr(
+                            'Example: main lobby entrance or next to the coffee shop',
+                            'Contoh: pintu masuk lobi utama atau di samping kedai kopi',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _sheetField(
+                          controller: _mapsUrlController,
+                          label: tr(
+                            'Map link (optional)',
+                            'Tautan peta (opsional)',
+                          ),
+                          hint: tr(
+                            'Paste a Google Maps link to the meeting point',
+                            'Tempel tautan Google Maps ke titik temu',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _sheetField(
+                          controller: _dressCodeController,
+                          label: tr(
+                            'Dress code / other requirements (optional)',
+                            'Kode berpakaian / permintaan lain (opsional)',
+                          ),
+                          hint: tr(
+                            'Example: batik, dark colors, smart casual, or anything else. The talent may decline.',
+                            'Contoh: batik, warna gelap, kasual rapi, atau lainnya. Talent boleh menolak.',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF4E5),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFF2D4A8)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                tr(
+                                  'Choose a public meeting point or the event venue, such as a cafe, restaurant, or the wedding hall. You may not pick the talent up: the talent travels to the meeting point by themselves.',
+                                  'Pilih titik temu di tempat umum atau lokasi acara, misalnya kafe, restoran, atau gedung resepsi. Kamu tidak boleh menjemput talent: talent datang sendiri ke titik temu.',
+                                ),
+                                style: TextStyle(fontSize: 12, height: 1.4),
+                              ),
+                              CheckboxListTile(
+                                value: _noPickupAccepted,
+                                onChanged: (value) => setState(
+                                  () => _noPickupAccepted = value ?? false,
+                                ),
+                                contentPadding: EdgeInsets.zero,
+                                controlAffinity:
+                                    ListTileControlAffinity.leading,
+                                dense: true,
+                                title: Text(
+                                  tr(
+                                    'I understand and will not pick the talent up.',
+                                    'Saya mengerti dan tidak akan menjemput talent.',
+                                  ),
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 18),
                         _sheetSectionTitle(
                           Icons.calendar_today_rounded,
-                          'Meeting Calendar',
+                          tr('Meeting Calendar', 'Kalender Pertemuan'),
                         ),
                         const SizedBox(height: 10),
                         Container(
@@ -2017,15 +2381,15 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                                 children: [
                                   _calendarLegend(
                                     const Color(0xFFCA6C34),
-                                    'Selected',
+                                    tr('Selected', 'Dipilih'),
                                   ),
                                   _calendarLegend(
                                     const Color(0xFFE34A57),
-                                    'Holiday',
+                                    tr('Holiday', 'Libur'),
                                   ),
                                   _calendarLegend(
                                     const Color(0xFFB0B7C3),
-                                    'Booked',
+                                    tr('Booked', 'Sudah dipesan'),
                                   ),
                                 ],
                               ),
@@ -2071,11 +2435,14 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                         const SizedBox(height: 18),
                         _sheetSectionTitle(
                           Icons.schedule_rounded,
-                          'Meeting Time',
+                          tr('Meeting Time', 'Waktu Pertemuan'),
                         ),
                         const SizedBox(height: 8),
-                        const Text(
-                          'Duration rules: the minimum is 3 hours. If you choose a start time after 01:00 PM, the maximum duration is 4 hours. If you choose 01:00 PM or earlier, the duration can be 3 to 8 hours.',
+                        Text(
+                          tr(
+                            'Duration rules: the minimum is 3 hours. If you choose a start time after 01:00 PM, the maximum duration is 4 hours. If you choose 01:00 PM or earlier, the duration can be 3 to 8 hours.',
+                            'Aturan durasi: minimal 3 jam. Jika jam mulai setelah 13.00, durasi maksimal 4 jam. Jika jam mulai 13.00 atau lebih awal, durasi bisa 3 sampai 8 jam.',
+                          ),
                           style: TextStyle(
                             fontSize: 12,
                             color: Color(0xFF7D6F64),
@@ -2095,8 +2462,14 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                                     hostName: widget.hostName,
                                     date: _selectedDate,
                                   )
-                                  ? 'This date has been marked as a holiday by the talent and cannot be selected.'
-                                  : 'This date has already been booked by another user. A talent can only take one booking per date unless that booking is cancelled by the talent.',
+                                  ? tr(
+                                      'This date has been marked as a holiday by the talent and cannot be selected.',
+                                      'Tanggal ini ditandai libur oleh talent dan tidak bisa dipilih.',
+                                    )
+                                  : tr(
+                                      'This date has already been booked by another user. A talent can only take one booking per date unless that booking is cancelled by the talent.',
+                                      'Tanggal ini sudah dipesan pengguna lain. Talent hanya bisa menerima satu pemesanan per tanggal, kecuali pemesanan itu dibatalkan oleh talent.',
+                                    ),
                               style: TextStyle(
                                 color: userAmberDark,
                                 fontWeight: FontWeight.w600,
@@ -2123,7 +2496,10 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                                 .toList(),
                           ),
                         const SizedBox(height: 16),
-                        _sheetSectionTitle(Icons.timelapse_rounded, 'Duration'),
+                        _sheetSectionTitle(
+                          Icons.timelapse_rounded,
+                          tr('Duration', 'Durasi'),
+                        ),
                         const SizedBox(height: 10),
                         Wrap(
                           spacing: 10,
@@ -2131,7 +2507,7 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                           children: availableDurations
                               .map(
                                 (duration) => _choiceChip(
-                                  label: '$duration jam',
+                                  label: tr('$duration hours', '$duration jam'),
                                   selected: _selectedDuration == duration,
                                   onTap: () => setState(
                                     () => _selectedDuration = duration,
@@ -2146,13 +2522,19 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                               forceRefresh: true,
                             ),
                             icon: const Icon(Icons.refresh_rounded),
-                            label: const Text(
-                              'Could not load schedule and prices. Try again',
+                            label: Text(
+                              tr(
+                                'Could not load schedule and prices. Try again',
+                                'Jadwal dan harga gagal dimuat. Coba lagi',
+                              ),
                             ),
                           )
                         else if (_prices?.isEmpty ?? false)
-                          const Text(
-                            'This talent has no meet price yet, so they cannot be booked.',
+                          Text(
+                            tr(
+                              'This talent has no meet price yet, so they cannot be booked.',
+                              'Talent ini belum punya harga pertemuan, jadi belum bisa dipesan.',
+                            ),
                           ),
                         if (_selectedStartHour != null &&
                             _selectedDuration != null) ...[
@@ -2168,8 +2550,8 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Request Summary',
+                                Text(
+                                  tr('Request Summary', 'Ringkasan Permintaan'),
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
@@ -2177,26 +2559,38 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                                   ),
                                 ),
                                 const SizedBox(height: 10),
-                                _summaryRow('Event', _selectedEventType),
                                 _summaryRow(
-                                  'Date',
+                                  tr('Event', 'Acara'),
+                                  eventTypeLabel(_selectedEventType),
+                                ),
+                                _summaryRow(
+                                  tr('Date', 'Tanggal'),
                                   formatDemoDate(_selectedDate),
                                 ),
                                 _summaryRow(
-                                  'Time',
+                                  tr('Time', 'Jam'),
                                   '${formatDemoHour(_selectedStartHour!)} - ${formatDemoHour(_selectedStartHour! + _selectedDuration!)}',
                                 ),
                                 _summaryRow(
-                                  'Duration',
-                                  '$_selectedDuration hours',
+                                  tr('Duration', 'Durasi'),
+                                  tr(
+                                    '$_selectedDuration hours',
+                                    '$_selectedDuration jam',
+                                  ),
                                 ),
                                 _summaryRow(
-                                  'Price',
-                                  '🪙 ${_prices![_selectedDuration!]} coins',
+                                  tr('Price', 'Harga'),
+                                  tr(
+                                    '🪙 ${_prices![_selectedDuration!]} coins',
+                                    '🪙 ${_prices![_selectedDuration!]} koin',
+                                  ),
                                 ),
                                 const SizedBox(height: 8),
-                                const Text(
-                                  'Coins are held when you send this request. You get them all back if the talent declines or does not answer within 24 hours, or if an accepted booking is cancelled by H-1. After that, they go to the talent when you or the talent tap Selesai once the booked time is over, or automatically at 00:00 the next day. If something goes wrong, tap Laporkan masalah before 00:00 the next day and the coins stay on hold until an admin decides. Times are in WIB.',
+                                Text(
+                                  tr(
+                                    'Coins are held when you send this request. You get them all back if the talent declines or does not answer within 1 hour, or if an accepted booking is cancelled more than 2 hours before it starts. If you cancel less than 2 hours before the start, all the coins go to the talent, who may already be on the way (if the talent cancels, you always get them back). Otherwise, they go to the talent when you or the talent tap Finish once the booked time is over, or automatically at 00:00 the next day. If something goes wrong, tap Report a problem before 00:00 the next day and the coins stay on hold until an admin decides. Times are in WIB.',
+                                    'Koin ditahan saat kamu mengirim permintaan ini. Koin kembali penuh jika talent menolak atau tidak menjawab dalam 1 jam, atau jika pemesanan yang sudah diterima dibatalkan lebih dari 2 jam sebelum mulai. Jika kamu membatalkan kurang dari 2 jam sebelum mulai, semua koin masuk ke talent yang mungkin sudah dalam perjalanan (jika talent yang membatalkan, koin selalu kembali). Selain itu, koin masuk ke talent saat kamu atau talent menekan Selesai setelah waktu pertemuan berakhir, atau otomatis pukul 00.00 keesokan harinya. Jika ada masalah, tekan Laporkan masalah sebelum pukul 00.00 keesokan harinya dan koin tetap ditahan sampai admin memutuskan. Waktu dalam WIB.',
+                                  ),
                                   style: TextStyle(fontSize: 12, height: 1.4),
                                 ),
                               ],
@@ -2216,8 +2610,11 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                                 borderRadius: BorderRadius.circular(18),
                               ),
                             ),
-                            child: const Text(
-                              'Confirm Meet Request',
+                            child: Text(
+                              tr(
+                                'Confirm Meet Request',
+                                'Konfirmasi Permintaan Pertemuan',
+                              ),
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
@@ -2425,20 +2822,7 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
   }
 
   String _monthLabel(DateTime month) {
-    const monthNames = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
+    final monthNames = monthNamesFull;
     return '${monthNames[month.month - 1]} ${month.year}';
   }
 }
@@ -2474,6 +2858,128 @@ class _CalendarStatusDot extends StatelessWidget {
       width: 6,
       height: 6,
       decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+}
+
+const List<Shadow> _textShadow = [
+  Shadow(color: Color(0x99000000), blurRadius: 12, offset: Offset(0, 2)),
+];
+
+/// Dark frosted glass: the photo shows through blurred, and text on it stays
+/// readable on any photo, bright or dark.
+class _FrostedPanel extends StatelessWidget {
+  const _FrostedPanel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E1A17).withValues(alpha: 0.62),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// A language or badge: solid enough to read, never see-through.
+class _InfoChip extends StatelessWidget {
+  const _InfoChip({required this.label, this.accent = false});
+
+  final String label;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: accent
+            ? const Color(0xFFCA6C34).withValues(alpha: 0.9)
+            : const Color(0xFFF4E7D4),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: accent ? Colors.white : const Color(0xFF5A3A24),
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+/// A long biography shows 4 lines first, with "Read more".
+class _ExpandableText extends StatefulWidget {
+  const _ExpandableText({required this.text});
+
+  final String text;
+
+  @override
+  State<_ExpandableText> createState() => _ExpandableTextState();
+}
+
+class _ExpandableTextState extends State<_ExpandableText> {
+  static const int _lines = 4;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(
+      color: Color(0xFFEDE6DE),
+      fontSize: 15,
+      height: 1.6,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          maxLines: _lines,
+          textDirection: Directionality.of(context),
+        )..layout(maxWidth: constraints.maxWidth);
+        final isLong = painter.didExceedMaxLines;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.text,
+              style: style,
+              maxLines: _expanded ? null : _lines,
+              overflow: _expanded ? null : TextOverflow.ellipsis,
+            ),
+            if (isLong)
+              GestureDetector(
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    _expanded
+                        ? tr('Show less', 'Tampilkan lebih sedikit')
+                        : tr('Read more', 'Baca selengkapnya'),
+                    style: const TextStyle(
+                      color: Color(0xFFF3C892),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

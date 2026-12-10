@@ -14,6 +14,6 @@ void main() {
     await tester.pumpWidget(const MyApp(initialRoute: '/topup'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Top Up Coins'), findsOneWidget);
+    expect(find.text('Isi Ulang Koin'), findsOneWidget);
   });
 }

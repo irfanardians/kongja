@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../config/api_config.dart';
 import 'api_client.dart';
 import 'auth_service.dart';
+import '../l10n/app_language.dart';
 
 /// A finished, paid session the signed-in account has not reviewed yet,
 /// with the other person: a talent for a user, a user for a talent. Each
@@ -40,7 +41,7 @@ class ReadyToReview {
     sessionType: json['session_type']?.toString() ?? '',
     displayName: json['display_name']?.toString().trim().isNotEmpty == true
         ? json['display_name'].toString().trim()
-        : 'Tanpa nama',
+        : tr('Anonymous', 'Tanpa nama'),
     avatarUrl: ApiConfig.resolveExternalUrl(
       json['avatar_url']?.toString() ?? '',
     ),
@@ -55,32 +56,34 @@ class ReadyToReview {
 
   /// "Chat & Telepon selesai"
   String get sessionLabel {
-    const names = {
-      'chat': 'Chat',
-      'telephone': 'Telepon',
-      'video': 'Video call',
-      'meet': 'Meet',
+    final names = {
+      'chat': tr('Chat', 'Obrolan'),
+      'telephone': tr('Phone call', 'Telepon'),
+      'video': tr('Video call', 'Panggilan video'),
+      'meet': tr('Meetup', 'Pertemuan'),
     };
     final labels = [for (final service in services) names[service] ?? service];
-    return labels.isEmpty ? 'Sesi selesai' : '${labels.join(' & ')} selesai';
+    return labels.isEmpty
+        ? tr('Session finished', 'Sesi selesai')
+        : tr('${labels.join(' & ')} finished', '${labels.join(' & ')} selesai');
   }
 
   /// "Selesai hari ini", "Selesai kemarin" or "Selesai 3 hari lalu".
   String dateLabel({DateTime? now}) {
     final finishedAt = lastFinishedAt;
     if (finishedAt == null) {
-      return 'Selesai';
+      return tr('Finished', 'Selesai');
     }
     DateTime day(DateTime value) =>
         DateTime(value.year, value.month, value.day);
     final days = day(now ?? DateTime.now()).difference(day(finishedAt)).inDays;
     if (days <= 0) {
-      return 'Selesai hari ini';
+      return tr('Finished today', 'Selesai hari ini');
     }
     if (days == 1) {
-      return 'Selesai kemarin';
+      return tr('Finished yesterday', 'Selesai kemarin');
     }
-    return 'Selesai $days hari lalu';
+    return tr('Finished $days days ago', 'Selesai $days hari lalu');
   }
 }
 
@@ -115,18 +118,18 @@ class ReceivedReview {
         DateTime(value.year, value.month, value.day);
     final days = day(now ?? DateTime.now()).difference(day(at)).inDays;
     if (days <= 0) {
-      return 'Hari ini';
+      return tr('Today', 'Hari ini');
     }
     if (days == 1) {
-      return 'Kemarin';
+      return tr('Yesterday', 'Kemarin');
     }
     if (days < 7) {
-      return '$days hari lalu';
+      return tr('$days days ago', '$days hari lalu');
     }
     if (days < 30) {
-      return '${days ~/ 7} minggu lalu';
+      return tr('${days ~/ 7} weeks ago', '${days ~/ 7} minggu lalu');
     }
-    return '${days ~/ 30} bulan lalu';
+    return tr('${days ~/ 30} months ago', '${days ~/ 30} bulan lalu');
   }
 }
 
@@ -194,7 +197,7 @@ class ReviewService {
   static Future<ReceivedReviews> getReceivedReviews() async {
     final data = _dataFrom(
       await ApiClient.get('/reviews/received'),
-      'Gagal memuat review',
+      tr('Failed to load the review', 'Gagal memuat ulasan'),
     );
     return data is Map<String, dynamic>
         ? ReceivedReviews.fromJson(data)
@@ -206,7 +209,10 @@ class ReviewService {
     String talentAccountId,
   ) async {
     final response = await ApiClient.get('/talents/$talentAccountId/reviews');
-    final data = _dataFrom(response, 'Gagal memuat ulasan talent');
+    final data = _dataFrom(
+      response,
+      tr('Failed to load talent reviews', 'Gagal memuat ulasan talent'),
+    );
     Map<String, dynamic> meta = const {};
     try {
       final decoded = jsonDecode(response.body);
@@ -259,7 +265,7 @@ class ReviewService {
   static Future<List<ReadyToReview>> getReadyToReview() async {
     final data = _dataFrom(
       await ApiClient.get('/reviews/ready'),
-      'Gagal memuat daftar review',
+      tr('Failed to load the review list', 'Gagal memuat daftar ulasan'),
     );
     return [
       for (final item in (data as List? ?? const []))
@@ -314,7 +320,7 @@ class ReviewService {
         // postJson sends no token unless asked; reviews need the login.
         authorized: true,
       ),
-      'Gagal mengirim review',
+      tr('Failed to send the review', 'Gagal mengirim ulasan'),
     );
   }
 

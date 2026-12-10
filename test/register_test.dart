@@ -86,7 +86,7 @@ void main() {
     expect((await register(created(sent: false))).title, 'Akun Sudah Dibuat');
     expect(
       (await register(created(required: false))).title,
-      'Register Berhasil',
+      'Pendaftaran Berhasil',
     );
     await expectLater(
       register(http.Response('{"message":"Email is already registered"}', 400)),
@@ -233,7 +233,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('Verifikasi Email Dikirim'), findsOneWidget);
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Oke'));
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -248,40 +248,40 @@ void main() {
       () async {
         await pumpScreen(tester, const RegisterTalentScreen());
         await fill(tester, {
-          'Username': 'clara',
-          'Password': 'weak',
-          'Confirm Password': 'weak',
-          'Stage Name': 'Clara',
-          'Bio / Description': 'Hello',
-          'First Name': 'Clara',
-          'Last Name': 'Doe',
-          'Email Address': 'clara@test.local',
-          'Phone Number': '08123456789',
-          'Address': 'Jl. Sudirman',
-          'Postcode / ZIP Code': '10220',
+          'Nama pengguna': 'clara',
+          'Kata sandi': 'weak',
+          'Konfirmasi Kata Sandi': 'weak',
+          'Nama Panggung': 'Clara',
+          'Bio / Deskripsi': 'Hello',
+          'Nama Depan': 'Clara',
+          'Nama Belakang': 'Doe',
+          'Alamat Email': 'clara@test.local',
+          'Nomor HP': '08123456789',
+          'Alamat': 'Jl. Sudirman',
+          'Kode Pos': '10220',
         });
-        await pickLocation(tester, countryHint: 'Country', cityHint: 'City');
-        expect(find.text('5/500 characters'), findsOneWidget);
+        await pickLocation(tester, countryHint: 'Negara', cityHint: 'Kota');
+        expect(find.text('5/500 karakter'), findsOneWidget);
 
-        await tester.tap(find.text('Create Talent Account'));
+        await tester.tap(find.text('Buat Akun Talent'));
         await tester.pump();
         expect(find.text(passwordRuleMessage), findsOneWidget);
         expect(bodies, isEmpty);
         await tester.pumpAndSettle(const Duration(seconds: 5));
 
         await fill(tester, {
-          'Password': 'Password123!',
-          'Confirm Password': 'Password123!',
+          'Kata sandi': 'Password123!',
+          'Konfirmasi Kata Sandi': 'Password123!',
         });
-        await tapText(tester, 'Years of Experience');
-        await tapText(tester, 'Less than 1 year');
-        await tapText(tester, 'Gender');
-        await tapText(tester, 'Female');
-        await tapText(tester, 'Birth Date (18+)');
+        await tapText(tester, 'Lama Pengalaman');
+        await tapText(tester, 'Kurang dari 1 tahun');
+        await tapText(tester, 'Jenis Kelamin');
+        await tapText(tester, 'Perempuan');
+        await tapText(tester, 'Tanggal Lahir (18+)');
         await tapText(tester, 'OK');
         await tapText(tester, 'Indonesian');
         await tapText(tester, 'Casual Chat');
-        await submitAndCheck(tester, 'Create Talent Account');
+        await submitAndCheck(tester, 'Buat Akun Talent');
       },
       () => MockClient((request) async {
         final location = locations(request);
@@ -307,40 +307,40 @@ void main() {
       () async {
         await pumpScreen(tester, const RegisterScreen());
         await fill(tester, {
-          'Choose a username': 'jane',
-          'Enter password': 'Password123',
-          'Re-enter password': 'Password123',
-          'Enter your first name': 'Jane',
-          'Enter your last name': 'Doe',
-          'How should others call you?': 'Jane',
-          'Enter your email': 'jane@test.local',
+          'Pilih nama pengguna': 'jane',
+          'Masukkan kata sandi': 'Password123',
+          'Ketik ulang kata sandi': 'Password123',
+          'Masukkan nama depan': 'Jane',
+          'Masukkan nama belakang': 'Doe',
+          'Bagaimana orang lain memanggilmu?': 'Jane',
+          'Masukkan email': 'jane@test.local',
           'Contoh: 08123456789': '08123456789',
-          'Enter your full address': 'Jl. Sudirman',
-          'Enter your postcode': '10220',
+          'Masukkan alamat lengkap': 'Jl. Sudirman',
+          'Masukkan kode pos': '10220',
         });
         await pickLocation(
           tester,
           countryHint: 'Pilih negara',
           cityHint: 'Pilih kota',
         );
-        await tapText(tester, 'Select');
-        await tapText(tester, 'Female');
-        await tapText(tester, 'DD/MM/YYYY');
+        await tapText(tester, 'Pilih');
+        await tapText(tester, 'Perempuan');
+        await tapText(tester, 'HH/BB/TTTT');
         await tapText(tester, 'OK');
         await tester.tap(find.byType(Checkbox));
         await tester.pump();
 
-        await tester.tap(find.text('Create Account').last);
+        await tester.tap(find.text('Buat Akun').last);
         await tester.pump();
         expect(find.text(passwordRuleMessage), findsOneWidget);
         expect(bodies, isEmpty);
         await tester.pumpAndSettle(const Duration(seconds: 5));
 
         await fill(tester, {
-          'Enter password': 'Password123!',
-          'Re-enter password': 'Password123!',
+          'Masukkan kata sandi': 'Password123!',
+          'Ketik ulang kata sandi': 'Password123!',
         });
-        await submitAndCheck(tester, 'Create Account');
+        await submitAndCheck(tester, 'Buat Akun');
       },
       () => MockClient((request) async {
         final location = locations(request);
@@ -415,27 +415,27 @@ void main() {
           routes: {'/home': (_) => const Scaffold(body: Text('Home page'))},
         );
         expect(find.text('Daftar dengan Google'), findsOneWidget);
-        expect(find.text('Enter password'), findsNothing);
+        expect(find.text('Masukkan kata sandi'), findsNothing);
         expect(find.text('nara@gmail.com'), findsOneWidget);
 
         await fill(tester, {
-          'Choose a username': 'nara',
+          'Pilih nama pengguna': 'nara',
           'Contoh: 08123456789': '08123456789',
-          'Enter your full address': 'Jl. Sudirman',
-          'Enter your postcode': '10220',
+          'Masukkan alamat lengkap': 'Jl. Sudirman',
+          'Masukkan kode pos': '10220',
         });
         await pickLocation(
           tester,
           countryHint: 'Pilih negara',
           cityHint: 'Pilih kota',
         );
-        await tapText(tester, 'Select');
-        await tapText(tester, 'Female');
-        await tapText(tester, 'DD/MM/YYYY');
+        await tapText(tester, 'Pilih');
+        await tapText(tester, 'Perempuan');
+        await tapText(tester, 'HH/BB/TTTT');
         await tapText(tester, 'OK');
         await tester.tap(find.byType(Checkbox));
         await tester.pump();
-        await tapText(tester, 'Create Account');
+        await tapText(tester, 'Buat Akun');
         await tester.tap(find.text('Lanjut'));
         for (var i = 0; i < 30; i++) {
           await tester.pump(const Duration(milliseconds: 100));

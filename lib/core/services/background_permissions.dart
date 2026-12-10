@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../l10n/app_language.dart';
 
 /// Brands that stop closed apps unless "Autostart" is on.
 const Set<String> autostartBrands = {
@@ -59,21 +60,31 @@ class BackgroundPermissionStatus {
 
   /// The brand's name for the Autostart page, for the hint text.
   String get autostartHint => switch (manufacturer) {
-    'xiaomi' || 'redmi' || 'poco' =>
+    'xiaomi' || 'redmi' || 'poco' => tr(
+      'Turn on "Autostart", then under "Other permissions" turn on "Display pop-up windows while running in the background" and "Show on lock screen".',
       'Aktifkan "Mulai otomatis", lalu di "Izin lainnya" aktifkan "Tampilkan '
           'jendela pop-up saat berjalan di latar belakang" dan "Tampilkan di '
           'layar kunci".',
-    'oppo' || 'realme' || 'oneplus' =>
+    ),
+    'oppo' || 'realme' || 'oneplus' => tr(
+      'Turn on "Allow auto-launch" and "Allow background activity".',
       'Aktifkan "Izinkan mulai otomatis" dan "Izinkan aktivitas latar '
           'belakang".',
-    'vivo' || 'iqoo' =>
+    ),
+    'vivo' || 'iqoo' => tr(
+      'Turn on "Autostart", then under Settings > Battery > High background power consumption, turn on Kongja.',
       'Aktifkan "Mulai otomatis", lalu di Pengaturan > Baterai > Konsumsi daya '
           'latar belakang tinggi, aktifkan Kongja.',
-    'huawei' || 'honor' =>
-      'Di "Peluncuran aplikasi", set Kongja ke "Kelola manual" dan aktifkan '
+    ),
+    'huawei' || 'honor' => tr(
+      'Under "App launch", set Kongja to "Manage manually" and turn everything on.',
+      'Di "Peluncuran aplikasi", atur Kongja ke "Kelola manual" dan aktifkan '
           'semuanya.',
-    _ =>
+    ),
+    _ => tr(
+      'Allow autostart / background activity for Kongja.',
       'Aktifkan izin mulai otomatis / aktivitas latar belakang untuk Kongja.',
+    ),
   };
 }
 
@@ -136,8 +147,7 @@ class BackgroundPermissions {
 
   /// Android's "Allow notifications?" dialog; the settings page once the
   /// user refused it for good.
-  static Future<void> requestNotifications() =>
-      _invoke('requestNotifications');
+  static Future<void> requestNotifications() => _invoke('requestNotifications');
 
   /// The phone's notification page for Kongja, to switch categories on.
   static Future<void> openNotificationSettings() =>

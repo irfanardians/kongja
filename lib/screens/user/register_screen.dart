@@ -15,6 +15,7 @@ import '../../core/utils/register_rules.dart';
 import '../shared/google_signup_banner.dart';
 import '../shared/loading_splash.dart';
 import '../shared/location_picker.dart';
+import '../../core/l10n/app_language.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key, this.google});
@@ -175,8 +176,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
 
     final confirmed = await _showConfirmationDialog(
-      title: 'Konfirmasi Register',
-      message: 'Apakah Anda yakin ingin membuat akun ini?',
+      title: tr('Confirm Registration', 'Konfirmasi Pendaftaran'),
+      message: tr(
+        'Are you sure you want to create this account?',
+        'Apakah Anda yakin ingin membuat akun ini?',
+      ),
     );
     if (confirmed != true || !mounted) {
       return;
@@ -185,7 +189,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     try {
       final result = await AppLoadingOverlay.of(context).run<RegisterResult>(
         () => AuthService.registerUser(_buildRegisterPayload()),
-        message: 'Membuat akun user...',
+        message: tr('Creating the user account...', 'Membuat akun pengguna...'),
       );
 
       if (!mounted) {
@@ -195,8 +199,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
       // Signed up with Google: the account is active and signed in.
       if (result.login != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Akun berhasil dibuat. Selamat datang!'),
+          SnackBar(
+            content: Text(
+              tr(
+                'Account created. Welcome!',
+                'Akun berhasil dibuat. Selamat datang!',
+              ),
+            ),
           ),
         );
         Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
@@ -217,7 +226,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         return;
       }
       await _showRegisterResultDialog(
-        title: 'Register Gagal',
+        title: tr('Registration Failed', 'Pendaftaran Gagal'),
         message: error.message,
       );
     } catch (_) {
@@ -225,8 +234,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
         return;
       }
       await _showRegisterResultDialog(
-        title: 'Register Gagal',
-        message: 'Terjadi kesalahan saat membuat akun. Coba lagi.',
+        title: tr('Registration Failed', 'Pendaftaran Gagal'),
+        message: tr(
+          'Something went wrong while creating the account. Please try again.',
+          'Terjadi kesalahan saat membuat akun. Coba lagi.',
+        ),
       );
     }
   }
@@ -286,7 +298,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         country.trim().isEmpty ||
         city.trim().isEmpty ||
         postcode.trim().isEmpty) {
-      return 'Semua field wajib diisi.';
+      return tr('All fields are required.', 'Semua kolom wajib diisi.');
     }
 
     if (!_withGoogle && !isStrongPassword(password)) {
@@ -294,7 +306,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
 
     if (!_withGoogle && password != confirmPassword) {
-      return 'Passwords do not match!';
+      return tr('Passwords do not match!', 'Kata sandi tidak sama!');
     }
 
     final birthDate = DateTime.tryParse(dateOfBirth);
@@ -303,7 +315,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
 
     if (!agree) {
-      return 'Anda harus menyetujui Terms of Service dan Privacy Policy.';
+      return tr(
+        'You must agree to the Terms of Service and Privacy Policy.',
+        'Anda harus menyetujui Syarat Layanan dan Kebijakan Privasi.',
+      );
     }
 
     return null;
@@ -329,7 +344,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('OK'),
+              child: Text(tr('OK', 'Oke')),
             ),
           ],
         );
@@ -351,11 +366,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Batal'),
+              child: Text(tr('Cancel', 'Batal')),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Lanjut'),
+              child: Text(tr('Continue', 'Lanjut')),
             ),
           ],
         );
@@ -416,8 +431,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                         const SizedBox(width: 8),
-                        const Text(
-                          'Create Account',
+                        Text(
+                          tr('Create Account', 'Buat Akun'),
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
@@ -448,26 +463,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Account Credentials',
+                              Text(
+                                tr('Account Credentials', 'Data Akun'),
                                 style: TextStyle(fontWeight: FontWeight.w600),
                               ),
                               const SizedBox(height: 16),
                               // Username
                               _buildTextField(
-                                label: 'Username',
+                                label: tr('Username', 'Nama pengguna'),
                                 controller: _usernameController,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.person_outline,
                                 required: true,
-                                hint: 'Choose a username',
+                                hint: tr(
+                                  'Choose a username',
+                                  'Pilih nama pengguna',
+                                ),
                               ),
                               // Google sign-ups have no password.
                               if (!_withGoogle) const SizedBox(height: 12),
                               // Password
                               if (!_withGoogle)
                                 _buildPasswordField(
-                                  label: 'Password',
+                                  label: tr('Password', 'Kata sandi'),
                                   controller: _passwordController,
                                   onChanged: (_) => setState(() {}),
                                   show: showPassword,
@@ -475,13 +493,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     () => showPassword = !showPassword,
                                   ),
                                   required: true,
-                                  hint: 'Enter password',
+                                  hint: tr(
+                                    'Enter password',
+                                    'Masukkan kata sandi',
+                                  ),
                                 ),
                               if (!_withGoogle) const SizedBox(height: 12),
                               // Confirm Password
                               if (!_withGoogle)
                                 _buildPasswordField(
-                                  label: 'Confirm Password',
+                                  label: tr(
+                                    'Confirm Password',
+                                    'Konfirmasi Kata Sandi',
+                                  ),
                                   controller: _confirmPasswordController,
                                   onChanged: (_) => setState(() {}),
                                   show: showConfirmPassword,
@@ -490,7 +514,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                         !showConfirmPassword,
                                   ),
                                   required: true,
-                                  hint: 'Re-enter password',
+                                  hint: tr(
+                                    'Re-enter password',
+                                    'Ketik ulang kata sandi',
+                                  ),
                                 ),
                               if (password.isNotEmpty &&
                                   confirmPassword.isNotEmpty &&
@@ -498,7 +525,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
                                   child: Row(
-                                    children: const [
+                                    children: [
                                       Icon(
                                         Icons.error_outline,
                                         color: Colors.red,
@@ -506,7 +533,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                       ),
                                       SizedBox(width: 4),
                                       Text(
-                                        'Passwords do not match',
+                                        tr(
+                                          'Passwords do not match',
+                                          'Kata sandi tidak sama',
+                                        ),
                                         style: TextStyle(
                                           color: Colors.red,
                                           fontSize: 12,
@@ -521,7 +551,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
                                   child: Row(
-                                    children: const [
+                                    children: [
                                       Icon(
                                         Icons.check_circle,
                                         color: Colors.green,
@@ -529,7 +559,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                       ),
                                       SizedBox(width: 4),
                                       Text(
-                                        'Passwords match',
+                                        tr(
+                                          'Passwords match',
+                                          'Kata sandi cocok',
+                                        ),
                                         style: TextStyle(
                                           color: Colors.green,
                                           fontSize: 12,
@@ -546,8 +579,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 padding: const EdgeInsets.all(10),
-                                child: const Text(
-                                  'Password Requirements:\n• At least 8 characters long\n• Include uppercase and lowercase letters\n• Include at least one number\n• Include at least one special character',
+                                child: Text(
+                                  tr(
+                                    'Password Requirements:\n• At least 8 characters long\n• Include uppercase and lowercase letters\n• Include at least one number\n• Include at least one special character',
+                                    'Syarat Kata Sandi:\n• Minimal 8 karakter\n• Ada huruf besar dan huruf kecil\n• Ada minimal satu angka\n• Ada minimal satu karakter khusus',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: Color(0xFFF59E42),
@@ -570,105 +606,144 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Personal Information',
+                              Text(
+                                tr('Personal Information', 'Data Pribadi'),
                                 style: TextStyle(fontWeight: FontWeight.w600),
                               ),
                               const SizedBox(height: 16),
                               _buildTextField(
-                                label: 'First Name',
+                                label: tr('First Name', 'Nama Depan'),
                                 controller: _firstNameController,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.person_outline,
                                 required: true,
-                                hint: 'Enter your first name',
-                                helper:
-                                    'Legal name as per ID (cannot be changed later)',
+                                hint: tr(
+                                  'Enter your first name',
+                                  'Masukkan nama depan',
+                                ),
+                                helper: tr(
+                                  'Legal name as per ID (cannot be changed later)',
+                                  'Nama resmi sesuai KTP (tidak bisa diubah nanti)',
+                                ),
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
-                                label: 'Last Name',
+                                label: tr('Last Name', 'Nama Belakang'),
                                 controller: _lastNameController,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.person_outline,
                                 required: true,
-                                hint: 'Enter your last name',
-                                helper:
-                                    'Legal name as per ID (cannot be changed later)',
+                                hint: tr(
+                                  'Enter your last name',
+                                  'Masukkan nama belakang',
+                                ),
+                                helper: tr(
+                                  'Legal name as per ID (cannot be changed later)',
+                                  'Nama resmi sesuai KTP (tidak bisa diubah nanti)',
+                                ),
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
-                                label: 'Call Name (Nickname)',
+                                label: tr(
+                                  'Call Name (Nickname)',
+                                  'Nama Panggilan',
+                                ),
                                 controller: _callNameController,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.person_outline,
                                 required: true,
-                                hint: 'How should others call you?',
-                                helper: 'This is how others will see your name',
+                                hint: tr(
+                                  'How should others call you?',
+                                  'Bagaimana orang lain memanggilmu?',
+                                ),
+                                helper: tr(
+                                  'This is how others will see your name',
+                                  'Begini orang lain melihat namamu',
+                                ),
                               ),
                               const SizedBox(height: 12),
                               _buildDropdownField(
-                                label: 'Gender',
+                                label: tr('Gender', 'Jenis Kelamin'),
                                 value: gender,
                                 onChanged: (v) =>
                                     setState(() => gender = v ?? ''),
                                 icon: Icons.people_outline,
                                 required: true,
-                                items: const ['Male', 'Female', 'Other'],
-                                helper: 'Cannot be changed later',
+                                items: [
+                                  tr('Male', 'Laki-laki'),
+                                  tr('Female', 'Perempuan'),
+                                  tr('Other', 'Lainnya'),
+                                ],
+                                helper: tr(
+                                  'Cannot be changed later',
+                                  'Tidak bisa diubah nanti',
+                                ),
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
-                                label: 'Date of Birth',
+                                label: tr('Date of Birth', 'Tanggal Lahir'),
                                 controller: _dateOfBirthController,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.calendar_today,
                                 required: true,
-                                hint: 'DD/MM/YYYY',
+                                hint: tr('DD/MM/YYYY', 'HH/BB/TTTT'),
                                 isDate: true,
-                                helper:
-                                    'Minimum age is 18. Cannot be changed later',
+                                helper: tr(
+                                  'Minimum age is 18. Cannot be changed later',
+                                  'Usia minimal 18 tahun. Tidak bisa diubah nanti',
+                                ),
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
-                                label: 'Email Address',
+                                label: tr('Email Address', 'Alamat Email'),
                                 controller: _emailController,
                                 readOnly: _withGoogle,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.email_outlined,
                                 required: true,
-                                hint: 'Enter your email',
+                                hint: tr('Enter your email', 'Masukkan email'),
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
-                                label: 'Country',
+                                label: tr('Country', 'Negara'),
                                 controller: _countryController,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.public,
                                 required: true,
-                                hint: 'Pilih negara',
+                                hint: tr('Choose a country', 'Pilih negara'),
                                 onTap: () => _location.pickCountry(context),
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
-                                label: 'Phone Country Code',
+                                label: tr(
+                                  'Phone Country Code',
+                                  'Kode Negara Telepon',
+                                ),
                                 controller: _phoneCountryCodeController,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.add_call,
                                 required: true,
-                                hint: 'Contoh: +62',
-                                helper: 'Terisi otomatis dari negara.',
+                                hint: tr('Example: +62', 'Contoh: +62'),
+                                helper: tr(
+                                  'Filled in automatically from the country.',
+                                  'Terisi otomatis dari negara.',
+                                ),
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
-                                label: 'Phone Number',
+                                label: tr('Phone Number', 'Nomor Telepon'),
                                 controller: _phoneController,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.phone_outlined,
                                 required: true,
-                                hint: 'Contoh: 08123456789',
-                                helper:
-                                    'Masukkan nomor lokal tanpa kode negara.',
+                                hint: tr(
+                                  'Example: 08123456789',
+                                  'Contoh: 08123456789',
+                                ),
+                                helper: tr(
+                                  'Enter the local number without the country code.',
+                                  'Masukkan nomor lokal tanpa kode negara.',
+                                ),
                               ),
                             ],
                           ),
@@ -686,40 +761,49 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Address Information',
+                              Text(
+                                tr('Address Information', 'Data Alamat'),
                                 style: TextStyle(fontWeight: FontWeight.w600),
                               ),
                               const SizedBox(height: 16),
                               _buildTextField(
-                                label: 'City',
+                                label: tr('City', 'Kota'),
                                 controller: _cityController,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.location_city,
                                 required: true,
                                 hint: _location.selectedCountry == null
-                                    ? 'Pilih negara dulu'
-                                    : 'Pilih kota',
+                                    ? tr(
+                                        'Choose a country first',
+                                        'Pilih negara dulu',
+                                      )
+                                    : tr('Choose a city', 'Pilih kota'),
                                 onTap: () => _location.pickCity(context),
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
-                                label: 'Address',
+                                label: tr('Address', 'Alamat'),
                                 controller: _addressController,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.home_outlined,
                                 required: true,
-                                hint: 'Enter your full address',
+                                hint: tr(
+                                  'Enter your full address',
+                                  'Masukkan alamat lengkap',
+                                ),
                                 isMultiline: true,
                               ),
                               const SizedBox(height: 12),
                               _buildTextField(
-                                label: 'Postcode / ZIP Code',
+                                label: tr('Postcode / ZIP Code', 'Kode Pos'),
                                 controller: _postcodeController,
                                 onChanged: (_) => setState(() {}),
                                 icon: Icons.location_on_outlined,
                                 required: true,
-                                hint: 'Enter your postcode',
+                                hint: tr(
+                                  'Enter your postcode',
+                                  'Masukkan kode pos',
+                                ),
                               ),
                             ],
                           ),
@@ -743,9 +827,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     setState(() => agree = v ?? false),
                                 activeColor: const Color(0xFF1976D2),
                               ),
-                              const Expanded(
+                              Expanded(
                                 child: Text(
-                                  'I agree to the Terms of Service and Privacy Policy. I confirm that all information provided is accurate and truthful.',
+                                  tr(
+                                    'I agree to the Terms of Service and Privacy Policy. I confirm that all information provided is accurate and truthful.',
+                                    'Saya setuju dengan Syarat Layanan dan Kebijakan Privasi. Saya menyatakan semua data yang diberikan benar dan jujur.',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: Color(0xFF0D47A1),
@@ -788,8 +875,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ),
                                 elevation: 0,
                               ),
-                              child: const Text(
-                                'Create Account',
+                              child: Text(
+                                tr('Create Account', 'Buat Akun'),
                                 style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 16,
@@ -806,8 +893,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Text(
-                                'Already have an account? ',
+                              Text(
+                                tr(
+                                  'Already have an account? ',
+                                  'Sudah punya akun? ',
+                                ),
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: Color(0xFF6B7280),
@@ -826,7 +916,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                child: const Text('Login here'),
+                                child: Text(tr('Login here', 'Masuk di sini')),
                               ),
                             ],
                           ),
@@ -1027,7 +1117,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               child: DropdownButton<String>(
                 value: value.isEmpty ? null : value,
                 isExpanded: true,
-                hint: const Text('Select'),
+                hint: Text(tr('Select', 'Pilih')),
                 items: items
                     .map((e) => DropdownMenuItem(value: e, child: Text(e)))
                     .toList(),

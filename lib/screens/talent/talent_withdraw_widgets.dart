@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../../core/services/api_client.dart';
 import '../../core/services/talent_payout_service.dart';
+import '../../core/l10n/app_language.dart';
+import '../shared/skeleton.dart';
 
 const _brown = Color(0xFFB45309);
 const _muted = Color(0xFF7D746D);
@@ -52,7 +54,10 @@ String _coins(int value) {
 
 String _errorText(Object error) => error is ApiClientException
     ? error.message
-    : 'Terjadi kesalahan. Coba lagi sebentar lagi.';
+    : tr(
+        'Something went wrong. Please try again shortly.',
+        'Terjadi kesalahan. Coba lagi sebentar lagi.',
+      );
 
 /// Pick an amount and a saved account, then ask for the withdraw.
 /// Pops with the [WithdrawRequestItem] once the server took it.
@@ -137,21 +142,24 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Hapus rekening?'),
+        title: Text(tr('Delete account?', 'Hapus rekening?')),
         content: Text(
-          '${account.providerName} ${account.accountNumber} tidak bisa '
-          'dipakai lagi. Withdraw yang sedang diproses tetap dibayar ke '
-          'rekening ini.',
+          tr(
+            '${account.providerName} ${account.accountNumber} can no longer be used. Withdrawals being processed are still paid to this account.',
+            '${account.providerName} ${account.accountNumber} tidak bisa '
+                'dipakai lagi. Penarikan yang sedang diproses tetap dibayar ke '
+                'rekening ini.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
+            child: Text(tr('Cancel', 'Batal')),
           ),
           TextButton(
             key: const Key('payout-remove-confirm'),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus'),
+            child: Text(tr('Delete', 'Hapus')),
           ),
         ],
       ),
@@ -174,11 +182,20 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
     final accountId = _selectedId;
     String? problem;
     if (amount <= 0) {
-      problem = 'Isi jumlah koin yang ingin dicairkan.';
+      problem = tr(
+        'Enter the number of coins to withdraw.',
+        'Isi jumlah koin yang ingin dicairkan.',
+      );
     } else if (amount > widget.availableCoins) {
-      problem = 'Saldo kamu hanya ${_coins(widget.availableCoins)} koin.';
+      problem = tr(
+        'Your balance is only ${_coins(widget.availableCoins)} coins.',
+        'Saldo kamu hanya ${_coins(widget.availableCoins)} koin.',
+      );
     } else if (accountId == null) {
-      problem = 'Tambahkan rekening tujuan dulu.';
+      problem = tr(
+        'Add a destination account first.',
+        'Tambahkan rekening tujuan dulu.',
+      );
     }
     if (problem != null) {
       setState(() => _error = problem);
@@ -223,8 +240,8 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Saldo bisa dicairkan',
+              Text(
+                tr('Withdrawable balance', 'Saldo bisa dicairkan'),
                 style: TextStyle(color: Color(0xFF5C7B66)),
               ),
               const SizedBox(height: 8),
@@ -237,17 +254,20 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Nilai rupiah dan biaya dihitung saat admin memproses. '
-                'Koin ditahan sampai dibayar; jika ditolak, koin kembali.',
+              Text(
+                tr(
+                  'The rupiah amount and fee are calculated when the admin processes it. Coins are held until paid; if rejected, the coins come back.',
+                  'Nilai rupiah dan biaya dihitung saat admin memproses. '
+                      'Koin ditahan sampai dibayar; jika ditolak, koin kembali.',
+                ),
                 style: TextStyle(color: Color(0xFF5C7B66), fontSize: 12),
               ),
             ],
           ),
         ),
         const SizedBox(height: 18),
-        const Text(
-          'Jumlah koin',
+        Text(
+          tr('Number of coins', 'Jumlah koin'),
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 10),
@@ -257,7 +277,7 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           decoration: InputDecoration(
-            hintText: 'Contoh: 500',
+            hintText: tr('Example: 500', 'Contoh: 500'),
             filled: true,
             fillColor: Colors.white,
             suffixIcon: TextButton(
@@ -267,7 +287,7 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
                   : () => setState(
                       () => _amount.text = '${widget.availableCoins}',
                     ),
-              child: const Text('Semua'),
+              child: Text(tr('All', 'Semua')),
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
@@ -278,9 +298,9 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
         const SizedBox(height: 20),
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'Kirim ke',
+                tr('Send to', 'Kirim ke'),
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
               ),
             ),
@@ -288,15 +308,15 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
               key: const Key('payout-add'),
               onPressed: _accounts.length >= 5 ? null : _addAccount,
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Tambah rekening'),
+              label: Text(tr('Add account', 'Tambah rekening')),
             ),
           ],
         ),
         const SizedBox(height: 6),
         if (_loading)
           const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: SkeletonLines(lines: 3, lineHeight: 16),
           )
         else if (_accounts.isEmpty)
           Container(
@@ -307,9 +327,12 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: _border),
             ),
-            child: const Text(
-              'Belum ada rekening. Tambahkan rekening bank atau e-wallet '
-              'atas nama kamu.',
+            child: Text(
+              tr(
+                'No accounts yet. Add a bank account or e-wallet in your name.',
+                'Belum ada rekening. Tambahkan rekening bank atau dompet digital '
+                    'atas nama kamu.',
+              ),
               style: TextStyle(color: _muted),
             ),
           )
@@ -339,7 +362,11 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
                 borderRadius: BorderRadius.circular(18),
               ),
             ),
-            child: Text(_submitting ? 'Mengirim…' : 'Ajukan withdraw'),
+            child: Text(
+              _submitting
+                  ? tr('Sending…', 'Mengirim…')
+                  : tr('Request withdrawal', 'Ajukan penarikan'),
+            ),
           ),
         ),
       ],
@@ -388,7 +415,10 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
                     const SizedBox(height: 2),
                     Text(
                       account.isDefault
-                          ? '${account.accountHolderName} · Utama'
+                          ? tr(
+                              '${account.accountHolderName} · Primary',
+                              '${account.accountHolderName} · Utama',
+                            )
                           : account.accountHolderName,
                       style: const TextStyle(color: _muted, fontSize: 12),
                     ),
@@ -397,7 +427,7 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
               ),
               IconButton(
                 key: Key('payout-remove-${account.id}'),
-                tooltip: 'Hapus rekening',
+                tooltip: tr('Delete account', 'Hapus rekening'),
                 onPressed: () => _removeAccount(account),
                 icon: const Icon(Icons.delete_outline_rounded, color: _muted),
               ),
@@ -439,11 +469,19 @@ class _AddPayoutAccountDialogState extends State<_AddPayoutAccountDialog> {
     final number = _number.text.replaceAll(RegExp(r'[\s-]'), '');
     String? problem;
     if (_provider.text.trim().length < 2) {
-      problem = _method == 'bank' ? 'Isi nama bank.' : 'Isi nama e-wallet.';
+      problem = _method == 'bank'
+          ? tr('Enter the bank name.', 'Isi nama bank.')
+          : tr('Enter the e-wallet name.', 'Isi nama dompet digital.');
     } else if (_holder.text.trim().length < 2) {
-      problem = 'Isi nama pemilik rekening.';
+      problem = tr(
+        'Enter the account holder\'s name.',
+        'Isi nama pemilik rekening.',
+      );
     } else if (!RegExp(r'^\d{5,30}$').hasMatch(number)) {
-      problem = 'Nomor hanya angka, 5 sampai 30 digit.';
+      problem = tr(
+        'Numbers only, 5 to 30 digits.',
+        'Nomor hanya angka, 5 sampai 30 digit.',
+      );
     }
     if (problem != null) {
       setState(() => _error = problem);
@@ -477,16 +515,19 @@ class _AddPayoutAccountDialogState extends State<_AddPayoutAccountDialog> {
   Widget build(BuildContext context) {
     final isBank = _method == 'bank';
     return AlertDialog(
-      title: const Text('Tambah rekening'),
+      title: Text(tr('Add account', 'Tambah rekening')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SegmentedButton<String>(
-              segments: const [
+              segments: [
                 ButtonSegment(value: 'bank', label: Text('Bank')),
-                ButtonSegment(value: 'ewallet', label: Text('E-wallet')),
+                ButtonSegment(
+                  value: 'ewallet',
+                  label: Text(tr('E-wallet', 'Dompet digital')),
+                ),
               ],
               selected: {_method},
               onSelectionChanged: (value) =>
@@ -497,15 +538,20 @@ class _AddPayoutAccountDialogState extends State<_AddPayoutAccountDialog> {
               key: const Key('payout-provider'),
               controller: _provider,
               decoration: InputDecoration(
-                labelText: isBank ? 'Nama bank' : 'Nama e-wallet',
+                labelText: isBank
+                    ? tr('Bank name', 'Nama bank')
+                    : tr('E-wallet name', 'Nama dompet digital'),
                 hintText: isBank ? 'BCA, Mandiri, BRI…' : 'DANA, OVO, GoPay…',
               ),
             ),
             TextField(
               key: const Key('payout-holder'),
               controller: _holder,
-              decoration: const InputDecoration(
-                labelText: 'Nama pemilik (sesuai rekening)',
+              decoration: InputDecoration(
+                labelText: tr(
+                  'Account holder name (as on the account)',
+                  'Nama pemilik (sesuai rekening)',
+                ),
               ),
             ),
             TextField(
@@ -513,12 +559,17 @@ class _AddPayoutAccountDialogState extends State<_AddPayoutAccountDialog> {
               controller: _number,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
-                labelText: isBank ? 'Nomor rekening' : 'Nomor HP e-wallet',
+                labelText: isBank
+                    ? tr('Account number', 'Nomor rekening')
+                    : tr('E-wallet phone number', 'Nomor HP dompet digital'),
               ),
             ),
             const SizedBox(height: 10),
-            const Text(
-              'Jangan masukkan nomor kartu debit/kredit.',
+            Text(
+              tr(
+                'Do not enter a debit/credit card number.',
+                'Jangan masukkan nomor kartu debit/kredit.',
+              ),
               style: TextStyle(color: _muted, fontSize: 12),
             ),
             if (_error != null) ...[
@@ -535,12 +586,14 @@ class _AddPayoutAccountDialogState extends State<_AddPayoutAccountDialog> {
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context, false),
-          child: const Text('Batal'),
+          child: Text(tr('Cancel', 'Batal')),
         ),
         FilledButton(
           key: const Key('payout-save'),
           onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'Menyimpan…' : 'Simpan'),
+          child: Text(
+            _saving ? tr('Saving…', 'Menyimpan…') : tr('Save', 'Simpan'),
+          ),
         ),
       ],
     );
@@ -615,8 +668,8 @@ class _TalentWithdrawHistoryState extends State<TalentWithdrawHistory> {
       return _error != null
           ? Text(_error!, style: const TextStyle(color: Color(0xFFD54343)))
           : const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: SkeletonLines(lines: 5, lineHeight: 16),
             );
     }
     final pending = items
@@ -633,7 +686,10 @@ class _TalentWithdrawHistoryState extends State<TalentWithdrawHistory> {
             borderRadius: BorderRadius.circular(20),
           ),
           child: Text(
-            'Sedang diproses: 🪙 ${_coins(pending)}',
+            tr(
+              'Being processed: 🪙 ${_coins(pending)}',
+              'Sedang diproses: 🪙 ${_coins(pending)}',
+            ),
             key: const Key('withdraw-pending-total'),
             style: const TextStyle(
               fontWeight: FontWeight.w700,
@@ -647,7 +703,10 @@ class _TalentWithdrawHistoryState extends State<TalentWithdrawHistory> {
         ],
         const SizedBox(height: 14),
         if (items.isEmpty)
-          const Text('Belum ada withdraw.', style: TextStyle(color: _muted)),
+          Text(
+            tr('No withdrawals yet.', 'Belum ada penarikan.'),
+            style: TextStyle(color: _muted),
+          ),
         ...items.map(_tile),
       ],
     );
@@ -704,19 +763,24 @@ class _TalentWithdrawHistoryState extends State<TalentWithdrawHistory> {
                   key: Key('withdraw-cancel-${item.id}'),
                   onPressed: _cancelling == null ? () => _cancel(item) : null,
                   child: Text(
-                    _cancelling == item.id ? 'Membatalkan…' : 'Batalkan',
+                    _cancelling == item.id
+                        ? tr('Cancelling…', 'Membatalkan…')
+                        : tr('Cancel', 'Batalkan'),
                   ),
                 ),
             ],
           ),
           if (item.decisionNote != null)
             Text(
-              'Catatan: ${item.decisionNote}',
+              tr('Note: ${item.decisionNote}', 'Catatan: ${item.decisionNote}'),
               style: const TextStyle(fontSize: 12, color: _muted),
             ),
           if (item.payoutReference != null)
             Text(
-              'No. transfer: ${item.payoutReference}',
+              tr(
+                'Transfer no.: ${item.payoutReference}',
+                'No. transfer: ${item.payoutReference}',
+              ),
               style: const TextStyle(fontSize: 12, color: _muted),
             ),
         ],

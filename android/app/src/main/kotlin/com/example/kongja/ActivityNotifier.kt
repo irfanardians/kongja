@@ -48,7 +48,10 @@ object ActivityNotifier {
         createChannel(app, channel)
 
         val messageId = data.getString("message_id").orEmpty().trim()
+        // A booking has no room: its id travels in the same slot, so a tap
+        // opens that booking.
         val roomId = data.getString("room_id").orEmpty().trim()
+            .ifEmpty { data.getString("booking_id").orEmpty().trim() }
         val type = data.getString("type").orEmpty()
         val avatar = CallerAvatar.load(app, data.getString("sender_avatar_url").orEmpty())
 

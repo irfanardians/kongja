@@ -16,6 +16,7 @@ import 'telephone_session_service.dart';
 import 'video_livekit_service.dart';
 import 'video_session_service.dart';
 import 'favorite_service.dart';
+import '../l10n/app_language.dart';
 
 class AuthService {
   AuthService._();
@@ -75,7 +76,10 @@ class AuthService {
     }
 
     throw AuthServiceException(
-      _extractMessage(response, fallbackPrefix: 'Register gagal'),
+      _extractMessage(
+        response,
+        fallbackPrefix: tr('Registration failed', 'Pendaftaran gagal'),
+      ),
     );
   }
 
@@ -108,7 +112,13 @@ class AuthService {
     }
 
     throw AuthServiceException(
-      _extractMessage(response, fallbackPrefix: 'Register talent gagal'),
+      _extractMessage(
+        response,
+        fallbackPrefix: tr(
+          'Talent registration failed',
+          'Pendaftaran talent gagal',
+        ),
+      ),
     );
   }
 
@@ -127,8 +137,11 @@ class AuthService {
       // Agency and admin accounts work in their web portals, never here:
       // no session is kept for them on the phone.
       if (!mobileRoles.contains(result.role.toLowerCase())) {
-        throw const AuthServiceException(
-          'Akun agency dan admin hanya bisa masuk lewat portal web Kongja.',
+        throw AuthServiceException(
+          tr(
+            'Agency and admin accounts can only sign in through the Kongja web portal.',
+            'Akun agensi dan admin hanya bisa masuk lewat portal web Kongja.',
+          ),
         );
       }
       await _startSession(result);
@@ -136,7 +149,10 @@ class AuthService {
     }
 
     throw AuthServiceException(
-      _extractMessage(response, fallbackPrefix: 'Login gagal'),
+      _extractMessage(
+        response,
+        fallbackPrefix: tr('Login failed', 'Masuk gagal'),
+      ),
     );
   }
 
@@ -162,8 +178,11 @@ class AuthService {
     required String role,
   }) async {
     if (ApiConfig.googleServerClientId.isEmpty) {
-      throw const AuthServiceException(
-        'Login Google belum diaktifkan di aplikasi ini.',
+      throw AuthServiceException(
+        tr(
+          'Google sign-in is not enabled in this app.',
+          'Masuk Google belum diaktifkan di aplikasi ini.',
+        ),
       );
     }
     final google = GoogleSignIn.instance;
@@ -183,16 +202,21 @@ class AuthService {
         return null;
       }
       throw AuthServiceException(
-        'Login Google gagal (${error.code.name}). '
-                '${error.description ?? ''}'
-            .trim(),
+        tr(
+          'Google sign-in failed (${error.code.name}). ${error.description ?? ''}',
+          'Masuk Google gagal (${error.code.name}). '
+              '${error.description ?? ''}',
+        ).trim(),
       );
     }
 
     final idToken = account.authentication.idToken;
     if (idToken == null || idToken.isEmpty) {
-      throw const AuthServiceException(
-        'Google tidak memberikan token login. Coba lagi.',
+      throw AuthServiceException(
+        tr(
+          'Google did not return a sign-in token. Please try again.',
+          'Google tidak memberikan token masuk. Coba lagi.',
+        ),
       );
     }
 
@@ -203,7 +227,10 @@ class AuthService {
     );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw AuthServiceException(
-        _extractMessage(response, fallbackPrefix: 'Login Google gagal'),
+        _extractMessage(
+          response,
+          fallbackPrefix: tr('Google sign-in failed', 'Masuk Google gagal'),
+        ),
       );
     }
     final outcome = GoogleSignInOutcome.fromResponse(response.body, role: role);
@@ -229,8 +256,11 @@ class AuthService {
 
   static LoginResult _parseLoginResult(http.Response response) =>
       parseLoginBody(response.body) ??
-      (throw const AuthServiceException(
-        'Login berhasil tetapi role tidak ditemukan di respons backend.',
+      (throw AuthServiceException(
+        tr(
+          'Signed in, but the server response has no role.',
+          'Masuk berhasil tetapi peran tidak ditemukan di respons server.',
+        ),
       ));
 
   /// The login in a server answer, or null when it has none.
@@ -263,7 +293,10 @@ class AuthService {
     required String fallbackPrefix,
   }) {
     if (response.body.isEmpty) {
-      return '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.';
+      return tr(
+        '$fallbackPrefix. The server returned status ${response.statusCode}.',
+        '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.',
+      );
     }
 
     try {
@@ -291,7 +324,10 @@ class AuthService {
       return response.body;
     }
 
-    return '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.';
+    return tr(
+      '$fallbackPrefix. The server returned status ${response.statusCode}.',
+      '$fallbackPrefix. Server mengembalikan status ${response.statusCode}.',
+    );
   }
 }
 
@@ -302,6 +338,34 @@ class AuthServiceException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// The server refused because the user's free coins do not cover the price
+/// (code NOT_ENOUGH_COINS). Screens catch it to offer a top up.
+class NotEnoughCoinsException extends AuthServiceException {
+  NotEnoughCoinsException()
+    : super(
+        tr(
+          'Not enough coins. Top up your coins to continue.',
+          'Koin tidak cukup. Isi ulang koin untuk melanjutkan.',
+        ),
+      );
+}
+
+/// Throws [NotEnoughCoinsException] when [body] is the server's
+/// not-enough-coins answer; does nothing otherwise.
+void throwIfNotEnoughCoins(String body) {
+  if (!body.contains('NOT_ENOUGH_COINS')) {
+    return;
+  }
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is Map && decoded['code'] == 'NOT_ENOUGH_COINS') {
+      throw NotEnoughCoinsException();
+    }
+  } on FormatException {
+    return;
+  }
 }
 
 class LoginResult {
@@ -376,8 +440,11 @@ class GoogleSignInOutcome {
         ),
       );
     }
-    throw const AuthServiceException(
-      'Respons login Google dari server tidak bisa dibaca.',
+    throw AuthServiceException(
+      tr(
+        'The server\'s Google sign-in response could not be read.',
+        'Respons masuk Google dari server tidak bisa dibaca.',
+      ),
     );
   }
 }
@@ -415,19 +482,28 @@ class RegisterResult {
 
   String get title {
     if (!verificationRequired) {
-      return 'Register Berhasil';
+      return tr('Registration Successful', 'Pendaftaran Berhasil');
     }
     return verificationEmailSent
-        ? 'Verifikasi Email Dikirim'
-        : 'Akun Sudah Dibuat';
+        ? tr('Verification Email Sent', 'Verifikasi Email Dikirim')
+        : tr('Account Created', 'Akun Sudah Dibuat');
   }
 
   String get message {
     if (!verificationRequired) {
-      return 'Akun Anda sudah dibuat. Silakan login.';
+      return tr(
+        'Your account has been created. Please sign in.',
+        'Akun Anda sudah dibuat. Silakan masuk.',
+      );
     }
     return verificationEmailSent
-        ? 'Verifikasi sudah dikirim ke email Anda. Mohon verifikasi terlebih dahulu agar akun bisa aktif.'
-        : 'Akun Anda sudah dibuat, tetapi email verifikasi gagal dikirim. Jangan mendaftar ulang. Hubungi admin untuk mengirim ulang email.';
+        ? tr(
+            'A verification link has been sent to your email. Please verify it first to activate your account.',
+            'Verifikasi sudah dikirim ke email Anda. Mohon verifikasi terlebih dahulu agar akun bisa aktif.',
+          )
+        : tr(
+            'Your account has been created, but the verification email could not be sent. Do not register again. Contact the admin to resend the email.',
+            'Akun Anda sudah dibuat, tetapi email verifikasi gagal dikirim. Jangan mendaftar ulang. Hubungi admin untuk mengirim ulang email.',
+          );
   }
 }

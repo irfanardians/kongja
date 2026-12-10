@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/chat_service.dart';
 import '../../core/services/telephone_session_service.dart';
+import '../../core/l10n/app_language.dart';
 
 const Color userCreamBackground = Color(0xFFF5F1E8);
 const Color userAmber = Color(0xFF9A654D);
@@ -108,140 +109,24 @@ class DemoUserHost {
   );
 }
 
-const List<DemoUserHost> demoUserHosts = [
-  DemoUserHost(
-    id: 1,
-    name: 'Clara',
-    age: 24,
-    city: 'Manila',
-    countryCode: 'PH',
-    description: 'Sweet & Caring',
-    imageUrl:
-        'https://images.unsplash.com/photo-1512316609839-ce289d3eba0a?w=800',
-    pricePerMin: 30,
-    tierLabel: 'Gold',
-    rating: 4.9,
-    reviewCount: 125,
-    badges: ['Friendly', 'Verified', 'Travel Buddy'],
-    portfolio: [
-      'https://images.unsplash.com/photo-1512316609839-ce289d3eba0a?w=400',
-      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400',
-      'https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?w=400',
-      'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400',
-      'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400',
-      'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=400',
-    ],
-    isOnline: true,
-    location: 'Makati, Manila',
-  ),
-  DemoUserHost(
-    id: 2,
-    name: 'Sophie',
-    age: 23,
-    city: 'Bandung',
-    countryCode: 'ID',
-    description: 'Elegant & Fun',
-    imageUrl:
-        'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800',
-    pricePerMin: 28,
-    tierLabel: 'Silver',
-    rating: 4.8,
-    reviewCount: 92,
-    badges: ['Music', 'Late Night Chat'],
-    portfolio: [
-      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400',
-      'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400',
-      'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400',
-    ],
-    isOnline: false,
-    location: 'Dago, Bandung',
-  ),
-  DemoUserHost(
-    id: 3,
-    name: 'Emma',
-    age: 26,
-    city: 'Surabaya',
-    countryCode: 'US',
-    description: 'Cheerful Soul',
-    imageUrl:
-        'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=800',
-    pricePerMin: 32,
-    tierLabel: 'Gold',
-    rating: 4.7,
-    reviewCount: 88,
-    badges: ['Voice Call', 'Good Listener'],
-    portfolio: [
-      'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400',
-      'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400',
-      'https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?w=400',
-    ],
-    isOnline: true,
-    location: 'West Surabaya',
-  ),
-  DemoUserHost(
-    id: 4,
-    name: 'Mia',
-    age: 25,
-    city: 'Bali',
-    countryCode: 'VN',
-    description: 'Kind Hearted',
-    imageUrl:
-        'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=800',
-    pricePerMin: 27,
-    tierLabel: 'Bronze',
-    rating: 4.9,
-    reviewCount: 140,
-    badges: ['Travel', 'Offline Meet'],
-    portfolio: [
-      'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400',
-      'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=400',
-    ],
-    isOnline: false,
-    location: 'Seminyak, Bali',
-  ),
-  DemoUserHost(
-    id: 5,
-    name: 'Nara',
-    age: 22,
-    city: 'Medan',
-    countryCode: 'JP',
-    description: 'Sweet Smile',
-    imageUrl:
-        'https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?w=800',
-    pricePerMin: 25,
-    tierLabel: 'Bronze',
-    rating: 4.8,
-    reviewCount: 64,
-    badges: ['Gaming', 'Study Buddy'],
-    portfolio: [
-      'https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?w=400',
-      'https://images.unsplash.com/photo-1512316609839-ce289d3eba0a?w=400',
-    ],
-    isOnline: true,
-    location: 'Central Medan',
-  ),
-  DemoUserHost(
-    id: 6,
-    name: 'Lia',
-    age: 27,
-    city: 'Makassar',
-    countryCode: 'TH',
-    description: 'Playful Cat',
-    imageUrl:
-        'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800',
-    pricePerMin: 35,
-    tierLabel: 'VIP',
-    rating: 4.9,
-    reviewCount: 111,
-    badges: ['VIP', 'Video Call'],
-    portfolio: [
-      'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=400',
-      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400',
-    ],
-    isOnline: true,
-    location: 'Panakkukang, Makassar',
-  ),
-];
+/// Shown only for a moment, before the real talent has loaded.
+const DemoUserHost emptyUserHost = DemoUserHost(
+  id: 0,
+  name: '',
+  age: 0,
+  city: '',
+  countryCode: '',
+  description: '',
+  imageUrl: '',
+  pricePerMin: 0,
+  tierLabel: '',
+  rating: 0,
+  reviewCount: 0,
+  badges: [],
+  portfolio: [],
+  isOnline: false,
+  location: '',
+);
 
 class UserBottomNav extends StatefulWidget {
   const UserBottomNav({super.key, required this.currentRoute});
@@ -348,20 +233,24 @@ class _UserBottomNavState extends State<UserBottomNav> {
   @override
   Widget build(BuildContext context) {
     final items = [
-      _BottomNavItem(icon: Icons.home_rounded, label: 'Home', route: '/home'),
+      _BottomNavItem(
+        icon: Icons.home_rounded,
+        label: tr('Home', 'Beranda'),
+        route: '/home',
+      ),
       _BottomNavItem(
         icon: Icons.local_activity_rounded,
-        label: 'Activity',
+        label: tr('Activity', 'Aktivitas'),
         route: '/messages',
       ),
       _BottomNavItem(
         icon: Icons.favorite_rounded,
-        label: 'Favorites',
+        label: tr('Favorites', 'Favorit'),
         route: '/favorites',
       ),
       _BottomNavItem(
         icon: Icons.person_rounded,
-        label: 'Profile',
+        label: tr('Profile', 'Profil'),
         route: '/user-profile',
       ),
     ];
@@ -412,7 +301,7 @@ class _UserBottomNavState extends State<UserBottomNav> {
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          'Activity',
+                          tr('Activity', 'Aktivitas'),
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
@@ -691,7 +580,7 @@ class UserHostCard extends StatelessWidget {
               ),
               const SizedBox(width: 2),
               Text(
-                '${host.pricePerMin} / Hour',
+                tr('${host.pricePerMin} / Hour', '${host.pricePerMin} / Jam'),
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,

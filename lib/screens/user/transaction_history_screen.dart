@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 
 import '../../core/services/wallet_history_service.dart';
 import 'user_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
+import '../../shared/demo_schedule_store.dart';
+import '../shared/skeleton.dart';
 
 const _green = Color(0xFF2FA655);
 const _red = Color(0xFFD34C4C);
@@ -10,10 +13,7 @@ const _ink = Color(0xFF1F1A17);
 const _soft = Color(0xFF7E7770);
 const _line = Color(0xFFF0ECE8);
 
-const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', //
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
-];
+List<String> get _months => monthNamesShort;
 
 String _two(int value) => value.toString().padLeft(2, '0');
 
@@ -46,12 +46,14 @@ String formatSessionDuration(Duration duration) {
   final hours = duration.inHours;
   final minutes = duration.inMinutes % 60;
   if (hours > 0) {
-    return minutes > 0 ? '$hours jam $minutes menit' : '$hours jam';
+    return minutes > 0
+        ? tr('$hours h $minutes min', '$hours jam $minutes menit')
+        : tr('$hours h', '$hours jam');
   }
   if (duration.inMinutes > 0) {
-    return '${duration.inMinutes} menit';
+    return tr('${duration.inMinutes} min', '${duration.inMinutes} menit');
   }
-  return '${duration.inSeconds} detik';
+  return tr('${duration.inSeconds} sec', '${duration.inSeconds} detik');
 }
 
 /// "Hari ini", "Kemarin" or the date.
@@ -60,22 +62,22 @@ String historyDayLabel(DateTime date, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   final diff = today.difference(day).inDays;
   if (diff == 0) {
-    return 'Hari ini';
+    return tr('Today', 'Hari ini');
   }
   if (diff == 1) {
-    return 'Kemarin';
+    return tr('Yesterday', 'Kemarin');
   }
   return formatHistoryDate(date);
 }
 
 String serviceLabel(String category) => switch (category) {
-  'topup' => 'Top up',
+  'topup' => tr('Top up', 'Isi ulang'),
   'voucher' => 'Voucher',
-  'chat' => 'Chat',
-  'telephone' => 'Telepon',
-  'video' => 'Video call',
-  'meet' => 'Meet',
-  _ => 'Penyesuaian',
+  'chat' => tr('Chat', 'Obrolan'),
+  'telephone' => tr('Phone call', 'Telepon'),
+  'video' => tr('Video call', 'Panggilan video'),
+  'meet' => tr('Meetup', 'Pertemuan'),
+  _ => tr('Adjustment', 'Penyesuaian'),
 };
 
 IconData _categoryIcon(String category) => switch (category) {
@@ -98,10 +100,13 @@ Color _categoryColor(String category) => switch (category) {
 };
 
 (String, Color) _statusLabel(String status) => switch (status) {
-  'held' => ('Ditahan', const Color(0xFFE08A00)),
-  'paid' => ('Dibayar ke talent', const Color(0xFF8F5A38)),
-  'refunded' => ('Dikembalikan', const Color(0xFF3A7BD5)),
-  _ => ('Berhasil', _green),
+  'held' => (tr('Held', 'Ditahan'), const Color(0xFFE08A00)),
+  'paid' => (
+    tr('Paid to talent', 'Dibayar ke talent'),
+    const Color(0xFF8F5A38),
+  ),
+  'refunded' => (tr('Refunded', 'Dikembalikan'), const Color(0xFF3A7BD5)),
+  _ => (tr('Successful', 'Berhasil'), _green),
 };
 
 class TransactionHistoryScreen extends StatefulWidget {
@@ -143,8 +148,10 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
         return;
       }
       setState(() {
-        _error =
-            'Riwayat transaksi belum bisa dimuat. Tarik untuk mencoba lagi.';
+        _error = tr(
+          'Transaction history could not be loaded. Pull to try again.',
+          'Riwayat transaksi belum bisa dimuat. Tarik untuk mencoba lagi.',
+        );
         _isLoading = false;
       });
     }
@@ -180,17 +187,17 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
               padding: const EdgeInsets.fromLTRB(24, 18, 24, 8),
               child: Row(
                 children: [
-                  _filterChip('all', 'Semua'),
+                  _filterChip('all', tr('All', 'Semua')),
                   const SizedBox(width: 8),
-                  _filterChip('topup', 'Top up'),
+                  _filterChip('topup', tr('Top up', 'Isi ulang')),
                   const SizedBox(width: 8),
-                  _filterChip('service', 'Layanan'),
+                  _filterChip('service', tr('Services', 'Layanan')),
                 ],
               ),
             ),
             Expanded(
-              child: RefreshIndicator(
-                color: userAmberDark,
+              child: SkeletonRefresh(
+                skeleton: const SkeletonList(avatar: false, rows: 8),
                 onRefresh: _load,
                 child: _buildList(),
               ),
@@ -203,9 +210,7 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
 
   Widget _buildList() {
     if (_isLoading && _history == null) {
-      return const Center(
-        child: CircularProgressIndicator(color: userAmberDark),
-      );
+      return const SkeletonList(avatar: false, rows: 8);
     }
     final items = _visible;
     if (items.isEmpty) {
@@ -225,11 +230,12 @@ class _TransactionHistoryScreenState extends State<TransactionHistoryScreen> {
           Text(
             _error ??
                 switch (_filter) {
-                  'topup' => 'Belum ada top up.',
-                  'service' =>
-                    'Belum ada transaksi layanan. Koin untuk telepon, video '
-                        'call dan meet akan tercatat di sini.',
-                  _ => 'Belum ada transaksi.',
+                  'topup' => tr('No top ups yet.', 'Belum ada isi ulang.'),
+                  'service' => tr(
+                    'No service transactions yet. Coins for calls, video calls and meetups will be recorded here.',
+                    'Belum ada transaksi layanan. Koin untuk telepon, panggilan video dan pertemuan akan tercatat di sini.',
+                  ),
+                  _ => tr('No transactions yet.', 'Belum ada transaksi.'),
                 },
             textAlign: TextAlign.center,
             style: const TextStyle(color: _soft, height: 1.4),
@@ -331,8 +337,8 @@ class _Header extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              const Text(
-                'Riwayat Transaksi',
+              Text(
+                tr('Transaction History', 'Riwayat Transaksi'),
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 22,
@@ -368,8 +374,8 @@ class _Header extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Saldo koin',
+                      Text(
+                        tr('Coin balance', 'Saldo koin'),
                         style: TextStyle(color: Colors.white70, fontSize: 12),
                       ),
                       const SizedBox(height: 4),
@@ -385,7 +391,10 @@ class _Header extends StatelessWidget {
                       ),
                       if (held > 0)
                         Text(
-                          '🪙 ${formatCoins(held)} sedang ditahan',
+                          tr(
+                            '🪙 ${formatCoins(held)} on hold',
+                            '🪙 ${formatCoins(held)} sedang ditahan',
+                          ),
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 12,
@@ -401,7 +410,7 @@ class _Header extends StatelessWidget {
                     foregroundColor: userAmberDark,
                     shape: const StadiumBorder(),
                   ),
-                  child: const Text('Top up'),
+                  child: Text(tr('Top up', 'Isi ulang')),
                 ),
               ],
             ),
@@ -414,7 +423,7 @@ class _Header extends StatelessWidget {
                 Expanded(
                   child: _summaryCard(
                     Icons.arrow_upward_rounded,
-                    'Total top up',
+                    tr('Total topped up', 'Total isi ulang'),
                     history?.totalTopUp,
                   ),
                 ),
@@ -422,7 +431,7 @@ class _Header extends StatelessWidget {
                 Expanded(
                   child: _summaryCard(
                     Icons.arrow_downward_rounded,
-                    'Total dipakai',
+                    tr('Total spent', 'Total dipakai'),
                     history?.totalSpent,
                   ),
                 ),
@@ -686,7 +695,9 @@ class TransactionDetailView extends StatelessWidget {
         Center(child: _CategoryBadge(category: item.category, size: 56)),
         const SizedBox(height: 12),
         Text(
-          invoice != null ? 'Invoice top up' : item.title,
+          invoice != null
+              ? tr('Top-up invoice', 'Faktur isi ulang')
+              : item.title,
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: 17,
@@ -716,43 +727,66 @@ class TransactionDetailView extends StatelessWidget {
         if (invoice == null)
           _DetailCard(
             rows: [
-              ('Layanan', serviceLabel(item.category)),
+              (tr('Service', 'Layanan'), serviceLabel(item.category)),
               if (service?.startedAt != null)
                 (
-                  'Mulai',
+                  tr('Start', 'Mulai'),
                   '${formatHistoryDate(service!.startedAt!)}, '
                       '${formatHistoryTime(service.startedAt!)}',
                 ),
               if (service?.endedAt != null)
                 (
-                  'Selesai',
+                  tr('End', 'Selesai'),
                   '${formatHistoryDate(service!.endedAt!)}, '
                       '${formatHistoryTime(service.endedAt!)}',
                 ),
               if (service?.duration != null)
-                ('Durasi', formatSessionDuration(service!.duration!)),
-              if (service?.date != null) ('Tanggal meet', service!.date!),
+                (
+                  tr('Duration', 'Durasi'),
+                  formatSessionDuration(service!.duration!),
+                ),
+              if (service?.date != null)
+                (tr('Meetup date', 'Tanggal pertemuan'), service!.date!),
               if (service?.startHour != null)
-                ('Jam mulai', '${_two(service!.startHour!)}:00'),
+                (
+                  tr('Start time', 'Jam mulai'),
+                  '${_two(service!.startHour!)}:00',
+                ),
               if (service?.durationHours != null)
-                ('Lama meet', '${service!.durationHours} jam'),
-              if (service?.eventType != null) ('Acara', service!.eventType!),
+                (
+                  tr('Meetup length', 'Lama pertemuan'),
+                  tr(
+                    '${service!.durationHours} hours',
+                    '${service.durationHours} jam',
+                  ),
+                ),
+              if (service?.eventType != null)
+                (tr('Event', 'Acara'), eventTypeLabel(service!.eventType!)),
               ('Status', _statusLabel(item.status).$1),
               (
-                'Waktu transaksi',
+                tr('Transaction time', 'Waktu transaksi'),
                 '${formatHistoryDate(item.createdAt)}, '
                     '${formatHistoryTime(item.createdAt)}',
               ),
-              ('Saldo setelahnya', '🪙 ${formatCoins(item.balanceAfter)}'),
+              (
+                tr('Balance after', 'Saldo setelahnya'),
+                '🪙 ${formatCoins(item.balanceAfter)}',
+              ),
             ],
           ),
         const SizedBox(height: 14),
-        _DetailCard(rows: [('ID transaksi', item.id)], copyable: true),
+        _DetailCard(
+          rows: [(tr('Transaction ID', 'ID transaksi'), item.id)],
+          copyable: true,
+        ),
         if (item.status == 'held') ...[
           const SizedBox(height: 14),
-          const _Note(
-            'Koin ditahan selama sesi berjalan. Koin dibayarkan ke talent saat '
-            'sesi selesai, atau kembali ke saldo kamu jika sesi batal.',
+          _Note(
+            tr(
+              'Coins are held while the session runs. They are paid to the talent when the session finishes, or returned to your balance if the session is cancelled.',
+              'Koin ditahan selama sesi berjalan. Koin dibayarkan ke talent saat '
+                  'sesi selesai, atau kembali ke saldo kamu jika sesi batal.',
+            ),
           ),
         ],
       ],
@@ -774,17 +808,23 @@ class _InvoiceCard extends StatelessWidget {
       children: [
         _DetailCard(
           rows: [
-            ('No. invoice', invoice.invoiceNumber),
+            (tr('Invoice no.', 'No. faktur'), invoice.invoiceNumber),
             if (paidAt != null)
               (
-                'Tanggal',
+                tr('Date', 'Tanggal'),
                 '${formatHistoryDate(paidAt)}, ${formatHistoryTime(paidAt)}',
               ),
-            ('Jumlah koin', '🪙 ${formatCoins(invoice.coinAmount)}'),
+            (
+              tr('Number of coins', 'Jumlah koin'),
+              '🪙 ${formatCoins(invoice.coinAmount)}',
+            ),
             if (rate != null && rate > 0)
-              ('Harga per koin', formatRupiah(rate)),
-            ('Metode bayar', invoice.paymentMethod ?? '-'),
-            if (invoice.notes != null) ('Catatan', invoice.notes!),
+              (tr('Price per coin', 'Harga per koin'), formatRupiah(rate)),
+            (
+              tr('Payment method', 'Metode bayar'),
+              invoice.paymentMethod ?? '-',
+            ),
+            if (invoice.notes != null) (tr('Note', 'Catatan'), invoice.notes!),
           ],
           copyable: true,
         ),
@@ -797,9 +837,9 @@ class _InvoiceCard extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Total dibayar',
+                  tr('Total paid', 'Total dibayar'),
                   style: TextStyle(fontWeight: FontWeight.w700, color: _ink),
                 ),
               ),
@@ -842,8 +882,8 @@ class _TalentCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Transaksi dengan talent',
+                Text(
+                  tr('Transaction with talent', 'Transaksi dengan talent'),
                   style: TextStyle(fontSize: 12, color: _soft),
                 ),
                 const SizedBox(height: 2),
@@ -920,7 +960,12 @@ class _DetailCard extends StatelessWidget {
                               );
                               ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                                 SnackBar(
-                                  content: Text('${rows[i].$1} disalin'),
+                                  content: Text(
+                                    tr(
+                                      '${rows[i].$1} copied',
+                                      '${rows[i].$1} disalin',
+                                    ),
+                                  ),
                                 ),
                               );
                             }

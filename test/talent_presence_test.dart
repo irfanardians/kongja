@@ -14,8 +14,10 @@ void main() {
     expect(change.isOnline, isFalse);
 
     expect(
-      TalentPresenceChange.tryParse({'account_id': 't', 'is_online': true})!
-          .isOnline,
+      TalentPresenceChange.tryParse({
+        'account_id': 't',
+        'is_online': true,
+      })!.isOnline,
       isTrue,
     );
     expect(TalentPresenceChange.tryParse({'is_online': true}), isNull);
@@ -24,7 +26,25 @@ void main() {
   });
 
   test('withOnline changes only the online flag', () {
-    final host = demoUserHosts.first;
+    const host = DemoUserHost(
+      id: 1,
+      name: 'Nara',
+      age: 24,
+      city: 'Bandung',
+      countryCode: 'ID',
+      description: '',
+      imageUrl: '',
+      pricePerMin: 100,
+      tierLabel: 'Silver',
+      rating: 4.5,
+      reviewCount: 3,
+      badges: [],
+      portfolio: [],
+      isOnline: false,
+      location: 'Bandung',
+      accountId: 'talent-1',
+      servicePrices: {'chat': 100},
+    );
     final flipped = host.withOnline(!host.isOnline);
     expect(flipped.isOnline, !host.isOnline);
     expect(flipped.accountId, host.accountId);

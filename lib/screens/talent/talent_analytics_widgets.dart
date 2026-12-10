@@ -1,27 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../core/services/talent_analytics_service.dart';
+import '../../core/l10n/app_language.dart';
 
 const _barColor = Color(0xFFC2410C);
 const _barIdle = Color(0xFFF2B98F);
 const _gridColor = Color(0xFFEDE7E0);
 const _mutedText = Colors.black54;
 
-const _dayNames = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-const _monthNames = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'Mei',
-  'Jun',
-  'Jul',
-  'Agu',
-  'Sep',
-  'Okt',
-  'Nov',
-  'Des',
-];
+List<String> get _dayNames => weekdayNamesShort;
+List<String> get _monthNames => monthNamesShort;
 
 /// 1000 -> "1.000".
 String formatCoins(int value) {
@@ -74,8 +62,8 @@ class TalentCoinsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Koin personal',
+          Text(
+            tr('Personal coins', 'Koin pribadi'),
             style: TextStyle(color: _mutedText, fontSize: 13),
           ),
           const SizedBox(height: 2),
@@ -86,8 +74,11 @@ class TalentCoinsCard extends StatelessWidget {
           ),
           Text(
             coins.pendingWithdraw > 0
-                ? 'Milikmu · 🪙 ${formatCoins(coins.pendingWithdraw)} sedang dicairkan'
-                : 'Milikmu, bisa dicairkan',
+                ? tr(
+                    'Yours · 🪙 ${formatCoins(coins.pendingWithdraw)} being withdrawn',
+                    'Milikmu · 🪙 ${formatCoins(coins.pendingWithdraw)} sedang dicairkan',
+                  )
+                : tr('Yours, can be withdrawn', 'Milikmu, bisa dicairkan'),
             style: const TextStyle(color: _mutedText, fontSize: 12),
           ),
           if (coins.inAgency) ...[
@@ -102,7 +93,10 @@ class TalentCoinsCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Masuk ke ${coins.agencyName} · 30 hari',
+                    tr(
+                      'Goes to ${coins.agencyName} · 30 days',
+                      'Masuk ke ${coins.agencyName} · 30 hari',
+                    ),
                     style: const TextStyle(color: _mutedText, fontSize: 13),
                   ),
                 ),
@@ -114,9 +108,12 @@ class TalentCoinsCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            const Text(
-              'Pendapatan selama tergabung di agency masuk ke saldo agency. '
-              'Pembayarannya diatur oleh agency.',
+            Text(
+              tr(
+                'Earnings while in an agency go to the agency\'s balance. Payments are handled by the agency.',
+                'Pendapatan selama tergabung di agensi masuk ke saldo agensi. '
+                    'Pembayarannya diatur oleh agensi.',
+              ),
               style: TextStyle(color: _mutedText, fontSize: 12),
             ),
           ],
@@ -175,9 +172,9 @@ class _TalentEarningsChartState extends State<TalentEarningsChart> {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Pendapatan Koin',
+                  tr('Coin Earnings', 'Pendapatan Koin'),
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
               ),
@@ -189,10 +186,19 @@ class _TalentEarningsChartState extends State<TalentEarningsChart> {
           Text(
             selected == null
                 ? (_showMonth
-                          ? 'Total 30 hari terakhir'
-                          : 'Total 7 hari terakhir') +
+                          ? tr(
+                              'Total for the last 30 days',
+                              'Total 30 hari terakhir',
+                            )
+                          : tr(
+                              'Total for the last 7 days',
+                              'Total 7 hari terakhir',
+                            )) +
                       (widget.analytics.coins.inAgency
-                          ? ' · termasuk yang masuk ke agency'
+                          ? tr(
+                              ' · including what went to the agency',
+                              ' · termasuk yang masuk ke agensi',
+                            )
                           : '')
                 : formatEarningDay(selected.date),
             style: const TextStyle(color: _mutedText, fontSize: 13),
@@ -215,14 +221,20 @@ class _TalentEarningsChartState extends State<TalentEarningsChart> {
           ),
           if (total == 0) ...[
             const SizedBox(height: 10),
-            const Text(
-              'Belum ada koin masuk di periode ini.',
+            Text(
+              tr(
+                'No coins came in during this period.',
+                'Belum ada koin masuk di periode ini.',
+              ),
               style: TextStyle(color: _mutedText, fontSize: 13),
             ),
           ] else ...[
             const SizedBox(height: 10),
-            const Text(
-              'Ketuk batang untuk melihat koin per hari.',
+            Text(
+              tr(
+                'Tap a bar to see coins per day.',
+                'Ketuk batang untuk melihat koin per hari.',
+              ),
               style: TextStyle(color: _mutedText, fontSize: 12),
             ),
           ],
@@ -280,7 +292,10 @@ class _RangeSwitch extends StatelessWidget {
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        children: [option('7 Hari', false), option('30 Hari', true)],
+        children: [
+          option(tr('7 Days', '7 Hari'), false),
+          option(tr('30 Days', '30 Hari'), true),
+        ],
       ),
     );
   }
@@ -384,8 +399,10 @@ class _EarningsBars extends StatelessWidget {
                     Expanded(
                       child: Semantics(
                         button: true,
-                        label:
-                            '${formatEarningDay(days[index].date)}: ${formatCoins(days[index].coins)} koin',
+                        label: tr(
+                          '${formatEarningDay(days[index].date)}: ${formatCoins(days[index].coins)} coins',
+                          '${formatEarningDay(days[index].date)}: ${formatCoins(days[index].coins)} koin',
+                        ),
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: () => onTap(index),
@@ -483,9 +500,9 @@ class TalentTierProgress extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Syarat Naik Tier',
+                  tr('Tier Requirements', 'Syarat Naik Tingkat'),
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
               ),
@@ -493,8 +510,11 @@ class TalentTierProgress extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Syarat dihitung dari koin dan sesi 30 hari terakhir.',
+          Text(
+            tr(
+              'Requirements are based on coins and sessions in the last 30 days.',
+              'Syarat dihitung dari koin dan sesi 30 hari terakhir.',
+            ),
             style: TextStyle(color: _mutedText, fontSize: 13),
           ),
           if (analytics.keep case final keep?) ...[
@@ -512,7 +532,10 @@ class TalentTierProgress extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Syarat bertahan di ${tierName(current)}',
+                    tr(
+                      'Requirements to stay at ${tierName(current)}',
+                      'Syarat bertahan di ${tierName(current)}',
+                    ),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
@@ -559,7 +582,7 @@ class _TierBadge extends StatelessWidget {
           Icon(Icons.workspace_premium_rounded, size: 16, color: color),
           const SizedBox(width: 4),
           Text(
-            'Tier ${tierName(level)}',
+            tr('Tier ${tierName(level)}', 'Tingkat ${tierName(level)}'),
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -589,19 +612,19 @@ class _TierRequirementTile extends StatelessWidget {
     final IconData statusIcon;
     final Color statusColor;
     if (requirement.reached) {
-      status = 'Sudah dicapai';
+      status = tr('Reached', 'Sudah dicapai');
       statusIcon = Icons.check_circle_rounded;
       statusColor = const Color(0xFF2BAE66);
     } else if (!requirement.decided) {
-      status = 'Syarat segera diumumkan';
+      status = tr('Requirements coming soon', 'Syarat segera diumumkan');
       statusIcon = Icons.hourglass_empty_rounded;
       statusColor = _mutedText;
     } else if (requirement.met) {
-      status = 'Syarat terpenuhi';
+      status = tr('Requirement met', 'Syarat terpenuhi');
       statusIcon = Icons.check_circle_rounded;
       statusColor = const Color(0xFF2BAE66);
     } else {
-      status = 'Belum terpenuhi';
+      status = tr('Not met yet', 'Belum terpenuhi');
       statusIcon = Icons.radio_button_unchecked_rounded;
       statusColor = _mutedText;
     }
@@ -617,20 +640,29 @@ class _TierRequirementTile extends StatelessWidget {
         ),
       if (fromServer.isEmpty && requirement.memberDays != null)
         _ConditionRow(
-          label: 'Jadi member minimal ${requirement.memberDays} hari',
+          label: tr(
+            'Be a member for at least ${requirement.memberDays} days',
+            'Jadi anggota minimal ${requirement.memberDays} hari',
+          ),
           current: analytics.memberDays,
           target: requirement.memberDays!,
-          valueLabel:
-              '${analytics.memberDays} / ${requirement.memberDays} hari',
+          valueLabel: tr(
+            '${analytics.memberDays} / ${requirement.memberDays} days',
+            '${analytics.memberDays} / ${requirement.memberDays} hari',
+          ),
         ),
       if (fromServer.isEmpty && requirement.coinsLast30Days != null)
         _ConditionRow(
-          label:
-              'Terima ${formatCoins(requirement.coinsLast30Days!)} koin dalam 30 hari',
+          label: tr(
+            'Receive ${formatCoins(requirement.coinsLast30Days!)} coins in 30 days',
+            'Terima ${formatCoins(requirement.coinsLast30Days!)} koin dalam 30 hari',
+          ),
           current: analytics.coinsLast30Days,
           target: requirement.coinsLast30Days!,
-          valueLabel:
-              '${formatCoins(analytics.coinsLast30Days)} / ${formatCoins(requirement.coinsLast30Days!)} koin',
+          valueLabel: tr(
+            '${formatCoins(analytics.coinsLast30Days)} / ${formatCoins(requirement.coinsLast30Days!)} coins',
+            '${formatCoins(analytics.coinsLast30Days)} / ${formatCoins(requirement.coinsLast30Days!)} koin',
+          ),
         ),
     ];
 

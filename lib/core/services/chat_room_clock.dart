@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'session_extension.dart';
+
 /// How long a chat room still runs, the same on the user's and the talent's
 /// phone.
 ///
@@ -13,6 +15,14 @@ class ChatRoomClock {
     required this.status,
     required this.isActive,
     required this.endsAtLocal,
+    this.isPaid = false,
+    this.acceptByLocal,
+    this.closedReason,
+    this.extensionRequest,
+    this.packagePrice,
+    this.canFinish = false,
+    this.canExtend = false,
+    this.canAnswerExtension = false,
   });
 
   /// Before the first reply from the talent: no time runs yet.
@@ -28,7 +38,45 @@ class ChatRoomClock {
   /// When the chat ends, on this phone's clock. Null while not running.
   final DateTime? endsAtLocal;
 
+  /// Ordered with coins (held until the session ends).
+  final bool isPaid;
+
+  /// Paid order: the talent must open the room before this, on this phone's
+  /// clock, or the order is cancelled and refunded.
+  final DateTime? acceptByLocal;
+
+  /// Why a paid chat closed: finished, expired, not_answered or cancelled.
+  final String? closedReason;
+
+  /// The last request for one more hour.
+  final SessionExtensionRequest? extensionRequest;
+
+  /// Coins for one more hour of chat with this talent.
+  final int? packagePrice;
+
+  /// User: may tap "Selesai" (or cancel an order not opened yet).
+  final bool canFinish;
+
+  /// User: may ask for one more hour now.
+  final bool canExtend;
+
+  /// Talent: a request for one more hour waits for an answer.
+  final bool canAnswerExtension;
+
   bool get isWaitingForTalent => status == 'pending';
+
+  /// Closed for good: finished, time over, or an order nobody answered.
+  bool get isClosed => status == 'completed' || status == 'cancelled';
+
+  /// Seconds the talent still has to open a paid order at [now].
+  int? acceptSecondsLeft(DateTime now) {
+    final end = acceptByLocal;
+    if (end == null) {
+      return null;
+    }
+    final left = end.difference(now).inMilliseconds / 1000;
+    return left <= 0 ? 0 : left.ceil();
+  }
 
   /// Seconds left at [now]; null when the chat is not running.
   int? remainingSeconds(DateTime now) {
@@ -41,8 +89,11 @@ class ChatRoomClock {
   }
 
   bool hasEnded(DateTime now) {
+    if (isClosed) {
+      return true;
+    }
     if (isWaitingForTalent) {
-      return false;
+      return isPaid && (acceptSecondsLeft(now) ?? 1) <= 0;
     }
     if (!isActive) {
       return true;
@@ -79,10 +130,33 @@ class ChatRoomClock {
       }
     }
 
+    final order = room['chat_order'];
+    final acceptRemaining = order is Map
+        ? order['accept_remaining_seconds']
+        : null;
+    final billing = room['billing'];
+    final price = billing is Map ? billing['package_coin_amount'] : null;
+    final permissions = room['permissions'] is Map
+        ? room['permissions'] as Map
+        : const {};
+
     return ChatRoomClock(
       status: status,
       isActive: isActive,
       endsAtLocal: isActive ? endsAt : null,
+      isPaid: order is Map,
+      acceptByLocal: acceptRemaining is num
+          ? receivedAt.add(Duration(seconds: acceptRemaining.toInt()))
+          : null,
+      closedReason: order is Map ? order['closed_reason']?.toString() : null,
+      extensionRequest: SessionExtensionRequest.fromJson(
+        room['extension_request'],
+        receivedAt: receivedAt,
+      ),
+      packagePrice: price is num ? price.toInt() : null,
+      canFinish: permissions['can_finish_chat'] == true,
+      canExtend: permissions['can_extend'] == true,
+      canAnswerExtension: permissions['can_answer_extension'] == true,
     );
   }
 
@@ -98,7 +172,20 @@ class ChatRoomClock {
       return this;
     }
     if (newEnd.difference(oldEnd).abs() <= const Duration(seconds: 2)) {
-      return previous;
+      // Same end: keep the steady countdown, take everything else new.
+      return ChatRoomClock(
+        status: status,
+        isActive: isActive,
+        endsAtLocal: oldEnd,
+        isPaid: isPaid,
+        acceptByLocal: acceptByLocal,
+        closedReason: closedReason,
+        extensionRequest: extensionRequest,
+        packagePrice: packagePrice,
+        canFinish: canFinish,
+        canExtend: canExtend,
+        canAnswerExtension: canAnswerExtension,
+      );
     }
     return this;
   }

@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/talent_profile_service.dart';
 import '../shared/background_permissions_sheet.dart';
-import '../shared/call_test_card.dart';
 import '../shared/loading_splash.dart';
 import 'talent_agency_screen.dart';
 import 'talent_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
+import '../shared/language_picker.dart';
+import '../shared/skeleton.dart';
 
 class TalentSettingsScreen extends StatefulWidget {
   const TalentSettingsScreen({
@@ -70,13 +72,13 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
     'Fashion',
     'Business',
   ];
-  final List<String> selectedLanguages = ['English', 'Spanish', 'French'];
-  final List<String> selectedSpecialties = ['Casual Chat', 'Gaming', 'Music'];
+  final List<String> selectedLanguages = [];
+  final List<String> selectedSpecialties = [];
 
   @override
   void initState() {
     super.initState();
-    _referralCodeController = TextEditingController(text: 'TalentHub Agency');
+    _referralCodeController = TextEditingController();
     _callNameController = TextEditingController();
     _emailController = TextEditingController();
     _phoneCountryCodeController = TextEditingController();
@@ -155,7 +157,14 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memuat pengaturan talent: $error')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to load talent settings: $error',
+              'Gagal memuat pengaturan talent: $error',
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) {
@@ -169,18 +178,21 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Konfirmasi Perubahan'),
-          content: const Text(
-            'Apakah anda yakin ingin mengubah settingan ini?',
+          title: Text(tr('Confirm Changes', 'Konfirmasi Perubahan')),
+          content: Text(
+            tr(
+              'Are you sure you want to change these settings?',
+              'Apakah anda yakin ingin mengubah pengaturan ini?',
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Batal'),
+              child: Text(tr('Cancel', 'Batal')),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Ya'),
+              child: Text(tr('Yes', 'Ya')),
             ),
           ],
         );
@@ -214,7 +226,14 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
         _applyProfile(profile);
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pengaturan talent berhasil disimpan.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Talent settings saved.',
+              'Pengaturan talent berhasil disimpan.',
+            ),
+          ),
+        ),
       );
     } on AuthServiceException catch (error) {
       if (!mounted) {
@@ -228,7 +247,14 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menyimpan pengaturan talent: $error')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to save talent settings: $error',
+              'Gagal menyimpan pengaturan talent: $error',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -260,8 +286,14 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
       SnackBar(
         content: Text(
           activeTab == 'security'
-              ? 'Password updated successfully.'
-              : 'Changes saved successfully.',
+              ? tr(
+                  'Password updated successfully.',
+                  'Kata sandi berhasil diperbarui.',
+                )
+              : tr(
+                  'Changes saved successfully.',
+                  'Perubahan berhasil disimpan.',
+                ),
         ),
       ),
     );
@@ -276,14 +308,28 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
         newPassword.isEmpty ||
         confirmPassword.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Semua field password harus diisi.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'All password fields are required.',
+              'Semua kolom kata sandi harus diisi.',
+            ),
+          ),
+        ),
       );
       return;
     }
 
     if (newPassword != confirmPassword) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Konfirmasi password baru tidak cocok.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'The new password confirmation does not match.',
+              'Konfirmasi kata sandi baru tidak cocok.',
+            ),
+          ),
+        ),
       );
       return;
     }
@@ -292,16 +338,21 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Konfirmasi Perubahan'),
-          content: const Text('Apakah anda yakin ingin mengubah password ini?'),
+          title: Text(tr('Confirm Changes', 'Konfirmasi Perubahan')),
+          content: Text(
+            tr(
+              'Are you sure you want to change this password?',
+              'Apakah anda yakin ingin mengubah kata sandi ini?',
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Batal'),
+              child: Text(tr('Cancel', 'Batal')),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Oke'),
+              child: Text(tr('OK', 'Oke')),
             ),
           ],
         );
@@ -330,7 +381,14 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Password talent berhasil diperbarui.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Talent password updated.',
+              'Kata sandi talent berhasil diperbarui.',
+            ),
+          ),
+        ),
       );
     } on AuthServiceException catch (error) {
       if (!mounted) {
@@ -344,7 +402,14 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengubah password talent: $error')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to change the talent password: $error',
+              'Gagal mengubah kata sandi talent: $error',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -412,8 +477,8 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                         else
                           const SizedBox(width: 12),
                         const SizedBox(width: 4),
-                        const Text(
-                          'Talent Settings',
+                        Text(
+                          tr('Talent Settings', 'Pengaturan Talent'),
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 24,
@@ -427,10 +492,10 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                     color: Colors.white,
                     child: Row(
                       children: [
-                        _topTab('basic', 'Basic'),
+                        _topTab('basic', tr('Basic', 'Dasar')),
                         _topTab('talent', 'Talent'),
-                        _topTab('security', 'Security'),
-                        _topTab('verification', 'Verify'),
+                        _topTab('security', tr('Security', 'Keamanan')),
+                        _topTab('verification', tr('Verify', 'Verifikasi')),
                       ],
                     ),
                   ),
@@ -442,6 +507,28 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                           if (activeTab == 'basic') ...[
                             TalentSectionCard(
                               child: ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: const CircleAvatar(
+                                  backgroundColor: Color(0xFFE6F6EC),
+                                  child: Icon(
+                                    Icons.translate_rounded,
+                                    color: Color(0xFF2FA655),
+                                  ),
+                                ),
+                                title: Text(
+                                  tr('Language', 'Bahasa'),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                subtitle: Text(languageLabel(context)),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => showLanguagePicker(context),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            TalentSectionCard(
+                              child: ListTile(
                                 key: const ValueKey('talent-agency-entry'),
                                 contentPadding: EdgeInsets.zero,
                                 leading: const CircleAvatar(
@@ -451,12 +538,15 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                     color: talentAmberDark,
                                   ),
                                 ),
-                                title: const Text(
-                                  'Agency saya',
+                                title: Text(
+                                  tr('My agency', 'Agensi saya'),
                                   style: TextStyle(fontWeight: FontWeight.w700),
                                 ),
-                                subtitle: const Text(
-                                  'Lihat agency dan undangan bergabung',
+                                subtitle: Text(
+                                  tr(
+                                    'See your agency and join invitations',
+                                    'Lihat agensi dan undangan bergabung',
+                                  ),
                                 ),
                                 trailing: const Icon(Icons.chevron_right),
                                 onTap: () async {
@@ -477,8 +567,8 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Personal Information',
+                                  Text(
+                                    tr('Personal Information', 'Data Pribadi'),
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 16,
@@ -488,69 +578,83 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                   if (_isLoadingProfile && _profile == null)
                                     const Padding(
                                       padding: EdgeInsets.only(bottom: 14),
-                                      child: LinearProgressIndicator(
-                                        minHeight: 3,
-                                      ),
+                                      child: SkeletonLines(lines: 2),
                                     ),
                                   TalentField(
-                                    label: 'Call Name (Nickname)',
+                                    label: tr(
+                                      'Call Name (Nickname)',
+                                      'Nama Panggilan',
+                                    ),
                                     icon: Icons.person_outline_rounded,
                                     initialValue: '',
                                     controller: _callNameController,
-                                    helper: 'This is your personal nickname',
+                                    helper: tr(
+                                      'This is your personal nickname',
+                                      'Ini nama panggilan pribadimu',
+                                    ),
                                   ),
                                   TalentField(
-                                    label: 'Email Address',
+                                    label: tr('Email Address', 'Alamat Email'),
                                     icon: Icons.mail_outline_rounded,
                                     initialValue: '',
                                     controller: _emailController,
-                                    helper:
-                                        'Changing email requires re-verification',
+                                    helper: tr(
+                                      'Changing email requires re-verification',
+                                      'Mengganti email butuh verifikasi ulang',
+                                    ),
                                     trailing: const Icon(
                                       Icons.check_circle,
                                       color: Color(0xFF2FA655),
                                     ),
                                   ),
                                   TalentField(
-                                    label: 'Phone Country Code',
+                                    label: tr(
+                                      'Phone Country Code',
+                                      'Kode Negara HP',
+                                    ),
                                     icon: Icons.flag_outlined,
                                     initialValue: '',
                                     controller: _phoneCountryCodeController,
-                                    helper: 'Example: +62',
+                                    helper: tr('Example: +62', 'Contoh: +62'),
                                   ),
                                   TalentField(
-                                    label: 'Phone Number',
+                                    label: tr('Phone Number', 'Nomor HP'),
                                     icon: Icons.phone_outlined,
                                     initialValue: '',
                                     controller: _phoneController,
-                                    helper:
-                                        'Changing phone requires re-verification',
+                                    helper: tr(
+                                      'Changing phone requires re-verification',
+                                      'Mengganti nomor HP butuh verifikasi ulang',
+                                    ),
                                     trailing: const Icon(
                                       Icons.check_circle,
                                       color: Color(0xFF2FA655),
                                     ),
                                   ),
                                   TalentField(
-                                    label: 'Address',
+                                    label: tr('Address', 'Alamat'),
                                     icon: Icons.home_outlined,
                                     initialValue: '',
                                     controller: _addressController,
                                     maxLines: 3,
                                   ),
                                   TalentField(
-                                    label: 'Country',
+                                    label: tr('Country', 'Negara'),
                                     icon: Icons.public_rounded,
                                     initialValue: '',
                                     controller: _countryController,
                                   ),
                                   TalentField(
-                                    label: 'City',
+                                    label: tr('City', 'Kota'),
                                     icon: Icons.location_on_outlined,
                                     initialValue: '',
                                     controller: _cityController,
                                   ),
                                   TalentField(
-                                    label: 'Postcode / ZIP Code',
+                                    label: tr(
+                                      'Postcode / ZIP Code',
+                                      'Kode Pos',
+                                    ),
                                     icon: Icons.pin_drop_outlined,
                                     initialValue: '',
                                     controller: _postcodeController,
@@ -563,8 +667,11 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Registration Information',
+                                  Text(
+                                    tr(
+                                      'Registration Information',
+                                      'Data Pendaftaran',
+                                    ),
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 16,
@@ -572,7 +679,7 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                   ),
                                   const SizedBox(height: 14),
                                   TalentField(
-                                    label: 'First Name',
+                                    label: tr('First Name', 'Nama Depan'),
                                     icon: Icons.person_outline_rounded,
                                     initialValue: _displayValue(
                                       _profile?.firstName ?? '',
@@ -580,7 +687,7 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                     enabled: false,
                                   ),
                                   TalentField(
-                                    label: 'Last Name',
+                                    label: tr('Last Name', 'Nama Belakang'),
                                     icon: Icons.person_outline_rounded,
                                     initialValue: _displayValue(
                                       _profile?.lastName ?? '',
@@ -588,7 +695,7 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                     enabled: false,
                                   ),
                                   TalentField(
-                                    label: 'Gender',
+                                    label: tr('Gender', 'Jenis Kelamin'),
                                     icon: Icons.groups_rounded,
                                     initialValue: _displayValue(
                                       _profile?.gender ?? '',
@@ -596,7 +703,7 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                     enabled: false,
                                   ),
                                   TalentField(
-                                    label: 'Date of Birth',
+                                    label: tr('Date of Birth', 'Tanggal Lahir'),
                                     icon: Icons.calendar_month_outlined,
                                     initialValue: _displayValue(
                                       _profile?.dateOfBirth ?? '',
@@ -613,14 +720,14 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    children: const [
+                                    children: [
                                       Icon(
                                         Icons.auto_awesome_rounded,
                                         color: talentPurple,
                                       ),
                                       SizedBox(width: 8),
                                       Text(
-                                        'Talent Profile',
+                                        tr('Talent Profile', 'Profil Talent'),
                                         style: TextStyle(
                                           fontWeight: FontWeight.w700,
                                           fontSize: 16,
@@ -629,30 +736,43 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 14),
-                                  const TalentField(
-                                    label: 'Stage Name',
+                                  TalentField(
+                                    label: tr('Stage Name', 'Nama Panggung'),
                                     icon: Icons.star_rounded,
-                                    initialValue: 'Jessica Martinez',
-                                    helper:
-                                        'This is how users will see you on the platform',
-                                  ),
-                                  const TalentField(
-                                    label: 'Bio / Description',
-                                    icon: Icons.person_outline_rounded,
-                                    initialValue:
-                                        'Hey! I\'m Jessica, a friendly companion who loves deep conversations, gaming, and helping people feel heard.',
-                                    maxLines: 4,
-                                    helper: '250/500 characters',
+                                    key: ValueKey(_profile?.stageName),
+                                    initialValue: _profile?.stageName ?? '',
+                                    helper: tr(
+                                      'This is how users will see you on the platform',
+                                      'Begini pengguna akan melihat kamu di aplikasi',
+                                    ),
                                   ),
                                   TalentField(
-                                    label: 'Referral Agency Code',
+                                    label: tr(
+                                      'Bio / Description',
+                                      'Bio / Deskripsi',
+                                    ),
+                                    icon: Icons.person_outline_rounded,
+                                    initialValue: '',
+                                    maxLines: 4,
+                                  ),
+                                  TalentField(
+                                    label: tr(
+                                      'Referral Agency Code',
+                                      'Kode Referal Agensi',
+                                    ),
                                     icon: Icons.business_rounded,
                                     initialValue: '',
                                     controller: _referralCodeController,
                                     enabled: !_isReferralCodeLocked,
                                     helper: _isReferralCodeLocked
-                                        ? 'This referral code has already been assigned and cannot be changed.'
-                                        : 'If this field is empty, you can enter a talent referral code once.',
+                                        ? tr(
+                                            'This referral code has already been assigned and cannot be changed.',
+                                            'Kode referal ini sudah terpasang dan tidak bisa diubah.',
+                                          )
+                                        : tr(
+                                            'If this field is empty, you can enter a talent referral code once.',
+                                            'Kalau kolom ini kosong, kamu bisa memasukkan kode referal talent satu kali.',
+                                          ),
                                     trailing: _isReferralCodeLocked
                                         ? const Icon(
                                             Icons.lock_rounded,
@@ -663,14 +783,17 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                             color: talentPurple,
                                           ),
                                   ),
-                                  const TalentField(
-                                    label: 'Years of Experience',
+                                  TalentField(
+                                    label: tr(
+                                      'Years of Experience',
+                                      'Lama Pengalaman',
+                                    ),
                                     icon: Icons.work_outline_rounded,
-                                    initialValue: '4 years',
+                                    initialValue: '',
                                   ),
                                   const SizedBox(height: 8),
-                                  const Text(
-                                    'Languages',
+                                  Text(
+                                    tr('Languages', 'Bahasa'),
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -705,8 +828,8 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                     }).toList(),
                                   ),
                                   const SizedBox(height: 18),
-                                  const Text(
-                                    'Specialties',
+                                  Text(
+                                    tr('Specialties', 'Keahlian'),
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -750,8 +873,11 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Password & Security',
+                                  Text(
+                                    tr(
+                                      'Password & Security',
+                                      'Kata Sandi & Keamanan',
+                                    ),
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 16,
@@ -759,7 +885,10 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                   ),
                                   const SizedBox(height: 14),
                                   _passwordField(
-                                    'Current Password',
+                                    tr(
+                                      'Current Password',
+                                      'Kata Sandi Saat Ini',
+                                    ),
                                     showCurrentPassword,
                                     () => setState(
                                       () => showCurrentPassword =
@@ -768,7 +897,7 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                     controller: _currentPasswordController,
                                   ),
                                   _passwordField(
-                                    'New Password',
+                                    tr('New Password', 'Kata Sandi Baru'),
                                     showNewPassword,
                                     () => setState(
                                       () => showNewPassword = !showNewPassword,
@@ -776,7 +905,10 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                     controller: _newPasswordController,
                                   ),
                                   _passwordField(
-                                    'Confirm New Password',
+                                    tr(
+                                      'Confirm New Password',
+                                      'Konfirmasi Kata Sandi Baru',
+                                    ),
                                     showConfirmPassword,
                                     () => setState(
                                       () => showConfirmPassword =
@@ -798,8 +930,11 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                   color: const Color(0xFFF3D8A7),
                                 ),
                               ),
-                              child: const Text(
-                                'Password Requirements\n\n• At least 8 characters\n• Include uppercase and lowercase letters\n• Include at least one number\n• Include at least one special character',
+                              child: Text(
+                                tr(
+                                  'Password Requirements\n\n• At least 8 characters\n• Include uppercase and lowercase letters\n• Include at least one number\n• Include at least one special character',
+                                  'Syarat Kata Sandi\n\n• Minimal 8 karakter\n• Ada huruf besar dan huruf kecil\n• Ada minimal satu angka\n• Ada minimal satu karakter khusus',
+                                ),
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: Color(0xFF805F20),
@@ -812,7 +947,7 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                               child: Column(
                                 children: [
                                   Row(
-                                    children: const [
+                                    children: [
                                       CircleAvatar(
                                         backgroundColor: talentAmberDark,
                                         child: Icon(
@@ -827,17 +962,12 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              'Account Verification',
+                                              tr(
+                                                'Account Verification',
+                                                'Verifikasi Akun',
+                                              ),
                                               style: TextStyle(
                                                 fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                            SizedBox(height: 2),
-                                            Text(
-                                              'Fully Verified',
-                                              style: TextStyle(
-                                                color: Color(0xFF2FA655),
-                                                fontWeight: FontWeight.w600,
                                               ),
                                             ),
                                           ],
@@ -847,30 +977,12 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                   ),
                                   const SizedBox(height: 18),
                                   _verifyTile(
-                                    'ID Card Verification',
-                                    'Your government-issued ID is verified.',
-                                    Icons.credit_card_rounded,
-                                    const Color(0xFF3B82F6),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  _verifyTile(
-                                    'Selfie Verification',
-                                    'Your selfie verification has been approved.',
-                                    Icons.camera_alt_rounded,
-                                    talentPurple,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  _verifyTile(
-                                    'Email Verification',
-                                    'jessica.martinez@email.com',
+                                    tr(
+                                      'Email Verification',
+                                      'Verifikasi Email',
+                                    ),
+                                    _profile?.email ?? '',
                                     Icons.mail_outline_rounded,
-                                    const Color(0xFF2FA655),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  _verifyTile(
-                                    'Phone Verification',
-                                    '+1 (555) 987-6543',
-                                    Icons.phone_outlined,
                                     const Color(0xFF2FA655),
                                   ),
                                 ],
@@ -883,15 +995,16 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                 receivesCalls: true,
                               ),
                               icon: const Icon(Icons.shield_outlined),
-                              label: const Text(
-                                'Izin panggilan & notifikasi di HP',
+                              label: Text(
+                                tr(
+                                  'Call & notification permissions on this phone',
+                                  'Izin panggilan & notifikasi di HP',
+                                ),
                               ),
                               style: OutlinedButton.styleFrom(
                                 minimumSize: const Size.fromHeight(48),
                               ),
                             ),
-                            const SizedBox(height: 14),
-                            const CallTestCard(),
                           ],
                           const SizedBox(height: 18),
                           SizedBox(
@@ -908,8 +1021,11 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                               ),
                               child: Text(
                                 activeTab == 'security'
-                                    ? 'Update Password'
-                                    : 'Save Changes',
+                                    ? tr(
+                                        'Update Password',
+                                        'Perbarui Kata Sandi',
+                                      )
+                                    : tr('Save Changes', 'Simpan Perubahan'),
                               ),
                             ),
                           ),
@@ -991,7 +1107,7 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                     obscureText: !visible,
                     decoration: InputDecoration(
                       border: InputBorder.none,
-                      hintText: 'Enter $label',
+                      hintText: tr('Enter $label', 'Isi $label'),
                     ),
                   ),
                 ),

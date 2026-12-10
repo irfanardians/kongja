@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'api_client.dart';
 import 'auth_service.dart';
+import '../l10n/app_language.dart';
 
 /// The hearts on talent pages. One shared set of liked talents, so the heart
 /// and the Favorites tab always agree.
@@ -45,7 +46,9 @@ class FavoriteService {
   static Future<void> setLiked(String talentAccountId, bool liked) async {
     final id = talentAccountId.trim();
     if (id.isEmpty) {
-      throw const AuthServiceException('ID talent tidak ditemukan.');
+      throw AuthServiceException(
+        tr('Talent ID not found.', 'ID talent tidak ditemukan.'),
+      );
     }
     final before = likedIds.value;
     likedIds.value = liked ? {...before, id} : ({...before}..remove(id));
@@ -56,7 +59,9 @@ class FavoriteService {
           : await ApiClient.delete('/favorites/$id');
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw AuthServiceException(
-          liked ? 'Gagal menyimpan like.' : 'Gagal menghapus like.',
+          liked
+              ? tr('Failed to save the like.', 'Gagal menyimpan tanda suka.')
+              : tr('Failed to remove the like.', 'Gagal menghapus tanda suka.'),
         );
       }
       savedChanges.value++;

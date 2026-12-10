@@ -15,6 +15,9 @@ import '../../core/services/auth_service.dart';
 import '../../core/services/user_profile_service.dart';
 import '../shared/loading_splash.dart';
 import 'user_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
+import '../shared/language_picker.dart';
+import '../shared/skeleton.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -127,7 +130,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memuat pengaturan user: $error')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to load user settings: $error',
+              'Gagal memuat pengaturan pengguna: $error',
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) {
@@ -141,18 +151,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Konfirmasi Perubahan'),
-          content: const Text(
-            'Apakah anda yakin ingin mengubah settingan ini?',
+          title: Text(tr('Confirm Changes', 'Konfirmasi Perubahan')),
+          content: Text(
+            tr(
+              'Are you sure you want to change these settings?',
+              'Apakah anda yakin ingin mengubah pengaturan ini?',
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Batal'),
+              child: Text(tr('Cancel', 'Batal')),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Ya'),
+              child: Text(tr('Yes', 'Ya')),
             ),
           ],
         );
@@ -187,7 +200,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _applyProfile(profile);
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pengaturan user berhasil disimpan.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'User settings saved.',
+              'Pengaturan pengguna berhasil disimpan.',
+            ),
+          ),
+        ),
       );
     } on AuthServiceException catch (error) {
       if (!mounted) {
@@ -201,7 +221,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menyimpan pengaturan user: $error')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to save user settings: $error',
+              'Gagal menyimpan pengaturan pengguna: $error',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -215,14 +242,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
         newPassword.isEmpty ||
         confirmPassword.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Semua field password harus diisi.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'All password fields are required.',
+              'Semua kolom kata sandi harus diisi.',
+            ),
+          ),
+        ),
       );
       return;
     }
 
     if (newPassword != confirmPassword) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Konfirmasi password baru tidak cocok.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'The new password confirmation does not match.',
+              'Konfirmasi kata sandi baru tidak cocok.',
+            ),
+          ),
+        ),
       );
       return;
     }
@@ -231,16 +272,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Konfirmasi Perubahan'),
-          content: const Text('Apakah anda yakin ingin mengubah password ini?'),
+          title: Text(tr('Confirm Changes', 'Konfirmasi Perubahan')),
+          content: Text(
+            tr(
+              'Are you sure you want to change this password?',
+              'Apakah anda yakin ingin mengubah kata sandi ini?',
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Batal'),
+              child: Text(tr('Cancel', 'Batal')),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Oke'),
+              child: Text(tr('OK', 'Oke')),
             ),
           ],
         );
@@ -269,7 +315,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Password user berhasil diperbarui.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'User password updated.',
+              'Kata sandi pengguna berhasil diperbarui.',
+            ),
+          ),
+        ),
       );
     } on AuthServiceException catch (error) {
       if (!mounted) {
@@ -283,7 +336,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengubah password user: $error')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to change the user password: $error',
+              'Gagal mengubah kata sandi pengguna: $error',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -320,8 +380,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const Text(
-                    'Settings',
+                  Text(
+                    tr('Settings', 'Pengaturan'),
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 24,
@@ -337,9 +397,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               child: Row(
                 children: [
-                  _tabButton('basic', 'Basic Info'),
-                  _tabButton('security', 'Security'),
-                  _tabButton('verification', 'Verification'),
+                  _tabButton('basic', tr('Basic Info', 'Info Dasar')),
+                  _tabButton('security', tr('Security', 'Keamanan')),
+                  _tabButton('verification', tr('Verification', 'Verifikasi')),
                 ],
               ),
             ),
@@ -350,21 +410,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     if (activeTab == 'basic') ...[
                       _sectionCard(
-                        title: 'Personal Information',
+                        title: tr('Language', 'Bahasa'),
+                        children: [
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const CircleAvatar(
+                              backgroundColor: Color(0xFFE6F6EC),
+                              child: Icon(
+                                Icons.translate_rounded,
+                                color: Color(0xFF2FA655),
+                              ),
+                            ),
+                            title: Text(
+                              tr('Language', 'Bahasa'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(languageLabel(context)),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => showLanguagePicker(context),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _sectionCard(
+                        title: tr('Personal Information', 'Data Pribadi'),
                         children: [
                           if (_isLoadingProfile && _profile == null)
                             const Padding(
                               padding: EdgeInsets.only(bottom: 14),
-                              child: LinearProgressIndicator(minHeight: 3),
+                              child: SkeletonLines(lines: 2),
                             ),
                           _editableField(
-                            'Call Name (Nickname)',
+                            tr('Call Name (Nickname)', 'Nama Panggilan'),
                             Icons.person_outline_rounded,
                             controller: _callNameController,
-                            helper: 'This is how others will see your name',
+                            helper: tr(
+                              'This is how others will see your name',
+                              'Begini orang lain melihat namamu',
+                            ),
                           ),
                           _editableField(
-                            'Email Address',
+                            tr('Email Address', 'Alamat Email'),
                             Icons.mail_outline_rounded,
                             controller: _emailController,
                             trailing: verificationStatus['email']!
@@ -373,16 +461,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     color: Color(0xFF2FA655),
                                   )
                                 : null,
-                            warning: 'Changing email requires re-verification',
+                            warning: tr(
+                              'Changing email requires re-verification',
+                              'Mengganti email perlu verifikasi ulang',
+                            ),
                           ),
                           _editableField(
-                            'Phone Country Code',
+                            tr('Phone Country Code', 'Kode Negara Telepon'),
                             Icons.flag_outlined,
                             controller: _phoneCountryCodeController,
-                            helper: 'Example: +62',
+                            helper: tr('Example: +62', 'Contoh: +62'),
                           ),
                           _editableField(
-                            'Phone Number',
+                            tr('Phone Number', 'Nomor Telepon'),
                             Icons.phone_outlined,
                             controller: _phoneController,
                             trailing: verificationStatus['phone']!
@@ -391,32 +482,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     color: Color(0xFF2FA655),
                                   )
                                 : null,
-                            warning: 'Changing phone requires re-verification',
+                            warning: tr(
+                              'Changing phone requires re-verification',
+                              'Mengganti nomor telepon perlu verifikasi ulang',
+                            ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 16),
                       _sectionCard(
-                        title: 'Address Information',
+                        title: tr('Address Information', 'Data Alamat'),
                         children: [
                           _editableField(
-                            'Address',
+                            tr('Address', 'Alamat'),
                             Icons.home_outlined,
                             controller: _addressController,
                             maxLines: 3,
                           ),
                           _editableField(
-                            'Country',
+                            tr('Country', 'Negara'),
                             Icons.public_rounded,
                             controller: _countryController,
                           ),
                           _editableField(
-                            'City',
+                            tr('City', 'Kota'),
                             Icons.location_city_outlined,
                             controller: _cityController,
                           ),
                           _editableField(
-                            'Postcode / ZIP Code',
+                            tr('Postcode / ZIP Code', 'Kode Pos'),
                             Icons.pin_drop_outlined,
                             controller: _postcodeController,
                           ),
@@ -424,7 +518,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 16),
                       _sectionCard(
-                        title: 'Registration Information',
+                        title: tr(
+                          'Registration Information',
+                          'Data Pendaftaran',
+                        ),
                         trailing: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
@@ -434,8 +531,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             color: const Color(0xFFF3F1EF),
                             borderRadius: BorderRadius.circular(999),
                           ),
-                          child: const Text(
-                            'Read Only',
+                          child: Text(
+                            tr('Read Only', 'Hanya Baca'),
                             style: TextStyle(
                               fontSize: 11,
                               color: Color(0xFF8C867F),
@@ -444,22 +541,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         children: [
                           _readonlyField(
-                            'First Name',
+                            tr('First Name', 'Nama Depan'),
                             Icons.person_outline_rounded,
                             _displayValue(_profile?.firstName ?? ''),
                           ),
                           _readonlyField(
-                            'Last Name',
+                            tr('Last Name', 'Nama Belakang'),
                             Icons.person_outline_rounded,
                             _displayValue(_profile?.lastName ?? ''),
                           ),
                           _readonlyField(
-                            'Gender',
+                            tr('Gender', 'Jenis Kelamin'),
                             Icons.groups_rounded,
                             _displayValue(_profile?.gender ?? ''),
                           ),
                           _readonlyField(
-                            'Date of Birth',
+                            tr('Date of Birth', 'Tanggal Lahir'),
                             Icons.calendar_month_outlined,
                             _displayValue(_profile?.dateOfBirth ?? ''),
                           ),
@@ -472,8 +569,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 color: const Color(0xFFD8E7FF),
                               ),
                             ),
-                            child: const Text(
-                              'Legal Information: These fields are set during registration and cannot be changed for security and verification purposes.',
+                            child: Text(
+                              tr(
+                                'Legal Information: These fields are set during registration and cannot be changed for security and verification purposes.',
+                                'Informasi Resmi: data ini diisi saat pendaftaran dan tidak bisa diubah demi keamanan dan verifikasi.',
+                              ),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF4D6C99),
@@ -483,14 +583,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ],
                       ),
                       const SizedBox(height: 18),
-                      _primaryButton('Save Changes', _saveBasicSettings),
+                      _primaryButton(
+                        tr('Save Changes', 'Simpan Perubahan'),
+                        _saveBasicSettings,
+                      ),
                     ],
                     if (activeTab == 'security') ...[
                       _sectionCard(
-                        title: 'Password & Security',
+                        title: tr(
+                          'Password & Security',
+                          'Kata Sandi & Keamanan',
+                        ),
                         children: [
                           _passwordField(
-                            'Current Password',
+                            tr('Current Password', 'Kata Sandi Saat Ini'),
                             controller: _currentPasswordController,
                             visible: showCurrentPassword,
                             onToggle: () => setState(
@@ -498,7 +604,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                           _passwordField(
-                            'New Password',
+                            tr('New Password', 'Kata Sandi Baru'),
                             controller: _newPasswordController,
                             visible: showNewPassword,
                             onToggle: () => setState(
@@ -506,7 +612,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                           _passwordField(
-                            'Confirm New Password',
+                            tr(
+                              'Confirm New Password',
+                              'Konfirmasi Kata Sandi Baru',
+                            ),
                             controller: _confirmPasswordController,
                             visible: showConfirmPassword,
                             onToggle: () => setState(
@@ -524,7 +633,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(color: const Color(0xFFF3D8A7)),
                         ),
-                        child: const Column(
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
@@ -535,7 +644,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                                 SizedBox(width: 8),
                                 Text(
-                                  'Password Requirements',
+                                  tr(
+                                    'Password Requirements',
+                                    'Syarat Kata Sandi',
+                                  ),
                                   style: TextStyle(
                                     fontWeight: FontWeight.w700,
                                     color: Color(0xFF7C5A16),
@@ -545,7 +657,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                             SizedBox(height: 8),
                             Text(
-                              '• At least 8 characters long\n• Include uppercase and lowercase letters\n• Include at least one number\n• Include at least one special character',
+                              tr(
+                                '• At least 8 characters long\n• Include uppercase and lowercase letters\n• Include at least one number\n• Include at least one special character',
+                                '• Minimal 8 karakter\n• Ada huruf besar dan huruf kecil\n• Ada minimal satu angka\n• Ada minimal satu karakter khusus',
+                              ),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF8C713C),
@@ -555,7 +670,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       const SizedBox(height: 18),
-                      _primaryButton('Update Password', _changePassword),
+                      _primaryButton(
+                        tr('Update Password', 'Perbarui Kata Sandi'),
+                        _changePassword,
+                      ),
                     ],
                     if (activeTab == 'verification') ...[
                       Container(
@@ -587,8 +705,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Account Verification',
+                                  Text(
+                                    tr(
+                                      'Account Verification',
+                                      'Verifikasi Akun',
+                                    ),
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -597,8 +718,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   Text(
                                     verificationStatus['idCard']! &&
                                             verificationStatus['selfie']!
-                                        ? 'Fully Verified'
-                                        : 'Verification Required',
+                                        ? tr(
+                                            'Fully Verified',
+                                            'Terverifikasi Penuh',
+                                          )
+                                        : tr(
+                                            'Verification Required',
+                                            'Perlu Verifikasi',
+                                          ),
                                     style: TextStyle(
                                       color:
                                           verificationStatus['idCard']! &&
@@ -616,40 +743,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 16),
                       _verificationCard(
-                        title: 'ID Card Verification',
-                        subtitle:
-                            'Upload a photo of your government-issued ID.',
+                        title: tr('ID Card Verification', 'Verifikasi KTP'),
+                        subtitle: tr(
+                          'Upload a photo of your government-issued ID.',
+                          'Unggah foto KTP kamu.',
+                        ),
                         icon: Icons.credit_card_rounded,
                         color: const Color(0xFF3B82F6),
                         verified: verificationStatus['idCard']!,
                         onPressed: () =>
                             setState(() => verificationStatus['idCard'] = true),
-                        buttonLabel: 'Upload ID Card',
+                        buttonLabel: tr('Upload ID Card', 'Unggah KTP'),
                       ),
                       const SizedBox(height: 16),
                       _verificationCard(
-                        title: 'Selfie Verification',
-                        subtitle:
-                            'Take a selfie holding your ID next to your face.',
+                        title: tr('Selfie Verification', 'Verifikasi Swafoto'),
+                        subtitle: tr(
+                          'Take a selfie holding your ID next to your face.',
+                          'Ambil swafoto sambil memegang KTP di samping wajah.',
+                        ),
                         icon: Icons.camera_alt_rounded,
                         color: const Color(0xFF8B5CF6),
                         verified: verificationStatus['selfie']!,
                         onPressed: () =>
                             setState(() => verificationStatus['selfie'] = true),
-                        buttonLabel: 'Upload Selfie',
+                        buttonLabel: tr('Upload Selfie', 'Unggah Swafoto'),
                       ),
                       const SizedBox(height: 16),
                       _sectionCard(
-                        title: 'Contact Verification',
+                        title: tr('Contact Verification', 'Verifikasi Kontak'),
                         children: [
                           _contactVerificationTile(
-                            'Email Verification',
+                            tr('Email Verification', 'Verifikasi Email'),
                             _displayValue(_emailController.text),
                             Icons.mail_outline_rounded,
                             verificationStatus['email']!,
                           ),
                           _contactVerificationTile(
-                            'Phone Verification',
+                            tr(
+                              'Phone Verification',
+                              'Verifikasi Nomor Telepon',
+                            ),
                             '${_displayValue(_phoneCountryCodeController.text)} ${_displayValue(_phoneController.text)}'
                                 .trim(),
                             Icons.phone_outlined,
@@ -666,7 +800,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(color: const Color(0xFFD8E7FF)),
                         ),
-                        child: const Row(
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
@@ -676,7 +810,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'Your privacy is protected. All verification documents are encrypted and securely stored.',
+                                tr(
+                                  'Your privacy is protected. All verification documents are encrypted and securely stored.',
+                                  'Privasimu terlindungi. Semua dokumen verifikasi dienkripsi dan disimpan dengan aman.',
+                                ),
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: Color(0xFF4C6A97),
@@ -917,7 +1054,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     obscureText: !visible,
                     decoration: InputDecoration(
                       border: InputBorder.none,
-                      hintText: 'Enter $label',
+                      hintText: tr('Enter $label', 'Masukkan $label'),
                     ),
                   ),
                 ),
@@ -1019,7 +1156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: const Color(0xFFCBEED6)),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
@@ -1029,7 +1166,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         SizedBox(width: 6),
                         Text(
-                          'Verified',
+                          tr('Verified', 'Terverifikasi'),
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             color: Color(0xFF2FA655),
@@ -1085,8 +1222,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ? const Icon(Icons.check_circle, color: Color(0xFF2FA655))
               : TextButton(
                   onPressed: () {},
-                  child: const Text(
-                    'Verify',
+                  child: Text(
+                    tr('Verify', 'Verifikasi'),
                     style: TextStyle(color: userAmberDark),
                   ),
                 ),

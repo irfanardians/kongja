@@ -2,14 +2,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:permission_handler/permission_handler.dart';
+import '../l10n/app_language.dart';
 
 /// Where the other person's voice comes out during a call.
 enum CallAudioOutput { earpiece, speaker, bluetooth, wiredHeadset }
 
 extension CallAudioOutputLabel on CallAudioOutput {
   String get label => switch (this) {
-    CallAudioOutput.earpiece => 'Telepon',
-    CallAudioOutput.speaker => 'Speaker',
+    CallAudioOutput.earpiece => tr('Phone', 'Telepon'),
+    CallAudioOutput.speaker => tr('Speaker', 'Pengeras suara'),
     CallAudioOutput.bluetooth => 'Bluetooth',
     CallAudioOutput.wiredHeadset => 'Headset',
   };
@@ -122,12 +123,12 @@ Future<CallAudioOutput?> showCallAudioOutputPicker(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(20, 18, 20, 8),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Suara keluar dari',
+                tr('Audio output', 'Suara keluar dari'),
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
               ),
             ),

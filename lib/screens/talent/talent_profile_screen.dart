@@ -22,6 +22,9 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/auth/auth_session.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/review_service.dart';
+import '../../core/services/talent_analytics_service.dart';
+import '../shared/skeleton.dart';
+import 'talent_analytics_widgets.dart' show formatCoins;
 import '../../core/services/talent_payout_service.dart';
 import '../../core/services/talent_availability_service.dart';
 import '../../core/services/talent_profile_service.dart';
@@ -31,6 +34,7 @@ import '../shared/review_composer_sheet.dart';
 import 'talent_portfolio_section.dart';
 import 'talent_withdraw_widgets.dart';
 import 'talent_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
 
 class TalentProfileScreen extends StatefulWidget {
   const TalentProfileScreen({Key? key, this.showBottomNav = true})
@@ -45,11 +49,10 @@ class TalentProfileScreen extends StatefulWidget {
 class _TalentProfileScreenState extends State<TalentProfileScreen> {
   // TODO: Ambil data profile talent dari backend
   static const int _maxPortfolioPhotos = 5;
-  static const String _defaultTalentAvatarUrl =
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200';
   final ImagePicker _imagePicker = ImagePicker();
   List<_ReadyToReviewUser> _readyToReviewUsers = const [];
   bool isOnline = true;
+
   /// From the server; 0 until it answers.
   int coinBalance = 0;
 
@@ -57,9 +60,9 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
   ReceivedReviews _receivedReviews = ReceivedReviews.empty;
   String _displayName = 'Talent';
   String _email = '-';
-  _TalentPhoto profilePhoto = const _TalentPhoto.network(
-    _defaultTalentAvatarUrl,
-  );
+
+  /// No photo until the profile has one.
+  _TalentPhoto profilePhoto = const _TalentPhoto.network('');
   List<_TalentPhoto> portfolioPhotos = const [];
 
   @override
@@ -68,6 +71,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     _loadReadyToReview();
     _loadReceivedReviews();
     _loadWallet();
+    _loadStats();
     final cachedProfile = TalentProfileService.peekCachedMyProfile();
     if (cachedProfile != null) {
       _applyProfile(cachedProfile);
@@ -123,8 +127,23 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     }
   }
 
+  /// The real all-time numbers for "Your Stats"; null while loading.
+  TalentLifetimeStats? _stats;
+
+  Future<void> _loadStats() async {
+    try {
+      final analytics = await TalentAnalyticsService.load();
+      if (mounted) {
+        setState(() => _stats = analytics.lifetime);
+      }
+    } catch (_) {
+      // Keep the last numbers; a refresh tries again.
+    }
+  }
+
   Future<void> _refreshProfileData() async {
     unawaited(_loadWallet());
+    unawaited(_loadStats());
     try {
       final profile = await TalentProfileService.refreshRelatedData();
 
@@ -151,16 +170,21 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
 
     if (portfolioPhotos.length >= _maxPortfolioPhotos) {
       scaffoldMessenger.showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Maksimal 5 foto portfolio. Hapus foto dulu untuk menambah foto baru.',
+            tr(
+              'Up to 5 portfolio photos. Delete a photo first to add a new one.',
+              'Maksimal 5 foto portofolio. Hapus foto dulu untuk menambah foto baru.',
+            ),
           ),
         ),
       );
       return;
     }
 
-    final source = await _choosePortfolioSource('Tambah foto portfolio');
+    final source = await _choosePortfolioSource(
+      tr('Add portfolio photo', 'Tambah foto portofolio'),
+    );
     if (source == null || !mounted) {
       return;
     }
@@ -178,7 +202,13 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       }
       scaffoldMessenger.showSnackBar(
         SnackBar(
-          content: Text(error.message ?? 'Akses galeri tidak tersedia.'),
+          content: Text(
+            error.message ??
+                tr(
+                  'Gallery access is not available.',
+                  'Akses galeri tidak tersedia.',
+                ),
+          ),
         ),
       );
       return;
@@ -187,7 +217,14 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
         return;
       }
       scaffoldMessenger.showSnackBar(
-        const SnackBar(content: Text('Gagal membuka galeri di perangkat ini.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Could not open the gallery on this device.',
+              'Gagal membuka galeri di perangkat ini.',
+            ),
+          ),
+        ),
       );
       return;
     }
@@ -201,7 +238,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Tambah Foto Portfolio'),
+          title: Text(tr('Add Portfolio Photo', 'Tambah Foto Portofolio')),
           content: ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: AspectRatio(
@@ -212,11 +249,11 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
+              child: Text(tr('Cancel', 'Batal')),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Tambahkan'),
+              child: Text(tr('Add', 'Tambahkan')),
             ),
           ],
         );
@@ -231,7 +268,10 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       final profile = await AppLoadingOverlay.of(context)
           .run<TalentProfileData>(
             () => TalentProfileService.uploadPortfolioPhoto(selectedFile.path),
-            message: 'Mengunggah foto portfolio...',
+            message: tr(
+              'Uploading the portfolio photo...',
+              'Mengunggah foto portofolio...',
+            ),
           );
 
       if (!mounted) {
@@ -243,7 +283,14 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       });
 
       scaffoldMessenger.showSnackBar(
-        const SnackBar(content: Text('Foto portfolio berhasil ditambahkan.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Portfolio photo added.',
+              'Foto portofolio berhasil ditambahkan.',
+            ),
+          ),
+        ),
       );
     } on AuthServiceException catch (error) {
       if (!mounted) {
@@ -255,8 +302,13 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
         return;
       }
       scaffoldMessenger.showSnackBar(
-        const SnackBar(
-          content: Text('Gagal menambahkan foto portfolio. Coba lagi.'),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to add the portfolio photo. Please try again.',
+              'Gagal menambahkan foto portofolio. Coba lagi.',
+            ),
+          ),
         ),
       );
     }
@@ -287,12 +339,12 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
               const SizedBox(height: 8),
               ListTile(
                 leading: const Icon(Icons.photo_library_outlined),
-                title: const Text('Pilih dari galeri'),
+                title: Text(tr('Choose from gallery', 'Pilih dari galeri')),
                 onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
               ),
               ListTile(
                 leading: const Icon(Icons.photo_camera_outlined),
-                title: const Text('Ambil foto'),
+                title: Text(tr('Take a photo', 'Ambil foto')),
                 onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
               ),
             ],
@@ -312,12 +364,21 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     final photo = portfolioPhotos[index];
     if (photo.mediaId.isEmpty) {
       scaffoldMessenger.showSnackBar(
-        const SnackBar(content: Text('Foto ini belum tersimpan di server.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'This photo is not saved on the server yet.',
+              'Foto ini belum tersimpan di server.',
+            ),
+          ),
+        ),
       );
       return false;
     }
 
-    final source = await _choosePortfolioSource('Ganti foto ${index + 1}');
+    final source = await _choosePortfolioSource(
+      tr('Replace photo ${index + 1}', 'Ganti foto ${index + 1}'),
+    );
     if (source == null || !mounted) {
       return false;
     }
@@ -332,14 +393,29 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     } on PlatformException catch (error) {
       if (mounted) {
         scaffoldMessenger.showSnackBar(
-          SnackBar(content: Text(error.message ?? 'Akses foto tidak tersedia.')),
+          SnackBar(
+            content: Text(
+              error.message ??
+                  tr(
+                    'Photo access is not available.',
+                    'Akses foto tidak tersedia.',
+                  ),
+            ),
+          ),
         );
       }
       return false;
     } catch (_) {
       if (mounted) {
         scaffoldMessenger.showSnackBar(
-          const SnackBar(content: Text('Gagal membuka foto di perangkat ini.')),
+          SnackBar(
+            content: Text(
+              tr(
+                'Could not open photos on this device.',
+                'Gagal membuka foto di perangkat ini.',
+              ),
+            ),
+          ),
         );
       }
       return false;
@@ -352,7 +428,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Ganti Foto Portfolio'),
+        title: Text(tr('Replace Portfolio Photo', 'Ganti Foto Portofolio')),
         content: Row(
           children: [
             Expanded(
@@ -387,11 +463,11 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Batal'),
+            child: Text(tr('Cancel', 'Batal')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Ganti'),
+            child: Text(tr('Replace', 'Ganti')),
           ),
         ],
       ),
@@ -407,7 +483,10 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
               photo.mediaId,
               selectedFile.path,
             ),
-            message: 'Mengganti foto portfolio...',
+            message: tr(
+              'Replacing the portfolio photo...',
+              'Mengganti foto portofolio...',
+            ),
           );
       if (!mounted) {
         return false;
@@ -416,7 +495,14 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
         portfolioPhotos = _mapPortfolioPhotos(profile.portfolioPhotos);
       });
       scaffoldMessenger.showSnackBar(
-        const SnackBar(content: Text('Foto portfolio berhasil diganti.')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Portfolio photo replaced.',
+              'Foto portofolio berhasil diganti.',
+            ),
+          ),
+        ),
       );
       return true;
     } on AuthServiceException catch (error) {
@@ -426,8 +512,13 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     } catch (_) {
       if (mounted) {
         scaffoldMessenger.showSnackBar(
-          const SnackBar(
-            content: Text('Gagal mengganti foto portfolio. Coba lagi.'),
+          SnackBar(
+            content: Text(
+              tr(
+                'Failed to replace the portfolio photo. Please try again.',
+                'Gagal mengganti foto portofolio. Coba lagi.',
+              ),
+            ),
           ),
         );
       }
@@ -444,8 +535,13 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     final photo = portfolioPhotos[index];
     if (photo.mediaId.isEmpty) {
       scaffoldMessenger.showSnackBar(
-        const SnackBar(
-          content: Text('Foto ini belum memiliki media id dari backend.'),
+        SnackBar(
+          content: Text(
+            tr(
+              'This photo has no media ID from the server yet.',
+              'Foto ini belum memiliki media id dari server.',
+            ),
+          ),
         ),
       );
       return false;
@@ -455,21 +551,24 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Hapus Foto Portfolio'),
-          content: const Text(
-            'Foto ini akan hilang dari profilmu dan tidak bisa dikembalikan.',
+          title: Text(tr('Delete Portfolio Photo', 'Hapus Foto Portofolio')),
+          content: Text(
+            tr(
+              'This photo will be removed from your profile and cannot be restored.',
+              'Foto ini akan hilang dari profilmu dan tidak bisa dikembalikan.',
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
+              child: Text(tr('Cancel', 'Batal')),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFFD94841),
               ),
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Hapus'),
+              child: Text(tr('Delete', 'Hapus')),
             ),
           ],
         );
@@ -484,7 +583,10 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       final profile = await AppLoadingOverlay.of(context)
           .run<TalentProfileData>(
             () => TalentProfileService.deletePortfolioPhoto(photo.mediaId),
-            message: 'Menghapus foto portfolio...',
+            message: tr(
+              'Deleting the portfolio photo...',
+              'Menghapus foto portofolio...',
+            ),
           );
 
       if (!mounted) {
@@ -496,7 +598,11 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       });
 
       scaffoldMessenger.showSnackBar(
-        const SnackBar(content: Text('Foto portfolio berhasil dihapus.')),
+        SnackBar(
+          content: Text(
+            tr('Portfolio photo deleted.', 'Foto portofolio berhasil dihapus.'),
+          ),
+        ),
       );
       return true;
     } on AuthServiceException catch (error) {
@@ -509,8 +615,13 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
         return false;
       }
       scaffoldMessenger.showSnackBar(
-        const SnackBar(
-          content: Text('Gagal menghapus foto portfolio. Coba lagi.'),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to delete the portfolio photo. Please try again.',
+              'Gagal menghapus foto portofolio. Coba lagi.',
+            ),
+          ),
         ),
       );
     }
@@ -550,12 +661,14 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                       backgroundColor: Color(0xFFFFF1E3),
                       child: Icon(Icons.photo_camera_rounded),
                     ),
-                    title: const Text('Open Camera'),
-                    subtitle: const Text('Take a new profile photo'),
+                    title: Text(tr('Open Camera', 'Buka Kamera')),
+                    subtitle: Text(
+                      tr('Take a new profile photo', 'Ambil foto profil baru'),
+                    ),
                     onTap: () => Navigator.pop(context, ImageSource.camera),
                   )
                 else
-                  const ListTile(
+                  ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: CircleAvatar(
                       backgroundColor: Color(0xFFF2ECE4),
@@ -564,9 +677,12 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                         color: Color(0xFF9A8F82),
                       ),
                     ),
-                    title: Text('Open Camera'),
+                    title: Text(tr('Open Camera', 'Buka Kamera')),
                     subtitle: Text(
-                      'Sementara hanya tersedia di Android atau perangkat fisik yang sudah diverifikasi.',
+                      tr(
+                        'For now only available on Android or verified physical devices.',
+                        'Sementara hanya tersedia di Android atau perangkat fisik yang sudah diverifikasi.',
+                      ),
                     ),
                   ),
                 ListTile(
@@ -575,8 +691,13 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                     backgroundColor: Color(0xFFFFF1E3),
                     child: Icon(Icons.photo_library_rounded),
                   ),
-                  title: const Text('Get from Device'),
-                  subtitle: const Text('Choose a photo from your device'),
+                  title: Text(tr('Get from Device', 'Ambil dari Perangkat')),
+                  subtitle: Text(
+                    tr(
+                      'Choose a photo from your device',
+                      'Pilih foto dari perangkatmu',
+                    ),
+                  ),
                   onTap: () => Navigator.pop(context, ImageSource.gallery),
                 ),
               ],
@@ -603,7 +724,11 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       scaffoldMessenger.showSnackBar(
         SnackBar(
           content: Text(
-            error.message ?? 'Akses kamera atau galeri tidak tersedia.',
+            error.message ??
+                tr(
+                  'Camera or gallery access is not available.',
+                  'Akses kamera atau galeri tidak tersedia.',
+                ),
           ),
         ),
       );
@@ -613,8 +738,13 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
         return;
       }
       scaffoldMessenger.showSnackBar(
-        const SnackBar(
-          content: Text('Gagal membuka kamera atau galeri di perangkat ini.'),
+        SnackBar(
+          content: Text(
+            tr(
+              'Could not open the camera or gallery on this device.',
+              'Gagal membuka kamera atau galeri di perangkat ini.',
+            ),
+          ),
         ),
       );
       return;
@@ -629,16 +759,21 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Confirm Photo Upload'),
-          content: const Text('Gunakan foto ini sebagai foto profil Anda?'),
+          title: Text(tr('Confirm Photo Upload', 'Konfirmasi Unggah Foto')),
+          content: Text(
+            tr(
+              'Use this photo as your profile photo?',
+              'Gunakan foto ini sebagai foto profil Anda?',
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
+              child: Text(tr('Cancel', 'Batal')),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Confirm'),
+              child: Text(tr('Confirm', 'Konfirmasi')),
             ),
           ],
         );
@@ -653,7 +788,10 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       final profile = await AppLoadingOverlay.of(context)
           .run<TalentProfileData>(
             () => TalentProfileService.uploadAvatar(selectedFile.path),
-            message: 'Mengunggah foto profil...',
+            message: tr(
+              'Uploading the profile photo...',
+              'Mengunggah foto profil...',
+            ),
           );
 
       if (!mounted) {
@@ -667,7 +805,11 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       });
 
       scaffoldMessenger.showSnackBar(
-        const SnackBar(content: Text('Foto profil berhasil diperbarui.')),
+        SnackBar(
+          content: Text(
+            tr('Profile photo updated.', 'Foto profil berhasil diperbarui.'),
+          ),
+        ),
       );
     } on AuthServiceException catch (error) {
       if (!mounted) {
@@ -679,8 +821,13 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
         return;
       }
       scaffoldMessenger.showSnackBar(
-        const SnackBar(
-          content: Text('Gagal mengunggah foto profil. Coba lagi.'),
+        SnackBar(
+          content: Text(
+            tr(
+              'Failed to upload the profile photo. Please try again.',
+              'Gagal mengunggah foto profil. Coba lagi.',
+            ),
+          ),
         ),
       );
     }
@@ -737,7 +884,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                       await _pickProfilePhoto();
                     },
                     icon: const Icon(Icons.photo_camera_back_rounded),
-                    label: const Text('Change Photo'),
+                    label: Text(tr('Change Photo', 'Ganti Foto')),
                     style: FilledButton.styleFrom(
                       backgroundColor: talentAmber,
                       foregroundColor: Colors.white,
@@ -767,7 +914,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: 'Portfolio preview',
+      barrierLabel: tr('Portfolio preview', 'Pratinjau portofolio'),
       barrierColor: Colors.black.withValues(alpha: 0.94),
       pageBuilder: (context, _, __) {
         return StatefulBuilder(
@@ -885,7 +1032,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                                 icon: const Icon(
                                   Icons.flip_camera_ios_outlined,
                                 ),
-                                label: const Text('Ganti'),
+                                label: Text(tr('Replace', 'Ganti')),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: Colors.white,
                                   side: BorderSide(
@@ -916,7 +1063,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                                         }
                                       },
                                 icon: const Icon(Icons.delete_outline_rounded),
-                                label: const Text('Hapus'),
+                                label: Text(tr('Delete', 'Hapus')),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: const Color(0xFFD94841),
                                   foregroundColor: Colors.white,
@@ -997,13 +1144,15 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
   Future<void> _submitUserReview(_ReadyToReviewUser user) async {
     final result = await showReviewComposerSheet(
       context: context,
-      title: 'Review User',
-      subtitle:
-          'Add your rating, write your review, and attach a photo if needed.',
+      title: tr('Review User', 'Ulas Pengguna'),
+      subtitle: tr(
+        'Add your rating, write your review, and attach a photo if needed.',
+        'Beri penilaian, tulis ulasan, dan lampirkan foto kalau perlu.',
+      ),
       targetName: user.name,
       targetAvatar: user.avatarUrl,
       sessionLabel: user.sessionLabel,
-      confirmLabel: 'Confirm User Review',
+      confirmLabel: tr('Confirm User Review', 'Konfirmasi Ulasan Pengguna'),
     );
 
     if (result == null || !mounted) {
@@ -1028,7 +1177,14 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal mengirim review. Coba lagi.')),
+          SnackBar(
+            content: Text(
+              tr(
+                'Failed to send the review. Please try again.',
+                'Gagal mengirim ulasan. Coba lagi.',
+              ),
+            ),
+          ),
         );
       }
       return;
@@ -1046,7 +1202,10 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Review untuk ${user.name} terkirim (${result.rating} bintang).',
+          tr(
+            'Review for ${user.name} sent (${result.rating} stars).',
+            'Ulasan untuk ${user.name} terkirim (${result.rating} bintang).',
+          ),
         ),
       ),
     );
@@ -1097,8 +1256,11 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => _TalentProfileSheetFrame(
-        title: 'Riwayat Withdraw',
-        subtitle: 'Status pencairan koin ke rekening kamu',
+        title: tr('Withdrawal History', 'Riwayat Penarikan'),
+        subtitle: tr(
+          'Status of coin withdrawals to your account',
+          'Status pencairan koin ke rekening kamu',
+        ),
         child: TalentWithdrawHistory(onChanged: _loadWallet),
       ),
     );
@@ -1111,8 +1273,11 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => _TalentProfileSheetFrame(
-        title: 'Withdraw Koin',
-        subtitle: 'Cairkan koin ke rekening bank atau e-wallet kamu.',
+        title: tr('Withdraw Coins', 'Penarikan Koin'),
+        subtitle: tr(
+          'Withdraw coins to your bank account or e-wallet.',
+          'Cairkan koin ke rekening bank atau dompet digital kamu.',
+        ),
         child: TalentWithdrawForm(availableCoins: coinBalance),
       ),
     );
@@ -1123,8 +1288,11 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Withdraw ${_formatCoins(result.coinAmount)} koin ke '
-          '${result.payoutAccount.providerName} sedang diproses.',
+          tr(
+            'Withdrawal of ${_formatCoins(result.coinAmount)} coins to ${result.payoutAccount.providerName} is being processed.',
+            'Penarikan ${_formatCoins(result.coinAmount)} koin ke '
+                '${result.payoutAccount.providerName} sedang diproses.',
+          ),
         ),
       ),
     );
@@ -1139,7 +1307,9 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
           : null,
       body: Stack(
         children: [
-          RefreshIndicator(
+          SkeletonRefresh(
+            skeleton: const SkeletonPage(),
+            background: const Color(0xFFFFF8E1),
             onRefresh: _refreshProfileData,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -1162,8 +1332,8 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'My Profile',
+                        Text(
+                          tr('My Profile', 'Profil Saya'),
                           style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.bold,
@@ -1205,6 +1375,12 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                                     child: CircleAvatar(
                                       radius: 40,
                                       backgroundImage: profilePhoto.provider,
+                                      child: profilePhoto.isEmpty
+                                          ? const Icon(
+                                              Icons.person_rounded,
+                                              size: 36,
+                                            )
+                                          : null,
                                     ),
                                   ),
                                   Positioned(
@@ -1319,7 +1495,10 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                                         ),
                                         const SizedBox(width: 8),
                                         Text(
-                                          '${_receivedReviews.reviewCount} review',
+                                          tr(
+                                            '${_receivedReviews.reviewCount} review',
+                                            '${_receivedReviews.reviewCount} ulasan',
+                                          ),
                                           style: const TextStyle(
                                             color: Colors.black54,
                                             fontSize: 13,
@@ -1346,8 +1525,8 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Your Stats',
+                        Text(
+                          tr('Your Stats', 'Statistik Kamu'),
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
@@ -1358,22 +1537,44 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                           children: [
                             _statCard(
                               Icons.account_balance_wallet,
-                              'Total Earnings',
-                              '🪙 45,230',
+                              tr('Total Earnings', 'Total Pendapatan'),
+                              _stats == null
+                                  ? null
+                                  : '🪙 ${formatCoins(_stats!.totalEarnings)}',
                             ),
                             const SizedBox(width: 12),
-                            _statCard(Icons.access_time, 'Total Hours', '582h'),
+                            _statCard(
+                              Icons.access_time,
+                              tr('Total Hours', 'Total Jam'),
+                              _stats == null
+                                  ? null
+                                  : tr(
+                                      '${_formatHours(_stats!.totalHours)} h',
+                                      '${_formatHours(_stats!.totalHours)} jam',
+                                    ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            _statCard(Icons.chat, 'Total Chats', '1,234'),
+                            _statCard(
+                              Icons.chat,
+                              tr('Total Chats', 'Total Obrolan'),
+                              _stats == null
+                                  ? null
+                                  : formatCoins(_stats!.totalChats),
+                            ),
                             const SizedBox(width: 12),
                             _statCard(
-                              Icons.remove_red_eye,
-                              'Profile Views',
-                              '12.5k',
+                              Icons.event_available_rounded,
+                              tr('Profile Booked', 'Profil Dipesan'),
+                              _stats == null
+                                  ? null
+                                  : tr(
+                                      '${formatCoins(_stats!.timesBooked)}×',
+                                      '${formatCoins(_stats!.timesBooked)} kali',
+                                    ),
                             ),
                           ],
                         ),
@@ -1424,15 +1625,18 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Available Balance',
+                              Text(
+                                tr('Available Balance', 'Saldo Tersedia'),
                                 style: TextStyle(
                                   color: Colors.white70,
                                   fontSize: 13,
                                 ),
                               ),
                               Text(
-                                '🪙 ${_formatCoins(coinBalance)} Coins',
+                                tr(
+                                  '🪙 ${_formatCoins(coinBalance)} Coins',
+                                  '🪙 ${_formatCoins(coinBalance)} Koin',
+                                ),
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
@@ -1451,7 +1655,9 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                                 onPressed: coinBalance <= 0
                                     ? null
                                     : _openWithdrawSheet,
-                                child: const Text('Withdraw Earnings'),
+                                child: Text(
+                                  tr('Withdraw Earnings', 'Cairkan Pendapatan'),
+                                ),
                               ),
                             ],
                           ),
@@ -1483,35 +1689,56 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                         children: [
                           _menuTile(
                             Icons.rate_review_rounded,
-                            'Ready to Review Users',
+                            tr(
+                              'Ready to Review Users',
+                              'Siap Mengulas Pengguna',
+                            ),
                             _readyToReviewUsers.isEmpty
-                                ? 'No users are waiting for a review right now'
-                                : '${_readyToReviewUsers.length} user${_readyToReviewUsers.length == 1 ? '' : 's'} waiting for your review',
+                                ? tr(
+                                    'No users are waiting for a review right now',
+                                    'Belum ada pengguna yang menunggu ulasanmu',
+                                  )
+                                : tr(
+                                    '${_readyToReviewUsers.length} user${_readyToReviewUsers.length == 1 ? '' : 's'} waiting for your review',
+                                    '${_readyToReviewUsers.length} pengguna menunggu ulasanmu',
+                                  ),
                             badgeCount: _readyToReviewUsers.length,
                             onTap: _openReviewsSheet,
                           ),
                           _menuTile(
                             Icons.reviews_rounded,
-                            'Reviews',
-                            'See reviews written by users about you',
+                            tr('Reviews', 'Ulasan'),
+                            tr(
+                              'See reviews written by users about you',
+                              'Lihat ulasan dari pengguna tentang kamu',
+                            ),
                             onTap: _openReceivedReviewsSheet,
                           ),
                           _menuTile(
                             Icons.access_time,
-                            'Schedule & Availability',
-                            'See meet schedules and availability',
+                            tr(
+                              'Schedule & Availability',
+                              'Jadwal & Ketersediaan',
+                            ),
+                            tr(
+                              'See meet schedules and availability',
+                              'Lihat jadwal pertemuan dan ketersediaan',
+                            ),
                             onTap: _openScheduleAvailabilitySheet,
                           ),
                           _menuTile(
                             Icons.account_balance_wallet,
-                            'Riwayat Withdraw',
-                            'Status pencairan koin dan rekening tujuan',
+                            tr('Withdrawal History', 'Riwayat Penarikan'),
+                            tr(
+                              'Status of coin withdrawals and destination accounts',
+                              'Status pencairan koin dan rekening tujuan',
+                            ),
                             onTap: _openPaymentHistorySheet,
                           ),
                           _menuTile(
                             Icons.settings,
-                            'Settings',
-                            'Privacy & preferences',
+                            tr('Settings', 'Pengaturan'),
+                            tr('Privacy & preferences', 'Privasi & preferensi'),
                             onTap: () {
                               navigateToTalentTab(context, '/talent-settings');
                             },
@@ -1539,7 +1766,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                           ),
                         ),
                         icon: const Icon(Icons.logout),
-                        label: const Text('Logout'),
+                        label: Text(tr('Logout', 'Keluar')),
                         onPressed: () => confirmAndLogout(context),
                       ),
                     ),
@@ -1553,7 +1780,12 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     );
   }
 
-  Widget _statCard(IconData icon, String label, String value) {
+  String _formatHours(double hours) => hours == hours.roundToDouble()
+      ? hours.toInt().toString()
+      : hours.toStringAsFixed(1);
+
+  /// [value] null: still loading, shown as a skeleton line.
+  Widget _statCard(IconData icon, String label, String? value) {
     return Expanded(
       child: Container(
         decoration: BoxDecoration(
@@ -1578,10 +1810,22 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
               label,
               style: const TextStyle(fontSize: 13, color: Colors.black54),
             ),
-            Text(
-              value,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
+            if (value == null)
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: SizedBox(
+                  width: 70,
+                  child: Shimmer(child: SkeletonBox(height: 16)),
+                ),
+              )
+            else
+              Text(
+                value,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
           ],
         ),
       ),
@@ -1667,7 +1911,13 @@ class _TalentPhoto {
   final bool isLocal;
   final String mediaId;
 
-  ImageProvider get provider {
+  bool get isEmpty => !isLocal && value.isEmpty;
+
+  /// Null when there is no photo yet.
+  ImageProvider? get provider {
+    if (isEmpty) {
+      return null;
+    }
     if (isLocal) {
       return FileImage(File(value));
     }
@@ -1675,6 +1925,9 @@ class _TalentPhoto {
   }
 
   Widget buildImage({BoxFit fit = BoxFit.cover}) {
+    if (isEmpty) {
+      return const Icon(Icons.person_rounded, size: 96, color: Colors.white70);
+    }
     if (isLocal) {
       return Image.file(File(value), fit: fit);
     }
@@ -1771,8 +2024,11 @@ class _TalentReadyToReviewSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _TalentProfileSheetFrame(
-      title: 'Ready to Review Users',
-      subtitle: 'Give a review after each completed session',
+      title: tr('Ready to Review Users', 'Siap Mengulas Pengguna'),
+      subtitle: tr(
+        'Give a review after each completed session',
+        'Beri ulasan setelah setiap sesi selesai',
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1805,8 +2061,8 @@ class _TalentReadyToReviewSheet extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Ready to review',
+                          Text(
+                            tr('Ready to review', 'Siap diulas'),
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 16,
@@ -1814,8 +2070,14 @@ class _TalentReadyToReviewSheet extends StatelessWidget {
                           ),
                           Text(
                             readyToReviewUsers.isEmpty
-                                ? 'No completed sessions are waiting for your rating.'
-                                : '${readyToReviewUsers.length} completed session${readyToReviewUsers.length == 1 ? '' : 's'} need your review.',
+                                ? tr(
+                                    'No completed sessions are waiting for your rating.',
+                                    'Belum ada sesi selesai yang menunggu penilaian darimu.',
+                                  )
+                                : tr(
+                                    '${readyToReviewUsers.length} completed session${readyToReviewUsers.length == 1 ? '' : 's'} need your review.',
+                                    '${readyToReviewUsers.length} sesi selesai menunggu ulasanmu.',
+                                  ),
                             style: const TextStyle(color: Color(0xFF8B6F70)),
                           ),
                         ],
@@ -1893,7 +2155,7 @@ class _TalentReadyToReviewSheet extends StatelessWidget {
                                   onReviewTap(user);
                                 });
                               },
-                              child: const Text('Review'),
+                              child: Text(tr('Review', 'Ulas')),
                             ),
                           ],
                         ),
@@ -1918,8 +2180,11 @@ class _TalentReviewsSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _TalentProfileSheetFrame(
-      title: 'Reviews',
-      subtitle: 'Review dari user, ditampilkan tanpa nama dan foto',
+      title: tr('Reviews', 'Ulasan'),
+      subtitle: tr(
+        'Reviews from users, shown without names or photos',
+        'Ulasan dari pengguna, ditampilkan tanpa nama dan foto',
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1956,7 +2221,10 @@ class _TalentReviewsSheet extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${reviews.reviewCount} review',
+                      tr(
+                        '${reviews.reviewCount} review',
+                        '${reviews.reviewCount} ulasan',
+                      ),
                       style: const TextStyle(color: Colors.black54),
                     ),
                   ],
@@ -1975,11 +2243,14 @@ class _TalentReviewsSheet extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           if (reviews.reviewCount == 0)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Center(
                 child: Text(
-                  'Belum ada review dari user.',
+                  tr(
+                    'No reviews from users yet.',
+                    'Belum ada ulasan dari pengguna.',
+                  ),
                   style: TextStyle(color: Colors.black54),
                 ),
               ),
@@ -2010,8 +2281,8 @@ class _TalentReviewsSheet extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Anonim',
+                            Text(
+                              tr('Anonymous', 'Anonim'),
                               style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 15,
@@ -2106,8 +2377,11 @@ class _TalentMeetScheduleSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _TalentProfileSheetFrame(
-      title: 'Schedule & Availability',
-      subtitle: 'Meet schedules and holiday dates for offline sessions',
+      title: tr('Schedule & Availability', 'Jadwal & Ketersediaan'),
+      subtitle: tr(
+        'Meet schedules and holiday dates for offline sessions',
+        'Jadwal pertemuan dan tanggal libur untuk sesi luring',
+      ),
       child: ValueListenableBuilder<List<DemoMeetRequest>>(
         valueListenable: demoScheduleStore,
         builder: (context, _, __) {
@@ -2120,17 +2394,22 @@ class _TalentMeetScheduleSheet extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Meet Schedule',
+              Text(
+                tr('Meet Schedule', 'Jadwal Pertemuan'),
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
               if (meetRequests.isEmpty)
                 _profileEmptyState(
                   icon: Icons.event_busy_rounded,
-                  title: 'No meet schedules yet',
-                  subtitle:
-                      'Offline meet requests accepted by users will appear here.',
+                  title: tr(
+                    'No meet schedules yet',
+                    'Belum ada jadwal pertemuan',
+                  ),
+                  subtitle: tr(
+                    'Offline meet requests accepted by users will appear here.',
+                    'Permintaan pertemuan luring yang sudah diterima akan muncul di sini.',
+                  ),
                 )
               else
                 ...meetRequests.map(
@@ -2188,28 +2467,70 @@ class _TalentMeetScheduleSheet extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Landmark: ${request.landmark}',
+                          tr(
+                            'Landmark: ${request.landmark}',
+                            'Patokan: ${request.landmark}',
+                          ),
                           style: const TextStyle(
                             color: Colors.black54,
                             fontSize: 12,
                           ),
+                        ),
+                        if (request.mapsUrl.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          SelectableText(
+                            tr(
+                              'Map: ${request.mapsUrl}',
+                              'Peta: ${request.mapsUrl}',
+                            ),
+                            style: const TextStyle(
+                              color: Color(0xFF2B6CB0),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                        if (request.dressCode.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            tr(
+                              'Dress code: ${request.dressCode}',
+                              'Kode berpakaian: ${request.dressCode}',
+                            ),
+                            style: const TextStyle(
+                              color: Colors.black54,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 4),
+                        Text(
+                          tr(
+                            'You travel to the meeting point yourself; the user does not pick you up.',
+                            'Kamu berangkat sendiri ke titik temu; pengguna tidak menjemput.',
+                          ),
+                          style: TextStyle(color: Colors.black54, fontSize: 12),
                         ),
                       ],
                     ),
                   ),
                 ),
               const SizedBox(height: 18),
-              const Text(
-                'Unavailable Dates',
+              Text(
+                tr('Unavailable Dates', 'Tanggal Tidak Tersedia'),
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
               if (holidayDates.isEmpty)
                 _profileEmptyState(
                   icon: Icons.calendar_today_rounded,
-                  title: 'No closed dates yet',
-                  subtitle:
-                      'Dates closed from availability settings will be listed here.',
+                  title: tr(
+                    'No closed dates yet',
+                    'Belum ada tanggal yang ditutup',
+                  ),
+                  subtitle: tr(
+                    'Dates closed from availability settings will be listed here.',
+                    'Tanggal yang ditutup dari pengaturan ketersediaan akan muncul di sini.',
+                  ),
                 )
               else
                 Wrap(
@@ -2291,27 +2612,27 @@ Widget _meetStatusBadge(DemoMeetRequestStatus status) {
     case DemoMeetRequestStatus.pending:
       bgColor = const Color(0xFFFFF3D6);
       textColor = const Color(0xFFB7791F);
-      label = 'Pending';
+      label = tr('Pending', 'Menunggu');
       break;
     case DemoMeetRequestStatus.accepted:
       bgColor = const Color(0xFFE6F7EC);
       textColor = const Color(0xFF218C4F);
-      label = 'Accepted';
+      label = tr('Accepted', 'Diterima');
       break;
     case DemoMeetRequestStatus.rejected:
       bgColor = const Color(0xFFFFE8E8);
       textColor = const Color(0xFFD54343);
-      label = 'Rejected';
+      label = tr('Rejected', 'Ditolak');
       break;
     case DemoMeetRequestStatus.cancelled:
       bgColor = const Color(0xFFFFE8E8);
       textColor = const Color(0xFFD54343);
-      label = 'Cancelled';
+      label = tr('Cancelled', 'Dibatalkan');
       break;
     case DemoMeetRequestStatus.completed:
       bgColor = const Color(0xFFE8F1FF);
       textColor = const Color(0xFF356AC3);
-      label = 'Completed';
+      label = tr('Completed', 'Selesai');
       break;
   }
 
@@ -2344,4 +2665,3 @@ String _formatCoins(int value) {
   }
   return buffer.toString();
 }
-

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'core/l10n/app_language.dart';
 
 import 'core/services/auth_service.dart';
 import 'core/auth/auth_session.dart';
@@ -11,6 +14,7 @@ import 'screens/shared/video_session_screen.dart';
 import 'screens/talent/talent_tab_shell.dart';
 import 'screens/talent/register_talent_screen.dart';
 import 'screens/shared/loading_splash.dart';
+import 'screens/shared/startup_splash.dart';
 import 'screens/user/login_screen.dart';
 import 'screens/user/register_screen.dart';
 import 'screens/user/profile_screen.dart';
@@ -37,7 +41,10 @@ class _NoAnimationPageTransitionsBuilder extends PageTransitionsBuilder {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // The Kongja logo stays on screen while the app starts up.
+  runApp(const StartupSplashApp());
   await AuthSession.instance.restore();
+  await appLanguage.load();
   await ChatNotificationService.instance.initialize();
   IncomingCallService.instance.initialize();
   NativeCallService.onAnswered = _openAnsweredCall;
@@ -56,7 +63,14 @@ void _backToLogin() {
   final context = MyApp.navigatorKey.currentContext;
   if (context != null) {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('Sesi login berakhir. Silakan login lagi.')),
+      SnackBar(
+        content: Text(
+          tr(
+            'Your session has ended. Please sign in again.',
+            'Sesi masuk berakhir. Silakan masuk lagi.',
+          ),
+        ),
+      ),
     );
   }
 }
@@ -165,10 +179,23 @@ class MyApp extends StatelessWidget {
   // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<AppLanguage>(
+      valueListenable: appLanguage,
+      builder: (context, _, _) => _buildApp(),
+    );
+  }
+
+  Widget _buildApp() {
     return MaterialApp(
       navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
-      title: 'Talent Profile Demo',
+      title: 'Kongja',
+      // Null follows the phone; resolveAppLocale maps it to id or en.
+      locale: appLanguage.locale,
+      supportedLocales: appSupportedLocales,
+      localeListResolutionCallback: (phoneLocales, _) =>
+          resolveAppLocale(phoneLocales),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (context, child) {
         return AppLoadingOverlay(
           child: IncomingCallOverlay(child: child ?? const SizedBox.shrink()),

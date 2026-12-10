@@ -15,9 +15,11 @@ import '../../main.dart';
 import 'api_client.dart';
 import 'chat_service.dart';
 import 'native_call_service.dart';
+import '../../screens/shared/meet_booking_detail.dart';
 import '../../screens/talent/talent_agency_screen.dart';
 import '../../screens/talent/talent_ui_shared.dart';
 import '../../screens/user/user_ui_shared.dart';
+import '../l10n/app_language.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -315,7 +317,9 @@ class ChatNotificationService {
     }
 
     final role = AuthSession.instance.role?.trim().toLowerCase();
-    final title = role == 'talent' ? 'Pesan baru dari user' : 'Pesan baru';
+    final title = role == 'talent'
+        ? tr('New message from a user', 'Pesan baru dari pengguna')
+        : tr('New message', 'Pesan baru');
     final routeName = role == 'talent' ? '/talent-messages' : '/messages';
 
     // Same id and tag as the push of this message, so the phone shows it once.
@@ -427,8 +431,11 @@ class ChatNotificationService {
     final channel = isChat ? _chatChannel : _updatesChannel;
     final messageId = data['message_id']?.toString().trim() ?? '';
     final role = AuthSession.instance.role?.trim().toLowerCase();
+    final bookingId = data['booking_id']?.toString().trim() ?? '';
     final routeName = agencyPushTypes.contains(type)
         ? _agencyPayload
+        : type.startsWith('meet_booking_')
+        ? '$_bookingPayload$bookingId'
         : role == 'talent'
         ? '/talent-messages'
         : '/messages';
@@ -469,6 +476,13 @@ class ChatNotificationService {
     }
     if (agencyPushTypes.contains(type)) {
       _openAgencyScreen();
+      return;
+    }
+    if (type.startsWith('meet_booking_')) {
+      // Android's own notification carries the booking id as room_id.
+      final bookingId =
+          (data['booking_id'] ?? data['room_id'])?.toString().trim() ?? '';
+      openMeetBookingFromPush(bookingId);
       return;
     }
     final roomId = data['room_id']?.toString().trim() ?? '';
@@ -521,10 +535,17 @@ class ChatNotificationService {
       _openAgencyScreen();
       return;
     }
+    if (routeName.startsWith(_bookingPayload)) {
+      openMeetBookingFromPush(routeName.substring(_bookingPayload.length));
+      return;
+    }
     _navigateToRoute(routeName, roomId: roomId);
   }
 
   static const _agencyPayload = 'agency';
+
+  /// A booking notification: `booking:<id>`.
+  static const _bookingPayload = 'booking:';
 
   /// Goes to the Activity tab and, for a chat, opens that chat. When the app
   /// was just started by the tap, this waits until the screens are built.

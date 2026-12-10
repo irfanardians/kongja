@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'api_client.dart';
+import '../l10n/app_language.dart';
 
 /// The agency a talent belongs to now.
 class TalentCurrentAgency {
@@ -20,7 +21,7 @@ class TalentCurrentAgency {
 
   factory TalentCurrentAgency.fromJson(Map json) => TalentCurrentAgency(
     accountId: json['account_id']?.toString() ?? '',
-    name: json['agency_name']?.toString() ?? 'Agency',
+    name: json['agency_name']?.toString() ?? tr('Agency', 'Agensi'),
     city: _text(json['city']),
     country: _text(json['country']),
     joinedAt: _date(json['joined_at']),
@@ -49,7 +50,7 @@ class TalentAgencyInvitation {
 
   factory TalentAgencyInvitation.fromJson(Map json) => TalentAgencyInvitation(
     id: json['id']?.toString() ?? '',
-    agencyName: json['agency_name']?.toString() ?? 'Agency',
+    agencyName: json['agency_name']?.toString() ?? tr('Agency', 'Agensi'),
     agencyCity: _text(json['agency_city']),
     agencyCountry: _text(json['agency_country']),
     message: _text(json['message']),
@@ -81,7 +82,7 @@ class TalentAgencyRequest {
   factory TalentAgencyRequest.fromJson(Map json) => TalentAgencyRequest(
     id: json['id']?.toString() ?? '',
     kind: json['kind']?.toString() ?? 'join',
-    agencyName: json['agency_name']?.toString() ?? 'Agency',
+    agencyName: json['agency_name']?.toString() ?? tr('Agency', 'Agensi'),
     message: _text(json['message']),
     createdAt: _date(json['created_at']),
   );
@@ -230,18 +231,33 @@ class TalentAgencyService {
       return text;
     }
     if (status == 400 && text.toLowerCase().contains('referral')) {
-      return 'Kode referral agency tidak ditemukan. Periksa lagi kodenya.';
+      return tr(
+        'Agency referral code not found. Please check the code.',
+        'Kode referal agensi tidak ditemukan. Periksa lagi kodenya.',
+      );
     }
     if (status == 404) {
-      return 'Data tidak ditemukan. Mungkin sudah dibatalkan atau diputuskan.';
+      return tr(
+        'Not found. It may have been cancelled or decided already.',
+        'Data tidak ditemukan. Mungkin sudah dibatalkan atau diputuskan.',
+      );
     }
     if (status == 409) {
-      return 'Undangan ini sudah tidak berlaku.';
+      return tr(
+        'This invitation is no longer valid.',
+        'Undangan ini sudah tidak berlaku.',
+      );
     }
     if (status == 401) {
-      return 'Sesi kamu berakhir. Silakan masuk lagi.';
+      return tr(
+        'Your session has ended. Please sign in again.',
+        'Sesi kamu berakhir. Silakan masuk lagi.',
+      );
     }
-    return 'Terjadi kesalahan. Coba lagi sebentar lagi.';
+    return tr(
+      'Something went wrong. Please try again shortly.',
+      'Terjadi kesalahan. Coba lagi sebentar lagi.',
+    );
   }
 }
 

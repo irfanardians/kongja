@@ -12,6 +12,7 @@ import '../shared/google_signup_banner.dart';
 import '../shared/loading_splash.dart';
 import '../shared/location_picker.dart';
 import 'talent_ui_shared.dart';
+import '../../core/l10n/app_language.dart';
 
 class RegisterTalentScreen extends StatefulWidget {
   const RegisterTalentScreen({super.key, this.google});
@@ -126,85 +127,121 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
 
   Future<void> _submit() async {
     if (usernameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Username is required')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Username is required', 'Nama pengguna wajib diisi'),
+          ),
+        ),
+      );
       return;
     }
     if (!_withGoogle && !isStrongPassword(passwordController.text)) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text(passwordRuleMessage)));
+      ).showSnackBar(SnackBar(content: Text(passwordRuleMessage)));
       return;
     }
     if (!_withGoogle &&
         passwordController.text != confirmPasswordController.text) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Passwords do not match')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('Passwords do not match', 'Kata sandi tidak sama')),
+        ),
+      );
       return;
     }
     if (stageNameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Stage name is required')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Stage name is required', 'Nama panggung wajib diisi'),
+          ),
+        ),
+      );
       return;
     }
     if (bioController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Bio is required')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Bio is required', 'Bio wajib diisi'))),
+      );
       return;
     }
     if (selectedLanguages.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Select at least one language')),
+        SnackBar(
+          content: Text(
+            tr('Select at least one language', 'Pilih minimal satu bahasa'),
+          ),
+        ),
       );
       return;
     }
     if (selectedSpecialties.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Select at least one specialty')),
+        SnackBar(
+          content: Text(
+            tr('Select at least one specialty', 'Pilih minimal satu keahlian'),
+          ),
+        ),
       );
       return;
     }
     if (birthDateController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Birth date is required')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Birth date is required', 'Tanggal lahir wajib diisi'),
+          ),
+        ),
+      );
       return;
     }
     final birthDate = _parseBirthDate();
     if (birthDate == null || !isOldEnough(birthDate)) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text(minimumAgeMessage)));
+      ).showSnackBar(SnackBar(content: Text(minimumAgeMessage)));
       return;
     }
     if (selectedGender.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Gender is required')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('Gender is required', 'Jenis kelamin wajib diisi')),
+        ),
+      );
       return;
     }
     if (firstNameController.text.trim().isEmpty ||
         lastNameController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('First name and last name are required')),
+        SnackBar(
+          content: Text(
+            tr(
+              'First name and last name are required',
+              'Nama depan dan nama belakang wajib diisi',
+            ),
+          ),
+        ),
       );
       return;
     }
     if (emailController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Email is required')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Email is required', 'Email wajib diisi'))),
+      );
       return;
     }
     if (phoneCountryCodeController.text.trim().isEmpty ||
         phoneNumberController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Phone country code and number are required'),
+        SnackBar(
+          content: Text(
+            tr(
+              'Phone country code and number are required',
+              'Kode negara dan nomor HP wajib diisi',
+            ),
+          ),
         ),
       );
       return;
@@ -214,21 +251,36 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
         countryController.text.trim().isEmpty ||
         postcodeController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Address, city, country, and postcode are required'),
+        SnackBar(
+          content: Text(
+            tr(
+              'Address, city, country, and postcode are required',
+              'Alamat, kota, negara dan kode pos wajib diisi',
+            ),
+          ),
         ),
       );
       return;
     }
     if (selectedYearsOfExperience.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Years of experience is required')),
+        SnackBar(
+          content: Text(
+            tr(
+              'Years of experience is required',
+              'Lama pengalaman wajib diisi',
+            ),
+          ),
+        ),
       );
       return;
     }
     final confirmed = await _showConfirmationDialog(
-      title: 'Konfirmasi Register',
-      message: 'Apakah Anda yakin ingin membuat akun talent ini?',
+      title: tr('Confirm Registration', 'Konfirmasi Pendaftaran'),
+      message: tr(
+        'Are you sure you want to create this talent account?',
+        'Apakah Anda yakin ingin membuat akun talent ini?',
+      ),
     );
     if (confirmed != true || !mounted) {
       return;
@@ -242,7 +294,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
           identityDocumentPath: _identityDocumentPath,
           selfieVerificationPath: _selfieVerificationPath,
         ),
-        message: 'Membuat akun talent...',
+        message: tr('Creating the talent account...', 'Membuat akun talent...'),
       );
     } on AuthServiceException catch (error) {
       if (!mounted) {
@@ -250,7 +302,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
       }
 
       await _showRegisterResultDialog(
-        title: 'Register Gagal',
+        title: tr('Registration Failed', 'Pendaftaran Gagal'),
         message: error.message,
       );
       return;
@@ -260,8 +312,11 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
       }
 
       await _showRegisterResultDialog(
-        title: 'Register Gagal',
-        message: 'Terjadi kesalahan saat membuat akun talent. Coba lagi.',
+        title: tr('Registration Failed', 'Pendaftaran Gagal'),
+        message: tr(
+          'Something went wrong while creating the talent account. Please try again.',
+          'Terjadi kesalahan saat membuat akun talent. Coba lagi.',
+        ),
       );
       return;
     }
@@ -273,7 +328,11 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
     // Signed up with Google: the account is active and signed in.
     if (result.login != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Akun talent berhasil dibuat.')),
+        SnackBar(
+          content: Text(
+            tr('Talent account created.', 'Akun talent berhasil dibuat.'),
+          ),
+        ),
       );
       Navigator.pushNamedAndRemoveUntil(
         context,
@@ -326,8 +385,8 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const Text(
-                    'Become a Talent',
+                  Text(
+                    tr('Become a Talent', 'Jadi Talent'),
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 24,
@@ -348,8 +407,8 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Account Credentials',
+                          Text(
+                            tr('Account Credentials', 'Data Akun'),
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 16,
@@ -359,7 +418,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           TextField(
                             controller: usernameController,
                             decoration: _inputDecoration(
-                              'Username',
+                              tr('Username', 'Nama pengguna'),
                               Icons.person_outline_rounded,
                             ),
                           ),
@@ -372,7 +431,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                               onChanged: (_) => setState(() {}),
                               decoration:
                                   _inputDecoration(
-                                    'Password',
+                                    tr('Password', 'Kata sandi'),
                                     Icons.lock_outline_rounded,
                                   ).copyWith(
                                     suffixIcon: IconButton(
@@ -394,7 +453,10 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                               onChanged: (_) => setState(() {}),
                               decoration:
                                   _inputDecoration(
-                                    'Confirm Password',
+                                    tr(
+                                      'Confirm Password',
+                                      'Konfirmasi Kata Sandi',
+                                    ),
                                     Icons.lock_outline_rounded,
                                   ).copyWith(
                                     suffixIcon: IconButton(
@@ -425,8 +487,14 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                                 const SizedBox(width: 6),
                                 Text(
                                   passwordsMatch
-                                      ? 'Passwords match'
-                                      : 'Passwords do not match',
+                                      ? tr(
+                                          'Passwords match',
+                                          'Kata sandi cocok',
+                                        )
+                                      : tr(
+                                          'Passwords do not match',
+                                          'Kata sandi tidak sama',
+                                        ),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: passwordsMatch
@@ -446,14 +514,14 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
-                            children: const [
+                            children: [
                               Icon(
                                 Icons.auto_awesome_rounded,
                                 color: talentPurple,
                               ),
                               SizedBox(width: 8),
                               Text(
-                                'Talent Profile',
+                                tr('Talent Profile', 'Profil Talent'),
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 16,
@@ -465,15 +533,18 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           TextField(
                             controller: stageNameController,
                             decoration: _inputDecoration(
-                              'Stage Name',
+                              tr('Stage Name', 'Nama Panggung'),
                               Icons.star_rounded,
                             ),
                           ),
                           const SizedBox(height: 8),
-                          const Align(
+                          Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              'This is how users will see you on the platform',
+                              tr(
+                                'This is how users will see you on the platform',
+                                'Begini pengguna akan melihat kamu di aplikasi',
+                              ),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF8E8780),
@@ -489,7 +560,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                               LengthLimitingTextInputFormatter(500),
                             ],
                             decoration: _inputDecoration(
-                              'Bio / Description',
+                              tr('Bio / Description', 'Bio / Deskripsi'),
                               Icons.person_outline_rounded,
                             ),
                           ),
@@ -497,7 +568,10 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              '${bioController.text.length}/500 characters',
+                              tr(
+                                '${bioController.text.length}/500 characters',
+                                '${bioController.text.length}/500 karakter',
+                              ),
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF8E8780),
@@ -509,30 +583,32 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             value: selectedYearsOfExperience.isEmpty
                                 ? null
                                 : selectedYearsOfExperience,
-                            items: const [
+                            items: [
                               DropdownMenuItem(
                                 value: '0',
-                                child: Text('Less than 1 year'),
+                                child: Text(
+                                  tr('Less than 1 year', 'Kurang dari 1 tahun'),
+                                ),
                               ),
                               DropdownMenuItem(
                                 value: '1',
-                                child: Text('1 year'),
+                                child: Text(tr('1 year', '1 tahun')),
                               ),
                               DropdownMenuItem(
                                 value: '2',
-                                child: Text('2 years'),
+                                child: Text(tr('2 years', '2 tahun')),
                               ),
                               DropdownMenuItem(
                                 value: '3',
-                                child: Text('3 years'),
+                                child: Text(tr('3 years', '3 tahun')),
                               ),
                               DropdownMenuItem(
                                 value: '4',
-                                child: Text('4 years'),
+                                child: Text(tr('4 years', '4 tahun')),
                               ),
                               DropdownMenuItem(
                                 value: '5',
-                                child: Text('5+ years'),
+                                child: Text(tr('5+ years', '5+ tahun')),
                               ),
                             ],
                             onChanged: (value) {
@@ -541,7 +617,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                               });
                             },
                             decoration: _inputDecoration(
-                              'Years of Experience',
+                              tr('Years of Experience', 'Lama Pengalaman'),
                               Icons.work_outline_rounded,
                             ),
                           ),
@@ -553,8 +629,8 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Personal Information',
+                          Text(
+                            tr('Personal Information', 'Data Pribadi'),
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 16,
@@ -565,18 +641,18 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             value: selectedGender.isEmpty
                                 ? null
                                 : selectedGender,
-                            items: const [
+                            items: [
                               DropdownMenuItem(
                                 value: 'Male',
-                                child: Text('Male'),
+                                child: Text(tr('Male', 'Laki-laki')),
                               ),
                               DropdownMenuItem(
                                 value: 'Female',
-                                child: Text('Female'),
+                                child: Text(tr('Female', 'Perempuan')),
                               ),
                               DropdownMenuItem(
                                 value: 'Other',
-                                child: Text('Other'),
+                                child: Text(tr('Other', 'Lainnya')),
                               ),
                             ],
                             onChanged: (value) {
@@ -585,7 +661,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                               });
                             },
                             decoration: _inputDecoration(
-                              'Gender',
+                              tr('Gender', 'Jenis Kelamin'),
                               Icons.people_outline_rounded,
                             ),
                           ),
@@ -593,7 +669,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           TextField(
                             controller: firstNameController,
                             decoration: _inputDecoration(
-                              'First Name',
+                              tr('First Name', 'Nama Depan'),
                               Icons.person_outline_rounded,
                             ),
                           ),
@@ -601,7 +677,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           TextField(
                             controller: lastNameController,
                             decoration: _inputDecoration(
-                              'Last Name',
+                              tr('Last Name', 'Nama Belakang'),
                               Icons.person_outline_rounded,
                             ),
                           ),
@@ -611,7 +687,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             readOnly: true,
                             onTap: _pickBirthDate,
                             decoration: _inputDecoration(
-                              'Birth Date (18+)',
+                              tr('Birth Date (18+)', 'Tanggal Lahir (18+)'),
                               Icons.calendar_today_rounded,
                             ),
                           ),
@@ -622,7 +698,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             readOnly: _withGoogle,
                             keyboardType: TextInputType.emailAddress,
                             decoration: _inputDecoration(
-                              'Email Address',
+                              tr('Email Address', 'Alamat Email'),
                               Icons.email_outlined,
                             ),
                           ),
@@ -633,7 +709,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             onTap: () => _location.pickCountry(context),
                             decoration:
                                 _inputDecoration(
-                                  'Country',
+                                  tr('Country', 'Negara'),
                                   Icons.public_rounded,
                                 ).copyWith(
                                   suffixIcon: const Icon(
@@ -646,10 +722,13 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             controller: phoneCountryCodeController,
                             decoration:
                                 _inputDecoration(
-                                  'Phone Country Code',
+                                  tr('Phone Country Code', 'Kode Negara HP'),
                                   Icons.add_call,
                                 ).copyWith(
-                                  helperText: 'Terisi otomatis dari negara.',
+                                  helperText: tr(
+                                    'Filled in automatically from the country.',
+                                    'Terisi otomatis dari negara.',
+                                  ),
                                 ),
                           ),
                           const SizedBox(height: 14),
@@ -657,7 +736,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             controller: phoneNumberController,
                             keyboardType: TextInputType.phone,
                             decoration: _inputDecoration(
-                              'Phone Number',
+                              tr('Phone Number', 'Nomor HP'),
                               Icons.phone_outlined,
                             ),
                           ),
@@ -669,8 +748,8 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Address Information',
+                          Text(
+                            tr('Address Information', 'Data Alamat'),
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 16,
@@ -684,8 +763,11 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             decoration:
                                 _inputDecoration(
                                   _location.selectedCountry == null
-                                      ? 'City (pilih negara dulu)'
-                                      : 'City',
+                                      ? tr(
+                                          'City (choose a country first)',
+                                          'Kota (pilih negara dulu)',
+                                        )
+                                      : tr('City', 'Kota'),
                                   Icons.location_city_outlined,
                                 ).copyWith(
                                   suffixIcon: const Icon(
@@ -698,7 +780,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             controller: addressController,
                             maxLines: 3,
                             decoration: _inputDecoration(
-                              'Address',
+                              tr('Address', 'Alamat'),
                               Icons.home_outlined,
                             ),
                           ),
@@ -706,7 +788,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           TextField(
                             controller: postcodeController,
                             decoration: _inputDecoration(
-                              'Postcode / ZIP Code',
+                              tr('Postcode / ZIP Code', 'Kode Pos'),
                               Icons.markunread_mailbox_outlined,
                             ),
                           ),
@@ -718,8 +800,8 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Languages',
+                          Text(
+                            tr('Languages', 'Bahasa'),
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 16,
@@ -751,8 +833,8 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             }).toList(),
                           ),
                           const SizedBox(height: 18),
-                          const Text(
-                            'Specialties',
+                          Text(
+                            tr('Specialties', 'Keahlian'),
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 16,
@@ -791,8 +873,8 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Identity & Media',
+                          Text(
+                            tr('Identity & Media', 'Identitas & Media'),
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 16,
@@ -801,8 +883,14 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           const SizedBox(height: 14),
                           _uploadTile(
                             Icons.badge_outlined,
-                            'Upload Identity Card (Optional)',
-                            'Used for verification',
+                            tr(
+                              'Upload Identity Card (Optional)',
+                              'Unggah KTP (Opsional)',
+                            ),
+                            tr(
+                              'Used for verification',
+                              'Dipakai untuk verifikasi',
+                            ),
                             selectedLabel: _selectedFileName(
                               _identityDocumentPath,
                             ),
@@ -811,8 +899,14 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                           const SizedBox(height: 12),
                           _uploadTile(
                             Icons.camera_alt_rounded,
-                            'Upload Selfie Verification (Optional)',
-                            'Take a selfie holding your ID',
+                            tr(
+                              'Upload Selfie Verification (Optional)',
+                              'Unggah Swafoto Verifikasi (Opsional)',
+                            ),
+                            tr(
+                              'Take a selfie holding your ID',
+                              'Swafoto sambil memegang KTP',
+                            ),
                             selectedLabel: _selectedFileName(
                               _selfieVerificationPath,
                             ),
@@ -834,7 +928,9 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
                             borderRadius: BorderRadius.circular(18),
                           ),
                         ),
-                        child: const Text('Create Talent Account'),
+                        child: Text(
+                          tr('Create Talent Account', 'Buat Akun Talent'),
+                        ),
                       ),
                     ),
                   ],
@@ -999,7 +1095,7 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('OK'),
+              child: Text(tr('OK', 'Oke')),
             ),
           ],
         );
@@ -1021,11 +1117,11 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Batal'),
+              child: Text(tr('Cancel', 'Batal')),
             ),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Lanjut'),
+              child: Text(tr('Continue', 'Lanjut')),
             ),
           ],
         );
@@ -1107,7 +1203,10 @@ class _RegisterTalentScreenState extends State<RegisterTalentScreen> {
               ],
             ),
           ),
-          OutlinedButton(onPressed: onPressed, child: const Text('Upload')),
+          OutlinedButton(
+            onPressed: onPressed,
+            child: Text(tr('Upload', 'Unggah')),
+          ),
         ],
       ),
     );

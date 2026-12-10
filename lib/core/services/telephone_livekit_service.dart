@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../config/api_config.dart';
 import 'auth_service.dart';
 import 'call_audio.dart';
+import 'media_permissions.dart';
 import 'telephone_session_service.dart';
+import '../l10n/app_language.dart';
 
 enum TelephoneLiveKitConnectionState {
   idle,
@@ -64,24 +65,30 @@ class TelephoneLiveKitStatus {
   String get label {
     switch (state) {
       case TelephoneLiveKitConnectionState.idle:
-        return 'Belum terhubung';
+        return tr('Not connected', 'Belum terhubung');
       case TelephoneLiveKitConnectionState.connecting:
-        return 'Menghubungkan audio';
+        return tr('Connecting audio', 'Menghubungkan audio');
       case TelephoneLiveKitConnectionState.connected:
         if (remoteParticipantCount <= 0) {
-          return 'Menunggu lawan bicara join';
+          return tr(
+            'Waiting for the other person to join',
+            'Menunggu lawan bicara bergabung',
+          );
         }
         return remoteAudioTrackCount > 0
-            ? 'Audio terhubung'
-            : 'Room terhubung, audio belum masuk';
+            ? tr('Audio connected', 'Audio terhubung')
+            : tr(
+                'Room connected, audio not in yet',
+                'Ruang terhubung, audio belum masuk',
+              );
       case TelephoneLiveKitConnectionState.reconnecting:
-        return 'Menyambung ulang audio';
+        return tr('Reconnecting audio', 'Menyambung ulang audio');
       case TelephoneLiveKitConnectionState.disconnected:
-        return 'Audio terputus';
+        return tr('Audio disconnected', 'Audio terputus');
       case TelephoneLiveKitConnectionState.unsupported:
-        return 'LiveKit nonaktif';
+        return tr('LiveKit is off', 'LiveKit nonaktif');
       case TelephoneLiveKitConnectionState.failed:
-        return 'Audio gagal terhubung';
+        return tr('Audio failed to connect', 'Audio gagal terhubung');
     }
   }
 
@@ -116,9 +123,9 @@ class TelephoneLiveKitStatus {
   String get audioOutputLabel {
     switch (audioOutputRoute) {
       case TelephoneAudioOutputRoute.autoDevice:
-        return 'Auto device';
+        return tr('Auto device', 'Perangkat otomatis');
       case TelephoneAudioOutputRoute.speaker:
-        return 'Speaker';
+        return tr('Speaker', 'Pengeras suara');
     }
   }
 }
@@ -154,7 +161,10 @@ class TelephoneLiveKitService {
         const TelephoneLiveKitStatus.idle().copyWith(
           state: TelephoneLiveKitConnectionState.unsupported,
           roomId: '',
-          message: 'Backend belum mengaktifkan LiveKit untuk sesi ini.',
+          message: tr(
+            'The server has not enabled LiveKit for this session.',
+            'Server belum mengaktifkan LiveKit untuk sesi ini.',
+          ),
         ),
       );
       return Future.value();
@@ -263,7 +273,10 @@ class TelephoneLiveKitService {
           speakerEnabled:
               _preferredAudioOutputRoute == TelephoneAudioOutputRoute.speaker,
           audioOutputRoute: _preferredAudioOutputRoute,
-          message: 'Mengambil akses LiveKit...',
+          message: tr(
+            'Getting LiveKit access...',
+            'Mengambil akses LiveKit...',
+          ),
         ),
       );
 
@@ -273,7 +286,9 @@ class TelephoneLiveKitService {
       );
       final serverUrl = ApiConfig.resolveExternalUrl(access.serverUrl);
       if (serverUrl.isEmpty) {
-        throw const AuthServiceException('Server LiveKit tidak valid.');
+        throw AuthServiceException(
+          tr('Invalid LiveKit server.', 'Server LiveKit tidak valid.'),
+        );
       }
 
       await disconnect();
@@ -290,7 +305,10 @@ class TelephoneLiveKitService {
           roomId: session.roomId,
           roomName: access.roomName,
           participantIdentity: access.participantIdentity,
-          message: 'Menghubungkan ke room audio...',
+          message: tr(
+            'Connecting to the audio room...',
+            'Menghubungkan ke ruang audio...',
+          ),
         ),
       );
 
@@ -333,18 +351,8 @@ class TelephoneLiveKitService {
     }
   }
 
-  Future<void> _ensureMicrophonePermission() async {
-    if (kIsWeb) {
-      return;
-    }
-
-    final status = await Permission.microphone.request();
-    if (!status.isGranted) {
-      throw const AuthServiceException(
-        'Izin mikrofon diperlukan untuk telephone session.',
-      );
-    }
-  }
+  Future<void> _ensureMicrophonePermission() =>
+      ensureCallPermissions(camera: false);
 
   void _bindRoomEvents(Room room, EventsListener<RoomEvent> listener) {
     listener
@@ -379,7 +387,10 @@ class TelephoneLiveKitService {
             room,
             state: TelephoneLiveKitConnectionState.connected,
             fallbackMessage: isAudioTrack
-                ? 'Track audio remote tersubscribe. Output ${_preferredAudioOutputRoute == TelephoneAudioOutputRoute.speaker ? 'Speaker' : 'Auto device'} aktif.'
+                ? tr(
+                    'Remote audio track subscribed. Output ${_preferredAudioOutputRoute == TelephoneAudioOutputRoute.speaker ? 'Speaker' : 'Auto device'} is on.',
+                    'Trek audio lawan bicara diterima. Keluaran ${_preferredAudioOutputRoute == TelephoneAudioOutputRoute.speaker ? 'Pengeras suara' : 'Perangkat otomatis'} aktif.',
+                  )
                 : null,
           ),
         );
@@ -397,8 +408,10 @@ class TelephoneLiveKitService {
           _snapshotStatus(
             room,
             state: TelephoneLiveKitConnectionState.connected,
-            fallbackMessage:
-                'Track audio remote gagal tersubscribe: ${event.reason.name}.',
+            fallbackMessage: tr(
+              'Remote audio track failed to subscribe: ${event.reason.name}.',
+              'Trek audio lawan bicara gagal diterima: ${event.reason.name}.',
+            ),
           ),
         );
       })
@@ -407,8 +420,10 @@ class TelephoneLiveKitService {
           _snapshotStatus(
             room,
             state: TelephoneLiveKitConnectionState.reconnecting,
-            fallbackMessage:
-                'Koneksi audio terputus, mencoba menyambung ulang...',
+            fallbackMessage: tr(
+              'Audio connection lost, trying to reconnect...',
+              'Koneksi audio terputus, mencoba menyambung ulang...',
+            ),
           ),
         );
       })
@@ -417,7 +432,10 @@ class TelephoneLiveKitService {
           _snapshotStatus(
             room,
             state: TelephoneLiveKitConnectionState.reconnecting,
-            fallbackMessage: 'Melanjutkan sesi audio...',
+            fallbackMessage: tr(
+              'Resuming the audio session...',
+              'Melanjutkan sesi audio...',
+            ),
           ),
         );
       })
@@ -439,7 +457,9 @@ class TelephoneLiveKitService {
             speakerEnabled:
                 _preferredAudioOutputRoute == TelephoneAudioOutputRoute.speaker,
             audioOutputRoute: _preferredAudioOutputRoute,
-            message: event.reason?.name ?? 'Room audio terputus.',
+            message:
+                event.reason?.name ??
+                tr('Audio room disconnected.', 'Ruang audio terputus.'),
           ),
         );
       });
@@ -513,22 +533,34 @@ class TelephoneLiveKitService {
   }) {
     final routeLabel =
         _preferredAudioOutputRoute == TelephoneAudioOutputRoute.speaker
-        ? 'Speaker'
-        : 'Auto device';
+        ? tr('Speaker', 'Pengeras suara')
+        : tr('Auto device', 'Perangkat otomatis');
 
     if (fallbackMessage != null && fallbackMessage.trim().isNotEmpty) {
-      return '$fallbackMessage Remote participant: $remoteParticipantCount • Remote audio track: $remoteAudioTrackCount • Output: $routeLabel.';
+      return tr(
+        '$fallbackMessage Remote participants: $remoteParticipantCount • Remote audio tracks: $remoteAudioTrackCount • Output: $routeLabel.',
+        '$fallbackMessage Peserta lain: $remoteParticipantCount • Trek audio lawan bicara: $remoteAudioTrackCount • Keluaran: $routeLabel.',
+      );
     }
 
     if (remoteParticipantCount <= 0) {
-      return 'Room LiveKit tersambung, tetapi lawan bicara belum join. Output: $routeLabel.';
+      return tr(
+        'The LiveKit room is connected, but the other person has not joined yet. Output: $routeLabel.',
+        'Ruang LiveKit tersambung, tetapi lawan bicara belum bergabung. Keluaran: $routeLabel.',
+      );
     }
 
     if (remoteAudioTrackCount <= 0) {
-      return 'Lawan bicara sudah join, tetapi track audio remote belum tersubscribe. Cek publish mic lawan bicara dan izin mikrofon. Output: $routeLabel.';
+      return tr(
+        'The other person has joined, but their audio track is not subscribed yet. Check their microphone and permissions. Output: $routeLabel.',
+        'Lawan bicara sudah bergabung, tetapi trek audio lawan bicara belum diterima. Cek mikrofon lawan bicara dan izin mikrofon. Keluaran: $routeLabel.',
+      );
     }
 
-    return 'Audio remote sudah masuk. Output aktif: $routeLabel. TWS atau eartip akan tetap dipakai saat mode auto device.';
+    return tr(
+      'Remote audio is in. Active output: $routeLabel. TWS or earbuds stay in use in auto device mode.',
+      'Audio lawan bicara sudah masuk. Keluaran aktif: $routeLabel. TWS atau eartip akan tetap dipakai saat mode perangkat otomatis.',
+    );
   }
 
   void _emit(TelephoneLiveKitStatus nextStatus) {
