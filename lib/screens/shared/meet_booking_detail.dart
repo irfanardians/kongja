@@ -1,3 +1,4 @@
+import 'coin_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -453,7 +454,7 @@ class _MeetBookingDetailScreenState extends State<MeetBookingDetailScreen> {
                   _row(
                     Icons.monetization_on_outlined,
                     tr('Price', 'Harga'),
-                    request.coinsLabel,
+                    request.coinsAmountLabel,
                   ),
                 ]),
                 _card([
@@ -587,7 +588,9 @@ class _MeetBookingDetailScreenState extends State<MeetBookingDetailScreen> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: _muted),
+        icon == Icons.monetization_on_outlined
+            ? const CoinIcon(size: 18)
+            : Icon(icon, size: 18, color: _muted),
         const SizedBox(width: 10),
         SizedBox(
           width: 110,

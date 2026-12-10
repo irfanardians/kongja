@@ -261,8 +261,8 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
               )
             : (session.status.trim().toLowerCase() == 'pending'
                   ? tr(
-                      'Waiting for the talent\'s confirmation.',
-                      'Menunggu konfirmasi talent.',
+                      'Not started yet: the hour starts when you answer the user\'s call.',
+                      'Belum dimulai: waktu 1 jam berjalan saat kamu mengangkat panggilan pengguna.',
                     )
                   : tr(
                       'The call session is ready.',
@@ -285,8 +285,13 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
           : tr('Telephone session', 'Sesi telepon'),
       type: _TalentActivityType.phone,
       countryCode: countryCodeFor(code: session.counterpartCountryCode),
-      remainingLabel: isExpired
-          ? tr('Session expires in 24 hours', 'Sesi hangus 24 jam')
+      remainingLabel: session.status.trim().toLowerCase() == 'cancelled'
+          ? tr('Cancelled', 'Dibatalkan')
+          : isExpired
+          ? tr('Session time is up', 'Waktu sesi habis')
+          // Not answered yet: the hour has not started.
+          : session.status.trim().toLowerCase() == 'pending'
+          ? tr('Not started', 'Belum dimulai')
           : tr(
               '${_durationLabel(session.remainingDurationSeconds)} left',
               'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
@@ -325,8 +330,8 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
               )
             : (session.status.trim().toLowerCase() == 'pending'
                   ? tr(
-                      'Waiting for the talent\'s confirmation.',
-                      'Menunggu konfirmasi talent.',
+                      'Not started yet: the hour starts when you answer the user\'s call.',
+                      'Belum dimulai: waktu 1 jam berjalan saat kamu mengangkat panggilan pengguna.',
                     )
                   : tr(
                       'The video session is ready.',
@@ -349,8 +354,13 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
           : tr('Video session', 'Sesi video'),
       type: _TalentActivityType.video,
       countryCode: countryCodeFor(code: session.counterpartCountryCode),
-      remainingLabel: isExpired
-          ? tr('Session expires in 24 hours', 'Sesi hangus 24 jam')
+      remainingLabel: session.status.trim().toLowerCase() == 'cancelled'
+          ? tr('Cancelled', 'Dibatalkan')
+          : isExpired
+          ? tr('Session time is up', 'Waktu sesi habis')
+          // Not answered yet: the hour has not started.
+          : session.status.trim().toLowerCase() == 'pending'
+          ? tr('Not started', 'Belum dimulai')
           : tr(
               '${_durationLabel(session.remainingDurationSeconds)} left',
               'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
@@ -892,13 +902,6 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
                                               ],
                                             ),
                                           ],
-                                        ),
-                                      ),
-                                      IconButton(
-                                        onPressed: () {},
-                                        icon: const Icon(
-                                          Icons.tune_rounded,
-                                          color: Color(0xFF8C857E),
                                         ),
                                       ),
                                     ],

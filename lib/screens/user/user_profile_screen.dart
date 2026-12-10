@@ -9,6 +9,7 @@
 //
 // Komponen reusable dibuat di folder components terpisah.
 
+import '../shared/coin_text.dart';
 import 'package:kongja/core/utils/country_code.dart';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
@@ -79,13 +80,24 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     _loadProfile();
     _loadWalletBalance();
     demoScheduleStore.coinChanges.addListener(_reloadWalletBalance);
+    userTabRouteNotifier.addListener(_onTabChanged);
   }
 
   void _reloadWalletBalance() => _loadWalletBalance(forceRefresh: true);
 
+  /// The tabs stay alive, so reload the review lists each time this tab opens
+  /// (a chat or call may have ended since the last visit).
+  void _onTabChanged() {
+    if (userTabRouteNotifier.value == '/user-profile') {
+      _loadReadyToReview();
+      _loadReceivedReviews();
+    }
+  }
+
   @override
   void dispose() {
     demoScheduleStore.coinChanges.removeListener(_reloadWalletBalance);
+    userTabRouteNotifier.removeListener(_onTabChanged);
     super.dispose();
   }
 
@@ -924,7 +936,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                           ),
                                         ),
                                         const SizedBox(height: 2),
-                                        Text(
+                                        CoinText(
                                           '🪙 ${_formatCoinBalance(_availableCoinBalance)}',
                                           style: const TextStyle(
                                             fontSize: 22,
@@ -1552,7 +1564,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: Text('${request.hostName} • ${request.dateLabel}\n\n$details'),
+        content: CoinText(
+          '${request.hostName} • ${request.dateLabel}\n\n$details',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

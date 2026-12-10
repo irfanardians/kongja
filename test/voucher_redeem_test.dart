@@ -1,3 +1,4 @@
+import 'package:kongja/screens/shared/coin_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kongja/core/services/api_client.dart';
@@ -80,8 +81,16 @@ void main() {
 
     expect(sent.single.replaceAll(' ', ''), '1234567890123456');
     expect(find.text('Voucher berhasil ditukar'), findsOneWidget);
-    expect(find.text('🪙 10.000 koin masuk ke saldomu'), findsOneWidget);
-    expect(find.text('🪙 12.500'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is CoinText && w.data == '🪙 10.000 koin masuk ke saldomu',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate((w) => w is CoinText && w.data == '🪙 12.500'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('shows why a code was refused and lets the user try again', (

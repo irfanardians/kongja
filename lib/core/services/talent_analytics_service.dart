@@ -180,7 +180,24 @@ class TalentAnalytics {
     required this.coinsLast30Days,
     required this.requirements,
     this.keep,
+    this.rating = 0,
+    this.reviewCount = 0,
   });
+
+  /// Average review score and how many reviews it is from.
+  final double rating;
+  final int reviewCount;
+
+  /// The conditions of [level], or null for the lowest tier.
+  TierRequirement? requirementFor(String level) {
+    final wanted = level.trim().toLowerCase();
+    for (final requirement in requirements) {
+      if (requirement.level.toLowerCase() == wanted) {
+        return requirement;
+      }
+    }
+    return null;
+  }
 
   /// What it takes to stay in the current tier. Null: it never drops.
   final TierCondition? keep;
@@ -226,6 +243,8 @@ class TalentAnalytics {
           if (item is Map<String, dynamic>) TierRequirement.fromJson(item),
       ],
       keep: TierCondition.tryParse(tier['keep']),
+      rating: (tier['rating'] as num?)?.toDouble() ?? 0,
+      reviewCount: (tier['review_count'] as num?)?.toInt() ?? 0,
     );
   }
 }

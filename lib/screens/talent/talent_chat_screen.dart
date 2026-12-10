@@ -11,6 +11,7 @@ import '../../core/config/api_config.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/chat_notification_service.dart';
 import '../../core/services/chat_service.dart';
+import '../shared/chat_reply.dart';
 import '../user/user_ui_shared.dart';
 import '../../core/l10n/app_language.dart';
 import '../shared/skeleton.dart';
@@ -33,6 +34,12 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
   final Set<String> _pendingMessageKeys = <String>{};
   final Set<String> _failedMessageKeys = <String>{};
   final Set<String> _readMessageKeys = <String>{};
+
+  /// The message being replied to, shown above the text field.
+  ChatMessageData? _replyingTo;
+  final Map<String, GlobalKey> _messageKeys = {};
+  String? _highlightedMessageId;
+  final FocusNode _composerFocus = FocusNode();
   StreamSubscription<ChatMessageData>? _messageSubscription;
   StreamSubscription<ChatReadReceiptData>? _readReceiptSubscription;
   Timer? _pollingTimer;
@@ -47,6 +54,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
   void initState() {
     super.initState();
     ChatNotificationService.instance.setActiveRoom(widget.session.roomId);
+    ChatService.roomTicks(widget.session.roomId).addListener(_onTicksChanged);
     _subscribeRealtime();
     _loadMessages();
     _startPolling();
@@ -59,6 +67,10 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
     _messageSubscription?.cancel();
     _readReceiptSubscription?.cancel();
     _messageController.dispose();
+    _composerFocus.dispose();
+    ChatService.roomTicks(
+      widget.session.roomId,
+    ).removeListener(_onTicksChanged);
     _scrollController.dispose();
     super.dispose();
   }
@@ -190,6 +202,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
         widget.session.roomId,
         failedMessage.text,
         clientMessageId: failedMessage.clientMessageId,
+        replyToMessageId: failedMessage.replyTo?.id,
       );
       if (!mounted) {
         return;
@@ -211,6 +224,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
             messageType: sentMessage.messageType,
             media: sentMessage.media,
             caption: sentMessage.caption,
+            replyTo: sentMessage.replyTo,
           ),
         );
         _messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -278,6 +292,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
         mimeType: draft.mimeType,
         durationSeconds: draft.durationSeconds,
         clientMessageId: 'media-${DateTime.now().microsecondsSinceEpoch}',
+        replyToMessageId: _takeReplyId(),
       );
       if (!mounted) {
         return;
@@ -333,6 +348,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
       return;
     }
 
+    final reply = _replyingTo;
     final clientMessageId = 'local-${DateTime.now().microsecondsSinceEpoch}';
     final optimisticMessage = ChatMessageData(
       id: clientMessageId,
@@ -344,9 +360,11 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
       createdAt: DateTime.now(),
       roomStatus: widget.session.status,
       clientMessageId: clientMessageId,
+      replyTo: reply == null ? null : ChatReplyPreview.of(reply),
     );
 
     _messageController.clear();
+    _replyingTo = null;
     setState(() {
       _isSending = true;
       _markPending(clientMessageId);
@@ -359,6 +377,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
         widget.session.roomId,
         draft,
         clientMessageId: clientMessageId,
+        replyToMessageId: reply?.id,
       );
       if (!mounted) {
         return;
@@ -380,6 +399,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
             messageType: sentMessage.messageType,
             media: sentMessage.media,
             caption: sentMessage.caption,
+            replyTo: sentMessage.replyTo,
           ),
         );
         _messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -480,13 +500,15 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
     if (_pendingMessageKeys.contains(messageKey)) {
       return _OutgoingMessageState.pending;
     }
-    if (_readMessageKeys.contains(messageKey)) {
-      return _OutgoingMessageState.read;
-    }
-    if (_isReadByCounterpart(message)) {
-      return _OutgoingMessageState.read;
-    }
-    return _OutgoingMessageState.sent;
+    // Ticks from the server: on their phone (two grey), read (two blue).
+    return switch (outgoingStateFrom(
+      ChatService.roomTicks(widget.session.roomId).value,
+      message,
+    )) {
+      ChatOutgoingState.read => _OutgoingMessageState.read,
+      ChatOutgoingState.delivered => _OutgoingMessageState.delivered,
+      _ => _OutgoingMessageState.sent,
+    };
   }
 
   bool _shouldSuppressDuplicateSend(String draft) {
@@ -545,18 +567,6 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
     }
 
     return mergedMessages;
-  }
-
-  bool _isReadByCounterpart(ChatMessageData outgoingMessage) {
-    for (final message in _messages) {
-      if (_isTalentMessage(message)) {
-        continue;
-      }
-      if (!message.createdAt.isBefore(outgoingMessage.createdAt)) {
-        return true;
-      }
-    }
-    return false;
   }
 
   void _applyReadReceipt(ChatReadReceiptData receipt) {
@@ -793,101 +803,119 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                           final outgoingState = isTalent
                               ? _outgoingStateFor(message)
                               : null;
-                          return Align(
-                            alignment: isTalent
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: GestureDetector(
-                              onTap:
-                                  isTalent &&
-                                      outgoingState ==
-                                          _OutgoingMessageState.failed
-                                  ? () => _retryMessage(message)
-                                  : null,
-                              child: Container(
-                                margin: const EdgeInsets.only(bottom: 14),
-                                constraints: const BoxConstraints(
-                                  maxWidth: 280,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isTalent
-                                      ? const Color(0xFF2C2A29)
-                                      : Colors.white,
-                                  borderRadius: BorderRadius.only(
-                                    topLeft: const Radius.circular(22),
-                                    topRight: const Radius.circular(22),
-                                    bottomLeft: Radius.circular(
-                                      isTalent ? 22 : 6,
-                                    ),
-                                    bottomRight: Radius.circular(
-                                      isTalent ? 6 : 22,
-                                    ),
-                                  ),
-                                  boxShadow: isTalent
-                                      ? null
-                                      : const [
-                                          BoxShadow(
-                                            color: Color(0x10000000),
-                                            blurRadius: 8,
-                                            offset: Offset(0, 2),
-                                          ),
-                                        ],
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    ChatMessageContent(
-                                      message: message,
-                                      mine: isTalent,
-                                      textStyle: TextStyle(
-                                        color: isTalent
-                                            ? Colors.white
-                                            : const Color(0xFF2B2826),
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                    if (isTalent &&
+                          return _wrapBubble(
+                            message,
+                            Align(
+                              alignment: isTalent
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: GestureDetector(
+                                onLongPress: _isUnsent(message)
+                                    ? null
+                                    : () => _showMessageActions(message),
+                                onTap:
+                                    isTalent &&
                                         outgoingState ==
-                                            _OutgoingMessageState.failed)
-                                      Padding(
-                                        padding: EdgeInsets.only(top: 6),
-                                        child: Text(
-                                          tr(
-                                            'Tap to resend',
-                                            'Ketuk untuk kirim ulang',
+                                            _OutgoingMessageState.failed
+                                    ? () => _retryMessage(message)
+                                    : null,
+                                child: Container(
+                                  margin: const EdgeInsets.only(bottom: 14),
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 280,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 12,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isTalent
+                                        ? const Color(0xFF2C2A29)
+                                        : Colors.white,
+                                    borderRadius: BorderRadius.only(
+                                      topLeft: const Radius.circular(22),
+                                      topRight: const Radius.circular(22),
+                                      bottomLeft: Radius.circular(
+                                        isTalent ? 22 : 6,
+                                      ),
+                                      bottomRight: Radius.circular(
+                                        isTalent ? 6 : 22,
+                                      ),
+                                    ),
+                                    boxShadow: isTalent
+                                        ? null
+                                        : const [
+                                            BoxShadow(
+                                              color: Color(0x10000000),
+                                              blurRadius: 8,
+                                              offset: Offset(0, 2),
+                                            ),
+                                          ],
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (message.replyTo != null)
+                                        ChatReplyQuote(
+                                          reply: message.replyTo!,
+                                          authorName: _replyAuthor(
+                                            message.replyTo!,
                                           ),
-                                          style: TextStyle(
-                                            color: Color(0xFFFFC9C9),
-                                            fontSize: 11,
+                                          onDark: isTalent,
+                                          onTap: () => _jumpToMessage(
+                                            message.replyTo!.id,
                                           ),
+                                        ),
+                                      ChatMessageContent(
+                                        message: message,
+                                        mine: isTalent,
+                                        textStyle: TextStyle(
+                                          color: isTalent
+                                              ? Colors.white
+                                              : const Color(0xFF2B2826),
+                                          fontSize: 15,
                                         ),
                                       ),
-                                    const SizedBox(height: 8),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          message.timestampLabel,
-                                          style: TextStyle(
-                                            color: isTalent
-                                                ? Colors.white70
-                                                : const Color(0xFF8B837D),
-                                            fontSize: 11,
+                                      if (isTalent &&
+                                          outgoingState ==
+                                              _OutgoingMessageState.failed)
+                                        Padding(
+                                          padding: EdgeInsets.only(top: 6),
+                                          child: Text(
+                                            tr(
+                                              'Tap to resend',
+                                              'Ketuk untuk kirim ulang',
+                                            ),
+                                            style: TextStyle(
+                                              color: Color(0xFFFFC9C9),
+                                              fontSize: 11,
+                                            ),
                                           ),
                                         ),
-                                        if (isTalent) ...[
-                                          const SizedBox(width: 6),
-                                          _buildOutgoingStatusIcon(
-                                            outgoingState!,
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            message.timestampLabel,
+                                            style: TextStyle(
+                                              color: isTalent
+                                                  ? Colors.white70
+                                                  : const Color(0xFF8B837D),
+                                              fontSize: 11,
+                                            ),
                                           ),
+                                          if (isTalent) ...[
+                                            const SizedBox(width: 6),
+                                            _buildOutgoingStatusIcon(
+                                              outgoingState!,
+                                            ),
+                                          ],
                                         ],
-                                      ],
-                                    ),
-                                  ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -896,6 +924,16 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                       ),
                     ),
             ),
+            if (_replyingTo != null)
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: ChatReplyComposerBar(
+                  reply: ChatReplyPreview.of(_replyingTo!),
+                  authorName: _replyAuthor(ChatReplyPreview.of(_replyingTo!)),
+                  onClose: () => setState(() => _replyingTo = null),
+                ),
+              ),
             ChatComposerGate(
               roomId: widget.session.roomId,
               child: Container(
@@ -925,6 +963,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
                     Expanded(
                       child: TextField(
                         controller: _messageController,
+                        focusNode: _composerFocus,
                         textInputAction: TextInputAction.send,
                         onSubmitted: (_) => _sendMessage(),
                         decoration: InputDecoration(
@@ -980,32 +1019,131 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
   }
 
   Widget _buildOutgoingStatusIcon(_OutgoingMessageState state) {
-    switch (state) {
-      case _OutgoingMessageState.pending:
-        return const SizedBox(
-          width: 12,
-          height: 12,
-          child: CircularProgressIndicator(
-            strokeWidth: 1.6,
-            valueColor: AlwaysStoppedAnimation<Color>(Colors.white70),
-          ),
-        );
-      case _OutgoingMessageState.sent:
-        return const Icon(Icons.done_rounded, size: 14, color: Colors.white70);
-      case _OutgoingMessageState.read:
-        return const Icon(
-          Icons.done_all_rounded,
-          size: 16,
-          color: Color(0xFF8ED2FF),
-        );
-      case _OutgoingMessageState.failed:
-        return const Icon(
-          Icons.error_outline_rounded,
-          size: 14,
-          color: Color(0xFFFFB4B4),
-        );
+    return ChatTickIcon(
+      state: switch (state) {
+        _OutgoingMessageState.pending => ChatOutgoingState.pending,
+        _OutgoingMessageState.sent => ChatOutgoingState.sent,
+        _OutgoingMessageState.delivered => ChatOutgoingState.delivered,
+        _OutgoingMessageState.read => ChatOutgoingState.read,
+        _OutgoingMessageState.failed => ChatOutgoingState.failed,
+      },
+    );
+  }
+
+  void _onTicksChanged() {
+    if (mounted) {
+      setState(() {});
     }
+  }
+
+  String _replyAuthor(ChatReplyPreview reply) => replyAuthorName(
+    reply,
+    myAccountId: AuthSession.instance.accountId.trim(),
+    myRole: 'talent',
+    counterpartName: widget.session.counterpartName,
+  );
+
+  bool _isUnsent(ChatMessageData message) {
+    final key = _messageKeyOf(message);
+    return _pendingMessageKeys.contains(key) ||
+        _failedMessageKeys.contains(key) ||
+        message.id.startsWith('local-') ||
+        message.id.startsWith('media-');
+  }
+
+  /// Starts a reply to [message], like WhatsApp.
+  void _startReply(ChatMessageData message) {
+    if (_isUnsent(message)) {
+      return;
+    }
+    setState(() => _replyingTo = message);
+    _composerFocus.requestFocus();
+  }
+
+  /// The id to reply to, and the reply bar closes.
+  String? _takeReplyId() {
+    final reply = _replyingTo;
+    if (reply == null) {
+      return null;
+    }
+    setState(() => _replyingTo = null);
+    return reply.id;
+  }
+
+  Future<void> _showMessageActions(ChatMessageData message) =>
+      showChatMessageActions(
+        context,
+        message: message,
+        onReply: () => _startReply(message),
+      );
+
+  /// Scrolls to the quoted message and lights it up for a moment.
+  Future<void> _jumpToMessage(String messageId) async {
+    final index = _messages.indexWhere((message) => message.id == messageId);
+    if (index < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'The original message is not available.',
+              'Pesan aslinya tidak tersedia.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    var target = _messageKeys[messageId]?.currentContext;
+    if (target == null && _scrollController.hasClients) {
+      // Not built yet: jump near it first, then find it exactly.
+      final position = _scrollController.position;
+      final last = _messages.length > 1 ? _messages.length - 1 : 1;
+      _scrollController.jumpTo(
+        (position.maxScrollExtent * index / last).clamp(
+          0.0,
+          position.maxScrollExtent,
+        ),
+      );
+      await WidgetsBinding.instance.endOfFrame;
+      target = _messageKeys[messageId]?.currentContext;
+    }
+    if (target != null && target.mounted) {
+      await Scrollable.ensureVisible(
+        target,
+        alignment: 0.3,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() => _highlightedMessageId = messageId);
+    Future<void>.delayed(const Duration(milliseconds: 1200), () {
+      if (mounted && _highlightedMessageId == messageId) {
+        setState(() => _highlightedMessageId = null);
+      }
+    });
+  }
+
+  /// A bubble that can be swiped right to reply and lights up when a quote
+  /// jumps to it.
+  Widget _wrapBubble(ChatMessageData message, Widget bubble) {
+    return KeyedSubtree(
+      key: _messageKeys.putIfAbsent(message.id, GlobalKey.new),
+      child: SwipeToReply(
+        enabled: !_isUnsent(message),
+        onReply: () => _startReply(message),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          color: _highlightedMessageId == message.id
+              ? const Color(0x40F3C892)
+              : Colors.transparent,
+          child: bubble,
+        ),
+      ),
+    );
   }
 }
 
-enum _OutgoingMessageState { pending, sent, read, failed }
+enum _OutgoingMessageState { pending, sent, delivered, read, failed }

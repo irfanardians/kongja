@@ -1,3 +1,4 @@
+import 'package:kongja/screens/shared/coin_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kongja/core/services/talent_analytics_service.dart';
@@ -86,7 +87,10 @@ void main() {
     );
 
     expect(find.text('Total 7 hari terakhir'), findsOneWidget);
-    expect(find.text('🪙 500'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((w) => w is CoinText && w.data == '🪙 500'),
+      findsOneWidget,
+    );
     expect(find.text('Sel'), findsOneWidget); // Today, 8 Dec 2026.
 
     await tester.tap(
@@ -98,7 +102,10 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Sel, 8 Des'), findsOneWidget);
-    expect(find.text('🪙 300'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((w) => w is CoinText && w.data == '🪙 300'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('30 Hari'));
     await tester.pump(const Duration(milliseconds: 300));
@@ -190,4 +197,23 @@ void main() {
       expect(find.text('Dinilai tiap hari jam 00:00 WIB'), findsOneWidget);
     },
   );
+
+  test('reads the rating and finds a tier by name', () {
+    final analytics = TalentAnalytics.fromJson({
+      'tier': {
+        'current_level': 'bronze',
+        'rating': 4.75,
+        'review_count': 12,
+        'requirements': [
+          {'level': 'silver', 'decided': true, 'conditions': []},
+          {'level': 'diamond', 'decided': false, 'conditions': []},
+        ],
+      },
+    });
+    expect(analytics.rating, 4.75);
+    expect(analytics.reviewCount, 12);
+    expect(analytics.requirementFor('Silver')?.decided, isTrue);
+    expect(analytics.requirementFor('diamond')?.decided, isFalse);
+    expect(analytics.requirementFor('bronze'), isNull);
+  });
 }

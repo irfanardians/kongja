@@ -157,6 +157,9 @@ class DemoMeetRequest {
 
   String get coinsLabel => tr('🪙 $coins coins', '🪙 $coins koin');
 
+  /// Without the coin symbol, for places that draw the coin image beside it.
+  String get coinsAmountLabel => tr('$coins coins', '$coins koin');
+
   int get endHour => startHour + durationHours;
 
   String get dateLabel => formatDemoDate(date);

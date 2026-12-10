@@ -8,6 +8,7 @@
 //
 // Komponen reusable dibuat di folder components terpisah.
 
+import '../shared/coin_text.dart';
 import 'package:flutter/material.dart';
 
 import 'user_ui_shared.dart';
@@ -239,7 +240,7 @@ class _TopUpScreenState extends State<TopUpScreen> {
                                               crossAxisAlignment:
                                                   WrapCrossAlignment.center,
                                               children: [
-                                                Text(
+                                                CoinText(
                                                   '🪙 ${item.coins}',
                                                   style: const TextStyle(
                                                     fontSize: 28,
@@ -324,7 +325,7 @@ class _TopUpScreenState extends State<TopUpScreen> {
                             Row(
                               children: [
                                 Expanded(
-                                  child: Text(
+                                  child: CoinText(
                                     '🪙 ${package.coins}',
                                     style: const TextStyle(
                                       fontSize: 26,
@@ -462,7 +463,7 @@ class _TopUpScreenState extends State<TopUpScreen> {
                               ),
                             ),
                             const SizedBox(height: 8),
-                            Text(
+                            CoinText(
                               tr(
                                 '🪙 ${package.coins} coins have been added to your account',
                                 '🪙 ${package.coins} koin sudah ditambahkan ke akunmu',
@@ -492,7 +493,7 @@ class _TopUpScreenState extends State<TopUpScreen> {
                                     style: TextStyle(color: Color(0xFF817A74)),
                                   ),
                                   SizedBox(height: 4),
-                                  Text(
+                                  CoinText(
                                     '🪙 2,250',
                                     style: TextStyle(
                                       fontSize: 28,

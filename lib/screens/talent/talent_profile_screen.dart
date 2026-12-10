@@ -9,6 +9,7 @@
 //
 // Komponen reusable dibuat di folder components terpisah.
 
+import '../shared/coin_text.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -72,6 +73,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     _loadReceivedReviews();
     _loadWallet();
     _loadStats();
+    talentTabRouteNotifier.addListener(_onTabChanged);
     final cachedProfile = TalentProfileService.peekCachedMyProfile();
     if (cachedProfile != null) {
       _applyProfile(cachedProfile);
@@ -141,9 +143,26 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
     }
   }
 
+  /// The tabs stay alive, so reload the review lists each time this tab opens
+  /// (a chat or call may have ended since the last visit).
+  void _onTabChanged() {
+    if (talentTabRouteNotifier.value == '/talent-profile') {
+      _loadReadyToReview();
+      _loadReceivedReviews();
+    }
+  }
+
+  @override
+  void dispose() {
+    talentTabRouteNotifier.removeListener(_onTabChanged);
+    super.dispose();
+  }
+
   Future<void> _refreshProfileData() async {
     unawaited(_loadWallet());
     unawaited(_loadStats());
+    unawaited(_loadReadyToReview());
+    unawaited(_loadReceivedReviews());
     try {
       final profile = await TalentProfileService.refreshRelatedData();
 
@@ -1632,7 +1651,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                                   fontSize: 13,
                                 ),
                               ),
-                              Text(
+                              CoinText(
                                 tr(
                                   '🪙 ${_formatCoins(coinBalance)} Coins',
                                   '🪙 ${_formatCoins(coinBalance)} Koin',
@@ -1819,7 +1838,7 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                 ),
               )
             else
-              Text(
+              CoinText(
                 value,
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,

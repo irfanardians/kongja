@@ -28,6 +28,23 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   } catch (_) {
     // Firebase config might not be present yet in local development.
   }
+  final type = message.data['type']?.toString() ?? '';
+  if (ChatNotificationService.chatPushTypes.contains(type)) {
+    // The message reached this phone: the sender sees two grey ticks.
+    try {
+      if (!AuthSession.instance.isAuthenticated) {
+        await AuthSession.instance.restore();
+      }
+      if (AuthSession.instance.isAuthenticated) {
+        await ChatService.markDelivered(
+          roomId: message.data['room_id']?.toString(),
+        );
+      }
+    } catch (_) {
+      // Opening the app marks it delivered as well.
+    }
+    return;
+  }
   await handleCallPush(message.data);
 }
 
@@ -434,6 +451,8 @@ class ChatNotificationService {
     final bookingId = data['booking_id']?.toString().trim() ?? '';
     final routeName = agencyPushTypes.contains(type)
         ? _agencyPayload
+        : type == _tierChangedType
+        ? '/talent-home'
         : type.startsWith('meet_booking_')
         ? '$_bookingPayload$bookingId'
         : role == 'talent'
@@ -476,6 +495,10 @@ class ChatNotificationService {
     }
     if (agencyPushTypes.contains(type)) {
       _openAgencyScreen();
+      return;
+    }
+    if (type == _tierChangedType) {
+      _navigateToRoute('/talent-home');
       return;
     }
     if (type.startsWith('meet_booking_')) {
@@ -544,6 +567,9 @@ class ChatNotificationService {
 
   static const _agencyPayload = 'agency';
 
+  /// The talent's tier changed: opens Home, where the tier is shown.
+  static const _tierChangedType = 'talent_level_changed';
+
   /// A booking notification: `booking:<id>`.
   static const _bookingPayload = 'booking:';
 
@@ -571,8 +597,8 @@ class ChatNotificationService {
     // Back to the tab screen, then switch tab: pushing another tab screen
     // would build a second Activity list.
     navigator.popUntil((route) => route.isFirst);
-    if (routeName == '/talent-messages') {
-      talentTabRouteNotifier.value = '/talent-messages';
+    if (routeName == '/talent-messages' || routeName == '/talent-home') {
+      talentTabRouteNotifier.value = routeName;
     } else {
       userTabRouteNotifier.value = '/messages';
     }

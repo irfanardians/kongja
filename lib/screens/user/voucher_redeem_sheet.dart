@@ -1,3 +1,4 @@
+import '../shared/coin_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -225,7 +226,7 @@ class _VoucherRedeemSheetState extends State<VoucherRedeemSheet> {
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 6),
-        Text(
+        CoinText(
           tr(
             '🪙 ${_coins(result.coinsAdded)} coins added to your balance',
             '🪙 ${_coins(result.coinsAdded)} koin masuk ke saldomu',
@@ -250,7 +251,7 @@ class _VoucherRedeemSheetState extends State<VoucherRedeemSheet> {
                 style: TextStyle(color: Color(0xFF817A74)),
               ),
               const SizedBox(height: 4),
-              Text(
+              CoinText(
                 '🪙 ${_coins(result.newBalance)}',
                 style: const TextStyle(
                   fontSize: 26,

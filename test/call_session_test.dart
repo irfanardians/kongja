@@ -211,6 +211,17 @@ void main() {
       sessionStatusLabel(firstMissed, isUser: true),
       'Tidak dijawab. Pesan lagi untuk menelepon',
     );
+    final neverCalled = await load(
+      room(status: 'cancelled', callStatus: 'idle', closedReason: 'unused'),
+    );
+    expect(
+      sessionStatusLabel(neverCalled, isUser: true),
+      'Tidak ada panggilan dalam 10 menit. Pesan lagi untuk menelepon',
+    );
+    expect(
+      sessionStatusLabel(neverCalled, isUser: false),
+      'Ditutup, pengguna tidak menelepon',
+    );
     final laterDeclined = await load(room(callStatus: 'rejected'));
     expect(
       sessionStatusLabel(laterDeclined, isUser: true),

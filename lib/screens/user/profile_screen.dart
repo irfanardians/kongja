@@ -12,6 +12,7 @@
 //
 // Untuk pengembangan backend, pastikan response sesuai kebutuhan UI.
 
+import '../shared/coin_text.dart';
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
@@ -768,7 +769,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       style: TextStyle(color: Color(0xFF817A74)),
                     ),
                     const SizedBox(height: 4),
-                    Text(
+                    CoinText(
                       '🪙 ${_formatCoinBalance(_currentBalance)}',
                       style: TextStyle(
                         fontSize: 26,
@@ -776,7 +777,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Text(
+                    CoinText(
                       servicePrice == null
                           ? tr('No price set yet', 'Harga belum diatur')
                           : tr(
@@ -808,7 +809,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(
+                        child: CoinText(
                           tr(
                             'Not enough coins. You need 🪙 ${servicePrice - _currentBalance} more to start.',
                             'Koin tidak cukup. Kamu butuh 🪙 ${servicePrice - _currentBalance} lagi untuk memulai.',
@@ -1335,7 +1336,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 borderRadius: BorderRadius.circular(999),
                               ),
                             ),
-                            child: Text(
+                            child: CoinText(
                               _priceForService('chat', host.servicePrices) ==
                                       null
                                   ? tr('Chat Now', 'Obrolan Sekarang')
@@ -1617,7 +1618,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(
+                    CoinText(
                       subtitle,
                       textAlign: TextAlign.center,
                       maxLines: 3,
@@ -2808,7 +2809,7 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
             ),
           ),
           Expanded(
-            child: Text(
+            child: CoinText(
               value,
               style: const TextStyle(
                 fontWeight: FontWeight.w700,

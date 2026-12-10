@@ -1,3 +1,4 @@
+import 'package:kongja/screens/shared/coin_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kongja/core/services/api_client.dart';
@@ -242,7 +243,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Sedang diproses: 🪙 500'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is CoinText && w.data == 'Sedang diproses: 🪙 500',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Catatan: Nama tidak cocok'), findsOneWidget);
     expect(find.byKey(const Key('withdraw-cancel-w0')), findsNothing);
 
@@ -250,7 +256,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(fake.cancelled, ['w1']);
     expect(changed, 1);
-    expect(find.text('Sedang diproses: 🪙 0'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is CoinText && w.data == 'Sedang diproses: 🪙 0',
+      ),
+      findsOneWidget,
+    );
   });
 
   test('maps server errors to Indonesian', () {

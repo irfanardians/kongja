@@ -382,8 +382,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
               )
             : (session.status.trim().toLowerCase() == 'pending'
                   ? tr(
-                      'Waiting for the talent\'s confirmation.',
-                      'Menunggu konfirmasi talent.',
+                      'Not started yet: the hour starts and coins are taken only when the talent answers. Closes by itself if you do not call within 10 minutes.',
+                      'Belum dimulai: waktu 1 jam berjalan dan koin baru dipotong saat talent mengangkat. Tertutup otomatis jika tidak ada panggilan dalam 10 menit.',
                     )
                   : tr(
                       'The call session is ready.',
@@ -410,6 +410,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
           ? tr('Cancelled', 'Dibatalkan')
           : isExpired
           ? tr('Session time is up', 'Waktu sesi habis')
+          // Not answered yet: the hour has not started, nothing is used.
+          : status == 'pending'
+          ? tr('Not started', 'Belum dimulai')
           : tr(
               '${_durationLabel(session.remainingDurationSeconds)} left',
               'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
@@ -472,8 +475,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
               )
             : (session.status.trim().toLowerCase() == 'pending'
                   ? tr(
-                      'Waiting for the talent\'s confirmation.',
-                      'Menunggu konfirmasi talent.',
+                      'Not started yet: the hour starts and coins are taken only when the talent answers. Closes by itself if you do not call within 10 minutes.',
+                      'Belum dimulai: waktu 1 jam berjalan dan koin baru dipotong saat talent mengangkat. Tertutup otomatis jika tidak ada panggilan dalam 10 menit.',
                     )
                   : tr(
                       'The video session is ready.',
@@ -500,6 +503,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
           ? tr('Cancelled', 'Dibatalkan')
           : isExpired
           ? tr('Session time is up', 'Waktu sesi habis')
+          // Not answered yet: the hour has not started, nothing is used.
+          : status == 'pending'
+          ? tr('Not started', 'Belum dimulai')
           : tr(
               '${_durationLabel(session.remainingDurationSeconds)} left',
               'Sisa ${_durationLabel(session.remainingDurationSeconds)}',
@@ -553,19 +559,135 @@ class _MessagesScreenState extends State<MessagesScreen> {
     );
   }
 
+  /// A telephone or video session that ended: shows the latest price and
+  /// the balance, and orders a new session with the same talent.
+  Future<void> _offerNewCallSession(_UserActivity activity) async {
+    final isVideo = activity.type == _UserActivityType.video;
+    final ended = isVideo ? activity.videoSession : activity.telephoneSession;
+    if (ended == null) {
+      return;
+    }
+    final quote = await AppLoadingOverlay.of(context).run(
+      () => ChatReorderQuote.load(
+        roomId: ended.roomId,
+        talentAccountId: ended.counterpartAccountId,
+        service: isVideo ? 'video' : 'voice',
+      ),
+      message: tr('Checking the price...', 'Memeriksa harga...'),
+    );
+    if (!mounted) {
+      return;
+    }
+    final start = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          isVideo
+              ? tr('Video session has ended', 'Sesi video sudah berakhir')
+              : tr('Call session has ended', 'Sesi telepon sudah berakhir'),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isVideo
+                    ? tr(
+                        'The video session with ${activity.name} has ended. Start a new one?',
+                        'Sesi video dengan ${activity.name} sudah berakhir. Mulai sesi baru?',
+                      )
+                    : tr(
+                        'The call session with ${activity.name} has ended. Start a new one?',
+                        'Sesi telepon dengan ${activity.name} sudah berakhir. Mulai sesi baru?',
+                      ),
+              ),
+              const SizedBox(height: 12),
+              ChatReorderPriceBox(quote: quote),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('Cancel', 'Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              quote.price == null || quote.isFree
+                  ? tr('New session', 'Sesi baru')
+                  : tr(
+                      'New session (${quote.price} coins)',
+                      'Sesi baru (${quote.price} koin)',
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (start != true || !mounted) {
+      return;
+    }
+    // Not enough coins: the usual "insufficient coins" dialog.
+    if (quote.notEnoughCoins) {
+      await showNotEnoughCoinsDialog(context);
+      return;
+    }
+    try {
+      final roomId = await AppLoadingOverlay.of(context).run(
+        () async => isVideo
+            ? (await VideoSessionService.createSession(
+                talentAccountId: ended.counterpartAccountId,
+              )).roomId
+            : (await TelephoneSessionService.createOrReuseSession(
+                talentAccountId: ended.counterpartAccountId,
+              )).roomId,
+        message: isVideo
+            ? tr('Creating the video session...', 'Membuat sesi video...')
+            : tr('Creating the call session...', 'Membuat sesi telepon...'),
+      );
+      if (!mounted) {
+        return;
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: RouteSettings(
+            name: isVideo ? '/video-session' : '/phone-session',
+          ),
+          builder: (context) => isVideo
+              ? VideoSessionScreen(
+                  roomId: roomId,
+                  fallbackPeerName: activity.name,
+                  fallbackPeerAvatar: activity.avatar,
+                )
+              : TelephoneSessionScreen(
+                  roomId: roomId,
+                  fallbackPeerName: activity.name,
+                  fallbackPeerAvatar: activity.avatar,
+                ),
+        ),
+      );
+      if (mounted) {
+        unawaited(_loadActivities(forceRefresh: true));
+      }
+    } on NotEnoughCoinsException {
+      if (mounted) {
+        await showNotEnoughCoinsDialog(context);
+      }
+    } on AuthServiceException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
+  }
+
   Future<void> _openActivity(_UserActivity activity) async {
     if (activity.status != 'active' &&
         activity.type != _UserActivityType.message) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr(
-              '${_typeLabel(activity.type)} with ${activity.name} is no longer active.',
-              '${_typeLabel(activity.type)} dengan ${activity.name} sudah tidak aktif.',
-            ),
-          ),
-        ),
-      );
+      await _offerNewCallSession(activity);
       return;
     }
 
@@ -588,15 +710,37 @@ class _MessagesScreenState extends State<MessagesScreen> {
         }
 
         if (activity.status != 'active') {
+          // The latest price, so a change since the last session is visible.
+          final endedRoomId = session.roomId;
+          final quote = await AppLoadingOverlay.of(context).run(
+            () => ChatReorderQuote.load(
+              roomId: endedRoomId,
+              talentAccountId: session!.counterpartAccountId,
+            ),
+            message: tr('Checking the price...', 'Memeriksa harga...'),
+          );
+          if (!mounted) {
+            return;
+          }
           final choice = await showDialog<String>(
             context: context,
             builder: (dialogContext) {
               return AlertDialog(
                 title: Text(tr('Chat has ended', 'Obrolan sudah berakhir')),
-                content: Text(
-                  tr(
-                    'The chat with ${activity.name} has ended. You can read the history, or start a new paid session (coins are held until ${activity.name} opens the chat).',
-                    'Obrolan dengan ${activity.name} sudah berakhir. Anda bisa membaca riwayatnya, atau memulai sesi berbayar baru (koin ditahan sampai ${activity.name} membuka obrolan).',
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr(
+                          'The chat with ${activity.name} has ended. You can read the history, or start a new paid session.',
+                          'Obrolan dengan ${activity.name} sudah berakhir. Anda bisa membaca riwayatnya, atau memulai sesi berbayar baru.',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      ChatReorderPriceBox(quote: quote),
+                    ],
                   ),
                 ),
                 actions: [
@@ -610,7 +754,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
                   ),
                   FilledButton(
                     onPressed: () => Navigator.of(dialogContext).pop('new'),
-                    child: Text(tr('New session', 'Sesi baru')),
+                    child: Text(
+                      quote.price == null || quote.isFree
+                          ? tr('New session', 'Sesi baru')
+                          : tr(
+                              'New session (${quote.price} coins)',
+                              'Sesi baru (${quote.price} koin)',
+                            ),
+                    ),
                   ),
                 ],
               );
@@ -620,11 +771,20 @@ class _MessagesScreenState extends State<MessagesScreen> {
           if (choice == null || !mounted) {
             return;
           }
+          // Not enough coins: the usual "insufficient coins" dialog.
+          if (choice == 'new' && quote.notEnoughCoins) {
+            await showNotEnoughCoinsDialog(context);
+            return;
+          }
 
           if (choice == 'new') {
             try {
               session = await AppLoadingOverlay.of(context).run(
-                () => ChatService.reactivateRoom(session!.roomId),
+                () => ChatService.reactivateRoom(
+                  endedRoomId,
+                  // Refused if the price changed again after this dialog.
+                  expectedCoinAmount: quote.isFree ? null : quote.price,
+                ),
                 message: tr('Ordering the chat...', 'Memesan obrolan...'),
               );
               final refreshedSessions = await ChatService.getChatSessions(
@@ -1145,13 +1305,6 @@ class _MessagesScreenState extends State<MessagesScreen> {
                                           ],
                                         ),
                                       ],
-                                    ),
-                                  ),
-                                  IconButton(
-                                    onPressed: () {},
-                                    icon: const Icon(
-                                      Icons.tune_rounded,
-                                      color: Color(0xFF8C857E),
                                     ),
                                   ),
                                 ],

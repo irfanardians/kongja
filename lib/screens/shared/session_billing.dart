@@ -1,6 +1,10 @@
+import 'coin_text.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/services/api_client.dart';
 import '../../core/services/auth_service.dart';
+import '../../core/services/talent_public_profile_service.dart';
+import '../../core/services/user_wallet_service.dart';
 import '../../core/services/telephone_session_service.dart';
 import '../../core/l10n/app_language.dart';
 
@@ -103,6 +107,16 @@ String sessionStatusLabel(
                 'Tidak dijawab. Pesan lagi untuk menelepon',
               )
             : tr('Missed call', 'Panggilan tak terjawab'),
+      'unused' =>
+        isUser
+            ? tr(
+                'No call within 10 minutes. Order again to call',
+                'Tidak ada panggilan dalam 10 menit. Pesan lagi untuk menelepon',
+              )
+            : tr(
+                'Closed, the user did not call',
+                'Ditutup, pengguna tidak menelepon',
+              ),
       _ => tr('Session cancelled', 'Sesi dibatalkan'),
     };
   }
@@ -407,17 +421,52 @@ Future<bool> confirmExtendSession(
   required int price,
   required int minutes,
 }) async {
+  // The fresh balance, so the user sees what is left before asking. The
+  // server checks it again on the request and when the talent accepts.
+  int? balance;
+  if (price > 0) {
+    try {
+      balance = await UserWalletService.getAvailableCoinBalance(
+        forceRefresh: true,
+      );
+    } catch (_) {
+      balance = null;
+    }
+    if (!context.mounted) {
+      return false;
+    }
+    if (balance != null && balance < price) {
+      await showNotEnoughCoinsDialog(context);
+      return false;
+    }
+  }
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(tr('Add $minutes minutes?', 'Tambah $minutes menit?')),
-      content: Text(
-        tr(
-          'The talent is asked to accept $minutes more minutes for $price coins, added to the time left. Coins are held only when the talent accepts.',
-          'Talent akan diminta menyetujui tambahan $minutes menit seharga '
-              '$price koin, ditambahkan ke sisa waktu. Koin baru ditahan saat '
-              'talent menyetujui.',
-        ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr(
+              'The talent is asked to accept $minutes more minutes for $price coins, added to the time left. Coins are held only when the talent accepts.',
+              'Talent akan diminta menyetujui tambahan $minutes menit seharga '
+                  '$price koin, ditambahkan ke sisa waktu. Koin baru ditahan saat '
+                  'talent menyetujui.',
+            ),
+          ),
+          if (balance != null) ...[
+            const SizedBox(height: 12),
+            CoinText(
+              tr(
+                'Your balance: 🪙 $balance coins (🪙 ${balance - price} after adding)',
+                'Saldo kamu: 🪙 $balance koin (🪙 ${balance - price} setelah ditambah)',
+              ),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ],
+        ],
       ),
       actions: [
         TextButton(
@@ -755,4 +804,198 @@ Future<bool?> askAcceptExtension(
       ],
     ),
   );
+}
+
+/// What a new chat session with a talent costs now, what the last one cost,
+/// and the user's balance, read fresh so a price change is visible.
+class ChatReorderQuote {
+  const ChatReorderQuote({
+    required this.price,
+    required this.previousPrice,
+    required this.balance,
+    required this.isFree,
+    this.service = 'chat',
+  });
+
+  /// chat, voice or video.
+  final String service;
+
+  /// Current price per 1-hour session; null when it could not be read.
+  final int? price;
+
+  /// What the ended session cost; null for a free or unknown one.
+  final int? previousPrice;
+  final int? balance;
+  final bool isFree;
+
+  bool get priceChanged =>
+      price != null &&
+      previousPrice != null &&
+      previousPrice! > 0 &&
+      price != previousPrice;
+
+  bool get notEnoughCoins =>
+      !isFree && price != null && balance != null && balance! < price!;
+
+  static Future<ChatReorderQuote> load({
+    required String roomId,
+    required String talentAccountId,
+    String service = 'chat',
+  }) async {
+    Future<T?> safe<T>(Future<T> Function() read) async {
+      try {
+        return await read();
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final results = await Future.wait<Object?>([
+      safe(
+        () => TalentPublicProfileService.getTalentProfile(
+          talentAccountId,
+          forceRefresh: true,
+        ),
+      ),
+      safe<Object?>(
+        () => ApiClient.getJson(
+          '/meet-requests/$roomId',
+          useCache: false,
+          forceRefresh: true,
+        ),
+      ),
+      safe(() => UserWalletService.getAvailableCoinBalance(forceRefresh: true)),
+    ]);
+    final profile = results[0] as TalentPublicProfileData?;
+    final room = results[1] is Map ? (results[1] as Map)['data'] : null;
+    final billing = room is Map ? room['billing'] : null;
+    final paid = billing is Map ? billing['coin_amount'] : null;
+    final isFree = UserWalletService.isFreeCoinMode;
+    final listed = profile?.servicePrices[service];
+    return ChatReorderQuote(
+      service: service,
+      price: isFree ? 0 : (listed != null && listed > 0 ? listed : null),
+      previousPrice: paid is num && paid > 0 ? paid.toInt() : null,
+      balance: results[2] as int?,
+      isFree: isFree,
+    );
+  }
+}
+
+/// The price block of a "new session" dialog: current price per session,
+/// the old price when it changed, and the balance.
+class ChatReorderPriceBox extends StatelessWidget {
+  const ChatReorderPriceBox({super.key, required this.quote});
+
+  final ChatReorderQuote quote;
+
+  @override
+  Widget build(BuildContext context) {
+    final price = quote.price;
+    Widget row(String label, String value, {Color? color, bool bold = false}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(color: Color(0xFF6B5E55)),
+                ),
+              ),
+              CoinText(
+                value,
+                style: TextStyle(
+                  color: color ?? const Color(0xFF2F2A26),
+                  fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7EE),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFF0E2D0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          row(
+            tr('Price per session (1 hour)', 'Biaya per sesi (1 jam)'),
+            price == null
+                ? tr('Unavailable', 'Tidak tersedia')
+                : quote.isFree
+                ? tr('Free (test mode)', 'Gratis (mode uji)')
+                : tr('🪙 $price coins', '🪙 $price koin'),
+            bold: true,
+          ),
+          if (quote.priceChanged)
+            row(
+              tr('Previous session', 'Sesi sebelumnya'),
+              tr(
+                '🪙 ${quote.previousPrice} coins',
+                '🪙 ${quote.previousPrice} koin',
+              ),
+              color: const Color(0xFF8D8781),
+            ),
+          if (quote.balance != null && !quote.isFree)
+            row(
+              tr('Your balance', 'Saldo kamu'),
+              tr('🪙 ${quote.balance} coins', '🪙 ${quote.balance} koin'),
+              color: quote.notEnoughCoins ? const Color(0xFFD54343) : null,
+            ),
+          if (quote.priceChanged) ...[
+            const SizedBox(height: 6),
+            Text(
+              price! > quote.previousPrice!
+                  ? tr(
+                      'The talent raised the price since your last session.',
+                      'Talent menaikkan harga sejak sesi terakhirmu.',
+                    )
+                  : tr(
+                      'The talent lowered the price since your last session.',
+                      'Talent menurunkan harga sejak sesi terakhirmu.',
+                    ),
+              style: const TextStyle(
+                color: Color(0xFFB7791F),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          if (quote.notEnoughCoins) ...[
+            const SizedBox(height: 6),
+            Text(
+              tr(
+                'Not enough coins. Top up first.',
+                'Koin tidak cukup. Isi ulang dulu.',
+              ),
+              style: const TextStyle(
+                color: Color(0xFFD54343),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Text(
+            quote.service == 'chat'
+                ? tr(
+                    'Coins are held now and come back if the talent does not open the chat within 10 minutes.',
+                    'Koin ditahan sekarang dan kembali jika talent tidak membuka obrolan dalam 10 menit.',
+                  )
+                : tr(
+                    'Coins are only taken when the talent answers the first call; the hour starts then.',
+                    'Koin baru dipotong saat talent mengangkat panggilan pertama; waktu 1 jam mulai saat itu.',
+                  ),
+            style: const TextStyle(color: Color(0xFF8D8781), fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
 }

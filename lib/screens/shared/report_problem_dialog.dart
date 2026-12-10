@@ -1,3 +1,4 @@
+import 'coin_text.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/services/auth_service.dart';
@@ -115,7 +116,7 @@ class _ReportProblemDialogState extends State<ReportProblemDialog> {
                   : null,
             ),
             const SizedBox(height: 8),
-            Text(
+            CoinText(
               tr(
                 '${widget.request.coinsLabel} stay held until the admin decides. The reason and explanation are not shown to the talent. A report cannot be withdrawn.',
                 '${widget.request.coinsLabel} tetap ditahan sampai admin memutuskan. Alasan dan penjelasan tidak ditampilkan ke talent. Laporan tidak bisa ditarik kembali.',

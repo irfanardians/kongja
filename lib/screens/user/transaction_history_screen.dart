@@ -1,3 +1,4 @@
+import '../shared/coin_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -379,7 +380,7 @@ class _Header extends StatelessWidget {
                         style: TextStyle(color: Colors.white70, fontSize: 12),
                       ),
                       const SizedBox(height: 4),
-                      Text(
+                      CoinText(
                         history?.availableCoins == null
                             ? '🪙 -'
                             : '🪙 ${formatCoins(history!.availableCoins!)}',
@@ -390,7 +391,7 @@ class _Header extends StatelessWidget {
                         ),
                       ),
                       if (held > 0)
-                        Text(
+                        CoinText(
                           tr(
                             '🪙 ${formatCoins(held)} on hold',
                             '🪙 ${formatCoins(held)} sedang ditahan',
@@ -466,7 +467,7 @@ class _Header extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text(
+          CoinText(
             value == null ? '🪙 -' : '🪙 ${formatCoins(value)}',
             style: const TextStyle(
               color: Colors.white,
@@ -622,7 +623,7 @@ class _TransactionTile extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(
+                    CoinText(
                       '${item.isCredit ? '+' : '-'}🪙 ${formatCoins(item.coinAmount)}',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
@@ -706,7 +707,7 @@ class TransactionDetailView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        Text(
+        CoinText(
           '${item.isCredit ? '+' : '-'}🪙 ${formatCoins(item.coinAmount)}',
           textAlign: TextAlign.center,
           style: TextStyle(
@@ -970,7 +971,7 @@ class _DetailCard extends StatelessWidget {
                               );
                             }
                           : null,
-                      child: Text(
+                      child: CoinText(
                         rows[i].$2,
                         textAlign: TextAlign.end,
                         style: const TextStyle(

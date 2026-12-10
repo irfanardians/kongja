@@ -1,3 +1,5 @@
+import '../shared/tier_style.dart';
+import '../shared/coin_text.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/services/talent_analytics_service.dart';
@@ -67,12 +69,12 @@ class TalentCoinsCard extends StatelessWidget {
             style: TextStyle(color: _mutedText, fontSize: 13),
           ),
           const SizedBox(height: 2),
-          Text(
+          CoinText(
             '🪙 ${formatCoins(coins.personalBalance)}',
             key: const ValueKey('talent-personal-coins'),
             style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
           ),
-          Text(
+          CoinText(
             coins.pendingWithdraw > 0
                 ? tr(
                     'Yours · 🪙 ${formatCoins(coins.pendingWithdraw)} being withdrawn',
@@ -100,7 +102,7 @@ class TalentCoinsCard extends StatelessWidget {
                     style: const TextStyle(color: _mutedText, fontSize: 13),
                   ),
                 ),
-                Text(
+                CoinText(
                   '🪙 ${formatCoins(coins.agencyLast30Days)}',
                   key: const ValueKey('talent-agency-coins'),
                   style: const TextStyle(fontWeight: FontWeight.w700),
@@ -204,7 +206,7 @@ class _TalentEarningsChartState extends State<TalentEarningsChart> {
             style: const TextStyle(color: _mutedText, fontSize: 13),
           ),
           const SizedBox(height: 2),
-          Text(
+          CoinText(
             '🪙 ${formatCoins(selected?.coins ?? total)}',
             style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
           ),
@@ -467,14 +469,6 @@ const _tierNames = {
   'diamond': 'Diamond',
 };
 
-const _tierColors = {
-  'bronze': Color(0xFFB87333),
-  'silver': Color(0xFF8A94A6),
-  'gold': Color(0xFFC9A227),
-  'platinum': Color(0xFF5B8DA8),
-  'diamond': Color(0xFF6C63FF),
-};
-
 String tierName(String level) =>
     _tierNames[level.toLowerCase()] ??
     (level.isEmpty ? 'Bronze' : level[0].toUpperCase() + level.substring(1));
@@ -569,7 +563,7 @@ class _TierBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _tierColors[level] ?? _tierColors['bronze']!;
+    final color = TierStyle.of(level).accent;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -579,7 +573,7 @@ class _TierBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.workspace_premium_rounded, size: 16, color: color),
+          TierLogo(level: level, size: 20),
           const SizedBox(width: 4),
           Text(
             tr('Tier ${tierName(level)}', 'Tingkat ${tierName(level)}'),
@@ -607,7 +601,7 @@ class _TierRequirementTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final level = requirement.level.toLowerCase();
-    final color = _tierColors[level] ?? _barColor;
+    final color = TierStyle.of(level).accent;
     final String status;
     final IconData statusIcon;
     final Color statusColor;
@@ -669,7 +663,7 @@ class _TierRequirementTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFBF6),
+        color: TierStyle.of(level).tint,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
@@ -678,14 +672,15 @@ class _TierRequirementTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.workspace_premium_rounded, color: color, size: 20),
-              const SizedBox(width: 6),
+              TierLogo(level: level, size: 32),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   tierName(level),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
+                    color: color,
                   ),
                 ),
               ),

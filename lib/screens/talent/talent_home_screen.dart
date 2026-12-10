@@ -8,6 +8,10 @@
 //
 // Komponen reusable dibuat di folder components terpisah.
 
+import '../../core/services/chat_service.dart';
+import 'dart:async';
+import '../shared/tier_style.dart';
+import '../shared/coin_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -69,6 +73,55 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
     }
     _loadTalentProfile();
     _loadBookings();
+    _loadTierAnalytics();
+    // An admin moved the talent to another tier: show it at once.
+    _activitySub = ChatService.realtime.notificationActivityStream.listen((
+      activity,
+    ) {
+      if (activity['type']?.toString() == 'talent_level_changed') {
+        _loadTalentProfile(forceRefresh: true);
+        _loadTierAnalytics();
+      }
+    });
+  }
+
+  StreamSubscription<Map<String, dynamic>>? _activitySub;
+
+  /// Tier rules, 30-day coins and rating from the server.
+  TalentAnalytics? _tierAnalytics;
+
+  Future<void> _loadTierAnalytics() async {
+    try {
+      final analytics = await TalentAnalyticsService.load();
+      if (mounted) {
+        setState(() => _tierAnalytics = analytics);
+      }
+    } catch (_) {
+      // Keep the last numbers; a refresh tries again.
+    }
+  }
+
+  /// Coins received in the last 30 days, the number the tier rules use.
+  int get _coinsLast30Days =>
+      _tierAnalytics?.coinsLast30Days ?? monthlyEarnings;
+
+  String get _ratingLabel {
+    final analytics = _tierAnalytics;
+    final rating = analytics?.rating ?? currentRating;
+    final count = analytics?.reviewCount;
+    if (rating <= 0 || count == 0) {
+      return tr('No reviews yet', 'Belum ada ulasan');
+    }
+    final value = '⭐ ${rating.toStringAsFixed(1)}';
+    return count == null
+        ? value
+        : tr('$value ($count reviews)', '$value ($count ulasan)');
+  }
+
+  @override
+  void dispose() {
+    _activitySub?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadBookings() async {
@@ -169,6 +222,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
   }
 
   Future<void> _refreshHomeData() async {
+    unawaited(_loadTierAnalytics());
     await _loadBookings();
     try {
       final profile = await TalentProfileService.refreshRelatedData();
@@ -188,79 +242,34 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
   final List<Map<String, dynamic>> tiers = [
     {
       'name': 'Bronze',
-      'minCoins': 0,
-      'maxCoins': 4999,
-      'minRating': null,
-      'color': Colors.amber,
-      'bgGradient': [Color(0xFFF59E42), Color(0xFFB45309)],
-      'badge': '🥉',
+      'color': TierStyle.bronze.accent,
+      'bgGradient': TierStyle.bronze.gradient,
     },
     {
       'name': 'Silver',
-      'minCoins': 5000,
-      'maxCoins': 9999,
-      'minRating': null,
-      'color': Colors.grey,
-      'bgGradient': [Color(0xFFD1D5DB), Color(0xFF6B7280)],
-      'badge': '🥈',
+      'color': TierStyle.silver.accent,
+      'bgGradient': TierStyle.silver.gradient,
     },
     {
       'name': 'Gold',
-      'minCoins': 10000,
-      'maxCoins': 19999,
-      'minRating': null,
-      'color': Colors.yellow,
-      'bgGradient': [Color(0xFFFDE68A), Color(0xFFD97706)],
-      'badge': '🥇',
+      'color': TierStyle.gold.accent,
+      'bgGradient': TierStyle.gold.gradient,
     },
     {
       'name': 'Platinum',
-      'minCoins': 20000,
-      'maxCoins': 34999,
-      'minRating': 4.7,
-      'color': Colors.cyan,
-      'bgGradient': [Color(0xFF67E8F9), Color(0xFF0891B2)],
-      'badge': '💎',
+      'color': TierStyle.platinum.accent,
+      'bgGradient': TierStyle.platinum.gradient,
     },
     {
       'name': 'Diamond',
-      'minCoins': 35000,
-      'maxCoins': null,
-      'minRating': 4.7,
-      'color': Colors.purple,
-      'bgGradient': [Color(0xFFA78BFA), Color(0xFF6366F1)],
-      'badge': '👑',
+      'color': TierStyle.diamond.accent,
+      'bgGradient': TierStyle.diamond.gradient,
     },
   ];
 
-  Map<String, dynamic> getCurrentTier() {
-    final backendTier = _findTierByLevel(_backendLevel);
-    if (backendTier != null) {
-      return backendTier;
-    }
-
-    Map<String, dynamic> eligibleTier = tiers[0];
-    for (final tier in tiers) {
-      final meetsCoins =
-          monthlyEarnings >= tier['minCoins'] &&
-          (tier['maxCoins'] == null || monthlyEarnings <= tier['maxCoins']);
-      if (meetsCoins) {
-        if (tier['minRating'] != null) {
-          if (currentRating >= tier['minRating']) {
-            eligibleTier = tier;
-          } else {
-            final goldTier = tiers[2];
-            if (monthlyEarnings >= goldTier['minCoins'])
-              eligibleTier = goldTier;
-            break;
-          }
-        } else {
-          eligibleTier = tier;
-        }
-      }
-    }
-    return eligibleTier;
-  }
+  /// The tier the server gave the talent; Bronze until it is known.
+  Map<String, dynamic> getCurrentTier() =>
+      _findTierByLevel(_backendLevel) ?? tiers.first;
 
   Map<String, dynamic>? _findTierByLevel(String level) {
     final normalized = level.trim().toLowerCase();
@@ -279,24 +288,6 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
     }
 
     return null;
-  }
-
-  Map<String, dynamic>? getNextTier(Map<String, dynamic> currentTier) {
-    final idx = tiers.indexOf(currentTier);
-    if (idx == tiers.length - 1) return null;
-    return tiers[idx + 1];
-  }
-
-  double getProgress(
-    Map<String, dynamic> currentTier,
-    Map<String, dynamic>? nextTier,
-  ) {
-    if (nextTier == null) return 100;
-    final currentMin = currentTier['minCoins'];
-    final nextMin = nextTier['minCoins'];
-    final range = nextMin - currentMin;
-    final progress = ((monthlyEarnings - currentMin) / range) * 100;
-    return progress.clamp(0, 100);
   }
 
   String _formatCoinAmount(int amount) {
@@ -390,10 +381,9 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
       builder: (context) => _TalentAchievementsSheet(
         tiers: tiers,
         currentTier: getCurrentTier(),
-        nextTier: getNextTier(getCurrentTier()),
-        progress: getProgress(getCurrentTier(), getNextTier(getCurrentTier())),
-        currentRating: currentRating,
-        monthlyEarnings: monthlyEarnings,
+        analytics: _tierAnalytics,
+        coinsLast30Days: _coinsLast30Days,
+        ratingLabel: _ratingLabel,
       ),
     );
   }
@@ -401,8 +391,6 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final currentTier = getCurrentTier();
-    final nextTier = getNextTier(currentTier);
-    final progress = getProgress(currentTier, nextTier);
     final headerTopPadding = MediaQuery.paddingOf(context).top + 20;
 
     return ValueListenableBuilder<List<DemoMeetRequest>>(
@@ -776,14 +764,17 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                tr('This Month', 'Bulan Ini'),
+                                                tr(
+                                                  'Monthly earnings',
+                                                  'Pendapatan bulanan',
+                                                ),
                                                 style: TextStyle(
                                                   color: Colors.white70,
                                                   fontSize: 12,
                                                 ),
                                               ),
-                                              Text(
-                                                '🪙 ${monthlyEarnings.toString()}',
+                                              CoinText(
+                                                '🪙 ${_formatCoinAmount(_coinsLast30Days)}',
                                                 style: const TextStyle(
                                                   color: Colors.white,
                                                   fontWeight: FontWeight.bold,
@@ -818,7 +809,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                                 ),
                                               ),
                                               Text(
-                                                '⭐ $currentRating',
+                                                _ratingLabel,
                                                 style: const TextStyle(
                                                   color: Colors.white,
                                                   fontWeight: FontWeight.bold,
@@ -831,110 +822,17 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                       ),
                                     ],
                                   ),
-                                  if (nextTier != null) ...[
-                                    const SizedBox(height: 16),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text(
-                                          tr(
-                                            'Progress to ${nextTier['name']}',
-                                            'Progres ke ${nextTier['name']}',
-                                          ),
-                                          style: const TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                        Text(
-                                          '${progress.toStringAsFixed(0)}%',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ],
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    tr(
+                                      'Last 30 days. See the requirements for the next tier below.',
+                                      '30 hari terakhir. Syarat tingkat berikutnya ada di bawah.',
                                     ),
-                                    const SizedBox(height: 4),
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: LinearProgressIndicator(
-                                        value: progress / 100,
-                                        minHeight: 8,
-                                        backgroundColor: Colors.white30,
-                                        valueColor:
-                                            AlwaysStoppedAnimation<Color>(
-                                              Colors.white,
-                                            ),
-                                      ),
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 11,
                                     ),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text(
-                                          '🪙 $monthlyEarnings',
-                                          style: const TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                        Text(
-                                          '🪙 ${nextTier['minCoins']}',
-                                          style: const TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    if (nextTier['minRating'] != null &&
-                                        currentRating < nextTier['minRating'])
-                                      Container(
-                                        margin: const EdgeInsets.only(top: 8),
-                                        padding: const EdgeInsets.all(8),
-                                        decoration: BoxDecoration(
-                                          color: Colors.red.withOpacity(0.3),
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          tr(
-                                            '⚠️ You need a minimum rating of ${nextTier['minRating']} to unlock ${nextTier['name']} tier. Current rating: $currentRating',
-                                            '⚠️ Kamu butuh penilaian minimal ${nextTier['minRating']} untuk membuka tingkat ${nextTier['name']}. Penilaian sekarang: $currentRating',
-                                          ),
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ),
-                                  ] else ...[
-                                    const SizedBox(height: 16),
-                                    Container(
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withOpacity(0.2),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          tr(
-                                            '🎉 Congratulations! You\'ve reached the highest tier!',
-                                            '🎉 Selamat! Kamu sudah di tingkat tertinggi!',
-                                          ),
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 ],
                               ),
                             ),
@@ -959,12 +857,12 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                       padding: const EdgeInsets.all(12),
                                       decoration: BoxDecoration(
                                         color: isCurrent
-                                            ? Colors.amber[50]
+                                            ? TierStyle.of(tier['name']).tint
                                             : Colors.transparent,
                                         border: isCurrent
                                             ? Border(
                                                 left: BorderSide(
-                                                  color: Colors.amber,
+                                                  color: tier['color'],
                                                   width: 4,
                                                 ),
                                               )
@@ -977,73 +875,64 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                             size: 44,
                                           ),
                                           const SizedBox(width: 10),
-                                          Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  Text(
-                                                    tier['name'],
-                                                    style: TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color: tier['color'],
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Text(
+                                                      tier['name'],
+                                                      style: TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        color: tier['color'],
+                                                      ),
                                                     ),
-                                                  ),
-                                                  if (isCurrent)
-                                                    Container(
-                                                      margin:
-                                                          const EdgeInsets.only(
-                                                            left: 8,
-                                                          ),
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 6,
-                                                            vertical: 2,
-                                                          ),
-                                                      decoration: BoxDecoration(
-                                                        color: Colors.amber,
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              8,
+                                                    if (isCurrent)
+                                                      Container(
+                                                        margin:
+                                                            const EdgeInsets.only(
+                                                              left: 8,
                                                             ),
-                                                      ),
-                                                      child: Text(
-                                                        tr(
-                                                          'CURRENT',
-                                                          'SAAT INI',
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 6,
+                                                              vertical: 2,
+                                                            ),
+                                                        decoration: BoxDecoration(
+                                                          color: tier['color'],
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                8,
+                                                              ),
                                                         ),
-                                                        style: TextStyle(
-                                                          color: Colors.white,
-                                                          fontSize: 10,
+                                                        child: Text(
+                                                          tr(
+                                                            'CURRENT',
+                                                            'SAAT INI',
+                                                          ),
+                                                          style: TextStyle(
+                                                            color: Colors.white,
+                                                            fontSize: 10,
+                                                          ),
                                                         ),
                                                       ),
-                                                    ),
-                                                ],
-                                              ),
-                                              Text(
-                                                tr(
-                                                  '💰 Earn: 🪙 ${tier['minCoins']}${tier['maxCoins'] != null ? ' - ${tier['maxCoins']}' : '+'} / month',
-                                                  '💰 Dapat: 🪙 ${tier['minCoins']}${tier['maxCoins'] != null ? ' - ${tier['maxCoins']}' : '+'} / bulan',
+                                                  ],
                                                 ),
-                                                style: const TextStyle(
-                                                  fontSize: 12,
-                                                  color: Colors.black54,
+                                                const SizedBox(height: 2),
+                                                _TierConditionLines(
+                                                  isLowest: tier == tiers.first,
+                                                  loaded:
+                                                      _tierAnalytics != null,
+                                                  requirement: _tierAnalytics
+                                                      ?.requirementFor(
+                                                        tier['name'],
+                                                      ),
                                                 ),
-                                              ),
-                                              if (tier['minRating'] != null)
-                                                Text(
-                                                  tr(
-                                                    '⭐ Rating: Minimum ${tier['minRating']}',
-                                                    '⭐ Penilaian: Minimal ${tier['minRating']}',
-                                                  ),
-                                                  style: const TextStyle(
-                                                    fontSize: 12,
-                                                    color: Colors.black54,
-                                                  ),
-                                                ),
-                                            ],
+                                              ],
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -1069,10 +958,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                 padding: const EdgeInsets.all(16),
                                 child: Column(
                                   children: [
-                                    Icon(
-                                      Icons.monetization_on,
-                                      color: Colors.green,
-                                    ),
+                                    CoinIcon(size: 26),
                                     SizedBox(height: 8),
                                     Text(
                                       tr(
@@ -1084,7 +970,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                         color: Colors.black54,
                                       ),
                                     ),
-                                    Text(
+                                    CoinText(
                                       '🪙 ${_formatCoinAmount(todayEarnings)}',
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
@@ -1208,14 +1094,11 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                                  Icon(
-                                    Icons.monetization_on,
-                                    color: Colors.white,
-                                  ),
+                                  CoinIcon(size: 26),
                                 ],
                               ),
                               SizedBox(height: 8),
-                              Text(
+                              CoinText(
                                 tr(
                                   '🪙 ${_formatCoinAmount(weeklyEarnings)} Coins',
                                   '🪙 ${_formatCoinAmount(weeklyEarnings)} Koin',
@@ -1506,7 +1389,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                 ),
                 _scheduleTag(
                   Icons.monetization_on_outlined,
-                  request.coinsLabel,
+                  request.coinsAmountLabel,
                 ),
               ],
             ),
@@ -1603,7 +1486,9 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: const Color(0xFFB45309)),
+          icon == Icons.monetization_on_outlined
+              ? const CoinIcon(size: 15)
+              : Icon(icon, size: 14, color: const Color(0xFFB45309)),
           const SizedBox(width: 6),
           Text(
             label,
@@ -1650,7 +1535,7 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(tr('Cancel this booking?', 'Batalkan pemesanan ini?')),
-        content: Text(
+        content: CoinText(
           tr(
             '${request.userName} • ${request.dateLabel}\n\n${request.coinsLabel} will be returned to the user. You will be asked for a reason next.',
             '${request.userName} • ${request.dateLabel}\n\n${request.coinsLabel} akan dikembalikan ke pengguna. Setelah ini kamu akan diminta alasannya.',
@@ -1690,7 +1575,7 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(tr('Finish the meetup?', 'Selesaikan pertemuan?')),
-        content: Text(
+        content: CoinText(
           tr(
             '${request.coinsLabel} will go to your balance. Do this together with the user after the meetup is really over.',
             '${request.coinsLabel} akan masuk ke saldo kamu. Lakukan bersama '
@@ -1988,7 +1873,10 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
                 Icons.auto_awesome_rounded,
                 eventTypeLabel(request.eventType),
               ),
-              _pillTag(Icons.monetization_on_outlined, request.coinsLabel),
+              _pillTag(
+                Icons.monetization_on_outlined,
+                request.coinsAmountLabel,
+              ),
             ],
           ),
           if (request.status == DemoMeetRequestStatus.pending) ...[
@@ -2121,7 +2009,9 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: const Color(0xFFB45309)),
+          icon == Icons.monetization_on_outlined
+              ? const CoinIcon(size: 15)
+              : Icon(icon, size: 14, color: const Color(0xFFB45309)),
           const SizedBox(width: 6),
           Text(
             label,
@@ -2834,18 +2724,16 @@ class _TalentAchievementsSheet extends StatelessWidget {
   const _TalentAchievementsSheet({
     required this.tiers,
     required this.currentTier,
-    required this.nextTier,
-    required this.progress,
-    required this.currentRating,
-    required this.monthlyEarnings,
+    required this.analytics,
+    required this.coinsLast30Days,
+    required this.ratingLabel,
   });
 
   final List<Map<String, dynamic>> tiers;
   final Map<String, dynamic> currentTier;
-  final Map<String, dynamic>? nextTier;
-  final double progress;
-  final double currentRating;
-  final int monthlyEarnings;
+  final TalentAnalytics? analytics;
+  final int coinsLast30Days;
+  final String ratingLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -2871,10 +2759,7 @@ class _TalentAchievementsSheet extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Text(
-                      currentTier['badge'],
-                      style: const TextStyle(fontSize: 34),
-                    ),
+                    TierLogo(level: currentTier['name'], size: 52),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -2898,10 +2783,10 @@ class _TalentAchievementsSheet extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 16),
-                Text(
+                CoinText(
                   tr(
-                    'Monthly Earnings: 🪙 $monthlyEarnings',
-                    'Pendapatan Bulanan: 🪙 $monthlyEarnings',
+                    'Monthly earnings: 🪙 $coinsLast30Days (last 30 days)',
+                    'Pendapatan bulanan: 🪙 $coinsLast30Days (30 hari terakhir)',
                   ),
                   style: const TextStyle(
                     color: Colors.white,
@@ -2910,46 +2795,12 @@ class _TalentAchievementsSheet extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  tr('Rating: ⭐ $currentRating', 'Penilaian: ⭐ $currentRating'),
+                  tr('Rating: $ratingLabel', 'Penilaian: $ratingLabel'),
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (nextTier != null) ...[
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        tr(
-                          'Progress to ${nextTier!['name']}',
-                          'Progres ke ${nextTier!['name']}',
-                        ),
-                        style: const TextStyle(color: Colors.white70),
-                      ),
-                      Text(
-                        '${progress.toStringAsFixed(0)}%',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      minHeight: 10,
-                      value: progress / 100,
-                      backgroundColor: Colors.white24,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
@@ -2965,17 +2816,19 @@ class _TalentAchievementsSheet extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: isCurrent ? const Color(0xFFFFF7E8) : Colors.white,
+                color: isCurrent
+                    ? TierStyle.of(tier['name']).tint
+                    : Colors.white,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: isCurrent
-                      ? const Color(0xFFE0A100)
+                      ? TierStyle.of(tier['name']).accent
                       : const Color(0xFFF0E7DD),
                 ),
               ),
               child: Row(
                 children: [
-                  Text(tier['badge'], style: const TextStyle(fontSize: 28)),
+                  TierLogo(level: tier['name'], size: 44),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -2989,21 +2842,11 @@ class _TalentAchievementsSheet extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          tr(
-                            'Earn 🪙 ${tier['minCoins']}${tier['maxCoins'] != null ? ' - ${tier['maxCoins']}' : '+'} per month',
-                            'Dapat 🪙 ${tier['minCoins']}${tier['maxCoins'] != null ? ' - ${tier['maxCoins']}' : '+'} per bulan',
-                          ),
-                          style: const TextStyle(color: Colors.black54),
+                        _TierConditionLines(
+                          isLowest: tier == tiers.first,
+                          loaded: analytics != null,
+                          requirement: analytics?.requirementFor(tier['name']),
                         ),
-                        if (tier['minRating'] != null)
-                          Text(
-                            tr(
-                              'Requires minimum ⭐ ${tier['minRating']}',
-                              'Butuh minimal ⭐ ${tier['minRating']}',
-                            ),
-                            style: const TextStyle(color: Colors.black54),
-                          ),
                       ],
                     ),
                   ),
@@ -3014,7 +2857,7 @@ class _TalentAchievementsSheet extends StatelessWidget {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE0A100),
+                        color: TierStyle.of(tier['name']).accent,
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
@@ -3243,4 +3086,97 @@ Widget _mapsLinkTile(BuildContext context, String url) {
       ],
     ),
   );
+}
+
+/// What a tier asks for, as set by the admin: each condition with the
+/// talent's current number. The lowest tier needs nothing.
+class _TierConditionLines extends StatelessWidget {
+  const _TierConditionLines({
+    required this.isLowest,
+    required this.loaded,
+    required this.requirement,
+  });
+
+  final bool isLowest;
+  final bool loaded;
+  final TierRequirement? requirement;
+
+  static const _style = TextStyle(fontSize: 12, color: Colors.black54);
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLowest) {
+      return Text(tr('Starting tier', 'Tingkat awal'), style: _style);
+    }
+    final requirement = this.requirement;
+    if (!loaded) {
+      return Text(
+        tr('Loading requirements...', 'Memuat syarat...'),
+        style: _style,
+      );
+    }
+    if (requirement == null || !requirement.decided) {
+      return Text(
+        tr('Requirements coming soon', 'Syarat segera diumumkan'),
+        style: _style,
+      );
+    }
+    final conditions = requirement.conditions;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (conditions.length > 1)
+          Text(
+            requirement.matchAll
+                ? tr('All of these:', 'Semua syarat ini:')
+                : tr('Any one of these:', 'Cukup salah satu:'),
+            style: _style.copyWith(fontWeight: FontWeight.w600),
+          ),
+        for (final condition in conditions)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(
+                    condition.met
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 14,
+                    color: condition.met
+                        ? const Color(0xFF2BAE66)
+                        : Colors.black38,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    '${condition.label} '
+                    '(${_number(condition.current)}/${_number(condition.target)})',
+                    style: _style,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (requirement.reached)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              tr('Reached', 'Sudah dicapai'),
+              style: _style.copyWith(
+                color: const Color(0xFF2BAE66),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  static String _number(num value) => value == value.roundToDouble()
+      ? value.toInt().toString()
+      : value.toStringAsFixed(1);
 }

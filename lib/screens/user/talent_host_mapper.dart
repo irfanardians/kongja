@@ -42,7 +42,7 @@ DemoUserHost mapTalentToHost(Map<String, dynamic> talent, int index) {
     id: accountId.hashCode == 0 ? index + 1 : accountId.hashCode,
     accountId: accountId,
     name: stageName,
-    age: 0,
+    age: _intValue(talent['age']),
     city: city,
     countryCode: countryCodeFor(code: talent['country_code'], country: country),
     description: description,
@@ -64,6 +64,7 @@ DemoUserHost mapTalentToHost(Map<String, dynamic> talent, int index) {
     languages: languages,
     specialties: specialties,
     servicePrices: _resolveServicePrices(talent['tier_pricing']),
+    gender: _stringValue(talent['gender']),
   );
 }
 

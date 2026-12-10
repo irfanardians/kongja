@@ -62,6 +62,7 @@ class DemoUserHost {
     this.languages = const [],
     this.specialties = const [],
     this.servicePrices = const {},
+    this.gender = '',
   });
 
   final int id;
@@ -81,6 +82,9 @@ class DemoUserHost {
   final String location;
   final String biography;
   final String accountId;
+
+  /// `Male`, `Female`, `Other` or empty (not filled in).
+  final String gender;
   final List<String> languages;
   final List<String> specialties;
   final Map<String, int> servicePrices;
@@ -106,6 +110,7 @@ class DemoUserHost {
     languages: languages,
     specialties: specialties,
     servicePrices: servicePrices,
+    gender: gender,
   );
 }
 
@@ -519,6 +524,12 @@ class UserHostCard extends StatelessWidget {
                         bottom: 8,
                         child: UserFlagBadge(countryCode: host.countryCode),
                       ),
+                      if (UserGenderBadge.hasIcon(host.gender))
+                        Positioned(
+                          left: 8,
+                          bottom: 8,
+                          child: UserGenderBadge(gender: host.gender),
+                        ),
                     ],
                   ),
                 ),
@@ -561,35 +572,50 @@ class UserHostCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            host.description,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 14, color: Color(0xFF8A633D)),
-          ),
-          const SizedBox(height: 2),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.monetization_on,
-                size: 16,
-                color: Color(0xFFF1B62D),
-              ),
-              const SizedBox(width: 2),
-              Text(
-                tr('${host.pricePerMin} / Hour', '${host.pricePerMin} / Jam'),
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFFF1B62D),
-                ),
-              ),
-            ],
-          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Round badge with a male or female symbol, matching [UserFlagBadge].
+class UserGenderBadge extends StatelessWidget {
+  const UserGenderBadge({super.key, required this.gender, this.size = 42});
+
+  final String gender;
+  final double size;
+
+  static bool _isMale(String gender) => gender.trim().toLowerCase() == 'male';
+  static bool _isFemale(String gender) =>
+      gender.trim().toLowerCase() == 'female';
+
+  /// Only male and female get a symbol; other or empty shows nothing.
+  static bool hasIcon(String gender) => _isMale(gender) || _isFemale(gender);
+
+  @override
+  Widget build(BuildContext context) {
+    final isMale = _isMale(gender);
+    return Semantics(
+      label: isMale ? tr('Male', 'Pria') : tr('Female', 'Wanita'),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Color(0x26000000),
+              blurRadius: 8,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Icon(
+          isMale ? Icons.male_rounded : Icons.female_rounded,
+          size: size * 0.6,
+          color: isMale ? const Color(0xFF2F80ED) : const Color(0xFFE54184),
+        ),
       ),
     );
   }

@@ -1,3 +1,4 @@
+import '../shared/coin_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -245,7 +246,7 @@ class _TalentWithdrawFormState extends State<TalentWithdrawForm> {
                 style: TextStyle(color: Color(0xFF5C7B66)),
               ),
               const SizedBox(height: 8),
-              Text(
+              CoinText(
                 '🪙 ${_coins(widget.availableCoins)}',
                 style: const TextStyle(
                   fontSize: 28,
@@ -685,7 +686,7 @@ class _TalentWithdrawHistoryState extends State<TalentWithdrawHistory> {
             color: Colors.white,
             borderRadius: BorderRadius.circular(20),
           ),
-          child: Text(
+          child: CoinText(
             tr(
               'Being processed: 🪙 ${_coins(pending)}',
               'Sedang diproses: 🪙 ${_coins(pending)}',
@@ -739,7 +740,7 @@ class _TalentWithdrawHistoryState extends State<TalentWithdrawHistory> {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
-              Text(
+              CoinText(
                 '-🪙 ${_coins(item.coinAmount)}',
                 style: TextStyle(fontWeight: FontWeight.w700, color: color),
               ),

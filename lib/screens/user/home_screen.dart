@@ -11,6 +11,7 @@
 //
 // Untuk pengembangan backend, pastikan response sesuai kebutuhan UI.
 
+import '../shared/coin_text.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -577,7 +578,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           size: 18,
                                         ),
                                         const SizedBox(width: 4),
-                                        Text(
+                                        CoinText(
                                           '🪙 ${_formatCoinBalance(_availableCoinBalance)}',
                                           style: const TextStyle(
                                             fontWeight: FontWeight.bold,

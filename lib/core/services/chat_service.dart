@@ -213,9 +213,59 @@ class ChatService {
         final notifier = roomClock(roomId);
         notifier.value = clock.settle(notifier.value);
       }
+      final room = meta is Map ? meta['room'] : null;
+      if (room is Map) {
+        updateTicks(
+          roomId,
+          deliveredAt: _optionalDate(room['counterpart_last_delivered_at']),
+          readAt: _optionalDate(room['counterpart_last_read_at']),
+        );
+      }
     }
 
     return _parseMessageList(decoded);
+  }
+
+  static final Map<String, ValueNotifier<ChatTicks>> _roomTicks = {};
+
+  /// How far the other side has this room's messages, for the ticks.
+  static ValueNotifier<ChatTicks> roomTicks(String roomId) => _roomTicks
+      .putIfAbsent(roomId, () => ValueNotifier<ChatTicks>(const ChatTicks()));
+
+  static void updateTicks(
+    String roomId, {
+    DateTime? deliveredAt,
+    DateTime? readAt,
+  }) {
+    if (roomId.isEmpty || (deliveredAt == null && readAt == null)) {
+      return;
+    }
+    final notifier = roomTicks(roomId);
+    notifier.value = notifier.value.merge(
+      deliveredAt: deliveredAt,
+      readAt: readAt,
+    );
+  }
+
+  static DateTime? _optionalDate(dynamic value) {
+    final text = value?.toString().trim() ?? '';
+    return text.isEmpty ? null : DateTime.tryParse(text);
+  }
+
+  /// This phone received messages (a push while closed, or the app opened):
+  /// tells the server, which shows the senders two grey ticks.
+  static Future<void> markDelivered({String? roomId}) async {
+    try {
+      await ApiClient.postJson(
+        '/chat/delivered',
+        body: <String, dynamic>{
+          if (roomId != null && roomId.isNotEmpty) 'room_id': roomId,
+        },
+        authorized: true,
+      );
+    } catch (_) {
+      // Best effort: opening the app marks them delivered too.
+    }
   }
 
   static final Map<String, ValueNotifier<ChatRoomClock?>> _roomClocks = {};
@@ -233,6 +283,7 @@ class ChatService {
     String caption = '',
     int? durationSeconds,
     String? clientMessageId,
+    String? replyToMessageId,
   }) async {
     final response = await ApiClient.postMultipart(
       '/chat/$roomId/media',
@@ -244,6 +295,7 @@ class ChatService {
         if (caption.trim().isNotEmpty) 'caption': caption.trim(),
         if (durationSeconds != null) 'duration_seconds': '$durationSeconds',
         if (clientMessageId != null) 'client_message_id': clientMessageId,
+        'reply_to_message_id': ?replyToMessageId,
       },
     );
     Object? decoded;
@@ -275,6 +327,7 @@ class ChatService {
     String roomId,
     String message, {
     String? clientMessageId,
+    String? replyToMessageId,
   }) async {
     await realtime.ensureRoomSubscription(roomId);
 
@@ -283,6 +336,7 @@ class ChatService {
         roomId,
         message,
         clientMessageId: clientMessageId,
+        replyToMessageId: replyToMessageId,
       );
       invalidateSessionCache();
       return realtimeMessage;
@@ -293,6 +347,7 @@ class ChatService {
             roomId,
             message,
             clientMessageId: clientMessageId,
+            replyToMessageId: replyToMessageId,
           ),
         );
         invalidateSessionCache();
@@ -304,6 +359,7 @@ class ChatService {
           roomId,
           message,
           clientMessageId: clientMessageId,
+          replyToMessageId: replyToMessageId,
         );
         invalidateSessionCache();
         return retriedRealtimeMessage;
@@ -659,6 +715,10 @@ class ChatService {
   /// talent's first reply. A "confirmed" chat whose hour is over stays
   /// "confirmed" on the server, so the time decides, not the status.
   @visibleForTesting
+  static ChatMessageData? parseMessageForTest(dynamic value) =>
+      _parseMessageFromAny(value);
+
+  @visibleForTesting
   static bool hasReusableChatStatus(Map<String, dynamic> session) =>
       _hasReusableChatStatus(session);
 
@@ -778,6 +838,7 @@ class ChatService {
         messageType: _firstNonEmpty([value['message_type']], fallback: 'text'),
         media: ChatMedia.tryParse(value['media']),
         caption: value['caption']?.toString().trim() ?? '',
+        replyTo: ChatReplyPreview.tryParse(value['reply_to']),
       );
     }
     return null;
@@ -1362,6 +1423,7 @@ class ChatRealtimeClient {
     String roomId,
     String content, {
     String? clientMessageId,
+    String? replyToMessageId,
   }) async {
     await ensureRoomSubscription(roomId);
     final trimmedContent = content.trim();
@@ -1388,6 +1450,7 @@ class ChatRealtimeClient {
       'content': trimmedContent,
       'message_type': 'text',
       'client_message_id': resolvedClientMessageId,
+      'reply_to_message_id': ?replyToMessageId,
     };
     _logSocketEvent('emit send_message', payload);
 
@@ -1582,9 +1645,20 @@ class ChatRealtimeClient {
     void handleReadReceipt(dynamic payload) {
       final parsed = _parseReadReceiptFromAny(payload);
       if (parsed != null) {
+        ChatService.updateTicks(parsed.roomId, readAt: parsed.readAt);
         _readReceiptController.add(parsed);
       }
     }
+
+    // The other side's phone received the messages: two grey ticks.
+    socket.on('message_delivered', (dynamic payload) {
+      if (payload is Map) {
+        ChatService.updateTicks(
+          payload['room_id']?.toString() ?? '',
+          deliveredAt: ChatService._optionalDate(payload['delivered_at']),
+        );
+      }
+    });
 
     for (final event in const ['chat_message']) {
       socket.on(event, handleMessage);
@@ -1675,6 +1749,7 @@ class ChatRealtimeClient {
       messageType: message.messageType,
       media: message.media,
       caption: message.caption,
+      replyTo: message.replyTo,
     );
 
     pending.timeout.cancel();
@@ -1908,7 +1983,11 @@ class ChatMessageData {
     this.messageType = 'text',
     this.media,
     this.caption = '',
+    this.replyTo,
   });
+
+  /// The quoted message this one replies to, like WhatsApp.
+  final ChatReplyPreview? replyTo;
 
   /// text, image or voice.
   final String messageType;
@@ -1929,6 +2008,79 @@ class ChatMessageData {
   final DateTime createdAt;
   final String roomStatus;
   final String clientMessageId;
+}
+
+/// The quoted message above a reply.
+class ChatReplyPreview {
+  const ChatReplyPreview({
+    required this.id,
+    required this.senderAccountId,
+    required this.senderRole,
+    required this.messageType,
+    required this.text,
+  });
+
+  final String id;
+  final String senderAccountId;
+  final String senderRole;
+  final String messageType;
+
+  /// The text, or a label such as "📷 Foto". Empty when the original is gone.
+  final String text;
+
+  static ChatReplyPreview? tryParse(dynamic value) {
+    if (value is! Map) {
+      return null;
+    }
+    final id = value['id']?.toString().trim() ?? '';
+    if (id.isEmpty) {
+      return null;
+    }
+    return ChatReplyPreview(
+      id: id,
+      senderAccountId: value['sender_account_id']?.toString() ?? '',
+      senderRole: value['sender_role']?.toString().toLowerCase() ?? '',
+      messageType: value['message_type']?.toString() ?? 'text',
+      text: value['content']?.toString() ?? '',
+    );
+  }
+
+  /// A preview from a message on screen, before the server answers.
+  factory ChatReplyPreview.of(ChatMessageData message) => ChatReplyPreview(
+    id: message.id,
+    senderAccountId: message.senderAccountId,
+    senderRole: message.senderRole,
+    messageType: message.messageType,
+    text: message.text,
+  );
+}
+
+/// How far the other side has the messages of a room: up to [deliveredAt]
+/// on their phone (two grey ticks), up to [readAt] read (two blue ticks).
+/// Same clock as the messages' createdAt.
+class ChatTicks {
+  const ChatTicks({this.deliveredAt, this.readAt});
+
+  final DateTime? deliveredAt;
+  final DateTime? readAt;
+
+  bool isRead(ChatMessageData message) =>
+      readAt != null && !readAt!.isBefore(message.createdAt);
+
+  bool isDelivered(ChatMessageData message) =>
+      isRead(message) ||
+      (deliveredAt != null && !deliveredAt!.isBefore(message.createdAt));
+
+  /// Only moves forward: a late or older answer never takes ticks away.
+  ChatTicks merge({DateTime? deliveredAt, DateTime? readAt}) {
+    DateTime? later(DateTime? a, DateTime? b) =>
+        a == null ? b : (b == null || a.isAfter(b) ? a : b);
+    final read = later(this.readAt, readAt);
+    return ChatTicks(
+      deliveredAt: later(later(this.deliveredAt, deliveredAt), read),
+      readAt: read,
+    );
+  }
 }
 
 class ChatReadReceiptData {
