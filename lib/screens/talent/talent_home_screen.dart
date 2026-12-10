@@ -29,6 +29,7 @@ import '../shared/background_permissions_sheet.dart';
 import '../shared/decline_reason_dialog.dart';
 import '../../core/l10n/app_language.dart';
 import '../shared/skeleton.dart';
+import '../shared/coach_mark.dart';
 
 class TalentHomeScreen extends StatefulWidget {
   const TalentHomeScreen({Key? key, this.showBottomNav = true})
@@ -40,7 +41,8 @@ class TalentHomeScreen extends StatefulWidget {
   State<TalentHomeScreen> createState() => _TalentHomeScreenState();
 }
 
-class _TalentHomeScreenState extends State<TalentHomeScreen> {
+class _TalentHomeScreenState extends State<TalentHomeScreen>
+    with CoachTourStarter<TalentHomeScreen> {
   // TODO: Ambil data talent home dari backend
   // Gunakan Provider/Bloc untuk fetch data
 
@@ -56,17 +58,101 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
   /// Empty until the profile has a photo.
   String _talentAvatarUrl = '';
   bool _isUpdatingOnlineStatus = false;
+  bool _permissionsOffered = false;
+
+  @override
+  String get coachTourId => CoachMarks.talentHomeTour;
+
+  @override
+  bool get coachTourReady =>
+      _permissionsOffered &&
+      (widget.showBottomNav ||
+          normalizeTalentTabRoute(talentTabRouteNotifier.value) ==
+              '/talent-home');
+
+  @override
+  List<CoachStep> buildCoachSteps() => [
+    CoachStep(
+      targetId: 'talent.online',
+      gesture: CoachGesture.tap,
+      title: tr('Go online', 'Status daring'),
+      body: tr(
+        'Turn this on so users see you online and can order. Turn it off when you cannot take sessions.',
+        'Nyalakan agar user melihat kamu daring dan bisa memesan. Matikan saat kamu tidak bisa menerima sesi.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'talent.notifications',
+      title: tr('New requests', 'Permintaan baru'),
+      body: tr(
+        'The number of waiting requests shows here. Tap to open them.',
+        'Jumlah permintaan yang menunggu tampil di sini. Ketuk untuk membukanya.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'talent.tier',
+      title: tr('Your tier', 'Tingkat kamu'),
+      body: tr(
+        'Your tier, from Bronze to Diamond, follows your earnings over the last 30 days and your rating. Higher tiers are shown higher to users.',
+        'Tingkatmu, dari Bronze sampai Diamond, mengikuti pendapatan 30 hari terakhir dan rating. Tingkat yang lebih tinggi tampil lebih atas di daftar user.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'talent.earnings',
+      title: tr('Earnings', 'Pendapatan'),
+      body: tr(
+        'Coins you earned today and your active chats.',
+        'Koin yang kamu dapat hari ini dan obrolan yang sedang aktif.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'talent.quickActions',
+      title: tr('Quick actions', 'Aksi cepat'),
+      body: tr(
+        'Your schedule, analytics with what the next tier needs, achievements and the hours you are available.',
+        'Jadwal, analitik beserta syarat naik tingkat, pencapaian, dan jam ketersediaan kamu.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'talent.nav./talent-messages',
+      title: tr('Activity', 'Aktivitas'),
+      body: tr(
+        'Chats, calls and requests from users. Accept or decline them here.',
+        'Chat, panggilan, dan permintaan dari user. Terima atau tolak di sini.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'talent.nav./talent-profile',
+      title: tr('Profile', 'Profil'),
+      body: tr(
+        'Your photos, portfolio and earnings. Withdraw your coins from here.',
+        'Foto, portofolio, dan pendapatan kamu. Pencairan koin juga dari sini.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'talent.nav./talent-settings',
+      title: tr('Settings', 'Pengaturan'),
+      body: tr(
+        'Language, agency and account. You can replay this guide from here.',
+        'Bahasa, agensi, dan akun. Panduan ini bisa diulang dari sini.',
+      ),
+    ),
+  ];
 
   @override
   void initState() {
     super.initState();
     // Once: ask what the phone must allow so calls and messages
     // arrive while the app is closed.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (mounted) {
-        offerBackgroundPermissionsOnce(context, receivesCalls: true);
+        await offerBackgroundPermissionsOnce(context, receivesCalls: true);
       }
+      // The first-time guide waits for the permission sheet to close.
+      _permissionsOffered = true;
+      maybeStartCoachTour();
     });
+    talentTabRouteNotifier.addListener(maybeStartCoachTour);
     final cachedProfile = TalentProfileService.peekCachedMyProfile();
     if (cachedProfile != null) {
       _applyProfile(cachedProfile);
@@ -120,6 +206,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
 
   @override
   void dispose() {
+    talentTabRouteNotifier.removeListener(maybeStartCoachTour);
     _activitySub?.cancel();
     super.dispose();
   }
@@ -563,17 +650,20 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                                 const SizedBox(width: 8),
                                 Stack(
                                   children: [
-                                    IconButton(
-                                      icon: const Icon(
-                                        Icons.notifications,
-                                        color: Colors.white,
+                                    CoachTarget(
+                                      id: 'talent.notifications',
+                                      child: IconButton(
+                                        icon: const Icon(
+                                          Icons.notifications,
+                                          color: Colors.white,
+                                        ),
+                                        onPressed: () {
+                                          navigateToTalentTab(
+                                            context,
+                                            '/talent-messages',
+                                          );
+                                        },
                                       ),
-                                      onPressed: () {
-                                        navigateToTalentTab(
-                                          context,
-                                          '/talent-messages',
-                                        );
-                                      },
                                     ),
                                     if (pendingRequests.isNotEmpty)
                                       Positioned(
@@ -603,57 +693,60 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                               ],
                             ),
                             const SizedBox(height: 16),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.2),
-                                borderRadius: BorderRadius.circular(24),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 10,
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        width: 10,
-                                        height: 10,
-                                        decoration: BoxDecoration(
-                                          color: isOnline
-                                              ? Colors.green
-                                              : Colors.grey,
-                                          shape: BoxShape.circle,
+                            CoachTarget(
+                              id: 'talent.online',
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.2),
+                                  borderRadius: BorderRadius.circular(24),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Container(
+                                          width: 10,
+                                          height: 10,
+                                          decoration: BoxDecoration(
+                                            color: isOnline
+                                                ? Colors.green
+                                                : Colors.grey,
+                                            shape: BoxShape.circle,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        isOnline
-                                            ? tr(
-                                                "You're Online",
-                                                'Kamu Sedang Daring',
-                                              )
-                                            : tr(
-                                                "You're Offline",
-                                                'Kamu Sedang Luring',
-                                              ),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w500,
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          isOnline
+                                              ? tr(
+                                                  "You're Online",
+                                                  'Kamu Sedang Daring',
+                                                )
+                                              : tr(
+                                                  "You're Offline",
+                                                  'Kamu Sedang Luring',
+                                                ),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w500,
+                                          ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                  Switch(
-                                    value: isOnline,
-                                    onChanged: _isUpdatingOnlineStatus
-                                        ? null
-                                        : (val) => _setOnlineStatus(val),
-                                    activeColor: Colors.green,
-                                  ),
-                                ],
+                                      ],
+                                    ),
+                                    Switch(
+                                      value: isOnline,
+                                      onChanged: _isUpdatingOnlineStatus
+                                          ? null
+                                          : (val) => _setOnlineStatus(val),
+                                      activeColor: Colors.green,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
@@ -661,408 +754,422 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
                       ),
 
                       // Tier status card
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(Icons.emoji_events, color: Colors.amber),
-                                SizedBox(width: 8),
-                                Text(
-                                  tr('Your Tier Status', 'Status Tingkat Kamu'),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Container(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: List<Color>.from(
-                                    currentTier['bgGradient'],
-                                  ),
-                                ),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              padding: const EdgeInsets.all(20),
-                              child: Column(
+                      CoachTarget(
+                        id: 'talent.tier',
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          _buildTierAssetBadge(
-                                            currentTier['name'],
-                                            size: 62,
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                tr(
-                                                  'Current Tier',
-                                                  'Tingkat Saat Ini',
-                                                ),
-                                                style: TextStyle(
-                                                  color: Colors.white70,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                              Text(
-                                                currentTier['name'],
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 20,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                      IconButton(
-                                        icon: Icon(
-                                          showTierDetails
-                                              ? Icons.keyboard_arrow_down
-                                              : Icons.chevron_right,
-                                          color: Colors.white,
-                                        ),
-                                        onPressed: () {
-                                          setState(
-                                            () => showTierDetails =
-                                                !showTierDetails,
-                                          );
-                                        },
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            color: Colors.white.withOpacity(
-                                              0.2,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              12,
-                                            ),
-                                          ),
-                                          padding: const EdgeInsets.all(12),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                tr(
-                                                  'Monthly earnings',
-                                                  'Pendapatan bulanan',
-                                                ),
-                                                style: TextStyle(
-                                                  color: Colors.white70,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                              CoinText(
-                                                '🪙 ${_formatCoinAmount(_coinsLast30Days)}',
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 16,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            color: Colors.white.withOpacity(
-                                              0.2,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              12,
-                                            ),
-                                          ),
-                                          padding: const EdgeInsets.all(12),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                tr('Rating', 'Penilaian'),
-                                                style: TextStyle(
-                                                  color: Colors.white70,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                              Text(
-                                                _ratingLabel,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 16,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
+                                  Icon(Icons.emoji_events, color: Colors.amber),
+                                  SizedBox(width: 8),
                                   Text(
                                     tr(
-                                      'Last 30 days. See the requirements for the next tier below.',
-                                      '30 hari terakhir. Syarat tingkat berikutnya ada di bawah.',
+                                      'Your Tier Status',
+                                      'Status Tingkat Kamu',
                                     ),
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 11,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
-                            if (showTierDetails)
+                              const SizedBox(height: 12),
                               Container(
-                                margin: const EdgeInsets.only(top: 16),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(16),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black12,
-                                      blurRadius: 8,
+                                  gradient: LinearGradient(
+                                    colors: List<Color>.from(
+                                      currentTier['bgGradient'],
                                     ),
-                                  ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
                                 ),
+                                padding: const EdgeInsets.all(20),
                                 child: Column(
-                                  children: tiers.map((tier) {
-                                    final isCurrent =
-                                        tier['name'] == currentTier['name'];
-                                    return Container(
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: isCurrent
-                                            ? TierStyle.of(tier['name']).tint
-                                            : Colors.transparent,
-                                        border: isCurrent
-                                            ? Border(
-                                                left: BorderSide(
-                                                  color: tier['color'],
-                                                  width: 4,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            _buildTierAssetBadge(
+                                              currentTier['name'],
+                                              size: 62,
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  tr(
+                                                    'Current Tier',
+                                                    'Tingkat Saat Ini',
+                                                  ),
+                                                  style: TextStyle(
+                                                    color: Colors.white70,
+                                                    fontSize: 12,
+                                                  ),
                                                 ),
-                                              )
-                                            : null,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          _buildTierAssetBadge(
-                                            tier['name'],
-                                            size: 44,
+                                                Text(
+                                                  currentTier['name'],
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 20,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                        IconButton(
+                                          icon: Icon(
+                                            showTierDetails
+                                                ? Icons.keyboard_arrow_down
+                                                : Icons.chevron_right,
+                                            color: Colors.white,
                                           ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
+                                          onPressed: () {
+                                            setState(
+                                              () => showTierDetails =
+                                                  !showTierDetails,
+                                            );
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withOpacity(
+                                                0.2,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            padding: const EdgeInsets.all(12),
                                             child: Column(
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
                                               children: [
-                                                Row(
-                                                  children: [
-                                                    Text(
-                                                      tier['name'],
-                                                      style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        color: tier['color'],
-                                                      ),
-                                                    ),
-                                                    if (isCurrent)
-                                                      Container(
-                                                        margin:
-                                                            const EdgeInsets.only(
-                                                              left: 8,
-                                                            ),
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 6,
-                                                              vertical: 2,
-                                                            ),
-                                                        decoration: BoxDecoration(
-                                                          color: tier['color'],
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                8,
-                                                              ),
-                                                        ),
-                                                        child: Text(
-                                                          tr(
-                                                            'CURRENT',
-                                                            'SAAT INI',
-                                                          ),
-                                                          style: TextStyle(
-                                                            color: Colors.white,
-                                                            fontSize: 10,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                  ],
+                                                Text(
+                                                  tr(
+                                                    'Monthly earnings',
+                                                    'Pendapatan bulanan',
+                                                  ),
+                                                  style: TextStyle(
+                                                    color: Colors.white70,
+                                                    fontSize: 12,
+                                                  ),
                                                 ),
-                                                const SizedBox(height: 2),
-                                                _TierConditionLines(
-                                                  isLowest: tier == tiers.first,
-                                                  loaded:
-                                                      _tierAnalytics != null,
-                                                  requirement: _tierAnalytics
-                                                      ?.requirementFor(
-                                                        tier['name'],
-                                                      ),
+                                                CoinText(
+                                                  '🪙 ${_formatCoinAmount(_coinsLast30Days)}',
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 16,
+                                                  ),
                                                 ),
                                               ],
                                             ),
                                           ),
-                                        ],
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withOpacity(
+                                                0.2,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            padding: const EdgeInsets.all(12),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  tr('Rating', 'Penilaian'),
+                                                  style: TextStyle(
+                                                    color: Colors.white70,
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  _ratingLabel,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 16,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      tr(
+                                        'Last 30 days. See the requirements for the next tier below.',
+                                        '30 hari terakhir. Syarat tingkat berikutnya ada di bawah.',
                                       ),
-                                    );
-                                  }).toList(),
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                          ],
+                              if (showTierDetails)
+                                Container(
+                                  margin: const EdgeInsets.only(top: 16),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(16),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black12,
+                                        blurRadius: 8,
+                                      ),
+                                    ],
+                                  ),
+                                  child: Column(
+                                    children: tiers.map((tier) {
+                                      final isCurrent =
+                                          tier['name'] == currentTier['name'];
+                                      return Container(
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: isCurrent
+                                              ? TierStyle.of(tier['name']).tint
+                                              : Colors.transparent,
+                                          border: isCurrent
+                                              ? Border(
+                                                  left: BorderSide(
+                                                    color: tier['color'],
+                                                    width: 4,
+                                                  ),
+                                                )
+                                              : null,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            _buildTierAssetBadge(
+                                              tier['name'],
+                                              size: 44,
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Text(
+                                                        tier['name'],
+                                                        style: TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          color: tier['color'],
+                                                        ),
+                                                      ),
+                                                      if (isCurrent)
+                                                        Container(
+                                                          margin:
+                                                              const EdgeInsets.only(
+                                                                left: 8,
+                                                              ),
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 6,
+                                                                vertical: 2,
+                                                              ),
+                                                          decoration: BoxDecoration(
+                                                            color:
+                                                                tier['color'],
+                                                            borderRadius:
+                                                                BorderRadius.circular(
+                                                                  8,
+                                                                ),
+                                                          ),
+                                                          child: Text(
+                                                            tr(
+                                                              'CURRENT',
+                                                              'SAAT INI',
+                                                            ),
+                                                            style: TextStyle(
+                                                              color:
+                                                                  Colors.white,
+                                                              fontSize: 10,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  _TierConditionLines(
+                                                    isLowest:
+                                                        tier == tiers.first,
+                                                    loaded:
+                                                        _tierAnalytics != null,
+                                                    requirement: _tierAnalytics
+                                                        ?.requirementFor(
+                                                          tier['name'],
+                                                        ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
 
                       // Statistik, quick actions, earnings, recent chats, schedule, logout
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.green[50],
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  children: [
-                                    CoinIcon(size: 26),
-                                    SizedBox(height: 8),
-                                    Text(
-                                      tr(
-                                        "Today's Earnings",
-                                        'Pendapatan Hari Ini',
+                      CoachTarget(
+                        id: 'talent.earnings',
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: Colors.green[50],
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                    children: [
+                                      CoinIcon(size: 26),
+                                      SizedBox(height: 8),
+                                      Text(
+                                        tr(
+                                          "Today's Earnings",
+                                          'Pendapatan Hari Ini',
+                                        ),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: Colors.black54,
+                                        ),
                                       ),
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: Colors.black54,
+                                      CoinText(
+                                        '🪙 ${_formatCoinAmount(todayEarnings)}',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 18,
+                                        ),
                                       ),
-                                    ),
-                                    CoinText(
-                                      '🪙 ${_formatCoinAmount(todayEarnings)}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 18,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.blue[50],
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  children: [
-                                    Icon(Icons.chat, color: Colors.blue),
-                                    SizedBox(height: 8),
-                                    Text(
-                                      tr('Active Chats', 'Obrolan Aktif'),
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: Colors.black54,
-                                      ),
-                                    ),
-                                    Text(
-                                      '12',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 18,
-                                      ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: Colors.blue[50],
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                    children: [
+                                      Icon(Icons.chat, color: Colors.blue),
+                                      SizedBox(height: 8),
+                                      Text(
+                                        tr('Active Chats', 'Obrolan Aktif'),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: Colors.black54,
+                                        ),
+                                      ),
+                                      Text(
+                                        '12',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 18,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
 
                       // Quick Actions
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr('Quick Actions', 'Aksi Cepat'),
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
+                      CoachTarget(
+                        id: 'talent.quickActions',
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                tr('Quick Actions', 'Aksi Cepat'),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                _quickActionButton(
-                                  Icons.calendar_today,
-                                  tr('Schedule', 'Jadwal'),
-                                  Colors.blue[100]!,
-                                  Colors.blue,
-                                  _openScheduleSheet,
-                                ),
-                                _quickActionButton(
-                                  Icons.trending_up,
-                                  tr('Analytics', 'Analitik'),
-                                  Colors.purple[100]!,
-                                  Colors.purple,
-                                  _openAnalyticsSheet,
-                                ),
-                                _quickActionButton(
-                                  Icons.emoji_events,
-                                  tr('Achievements', 'Pencapaian'),
-                                  Colors.amber[100]!,
-                                  Colors.amber,
-                                  _openAchievementsSheet,
-                                ),
-                                _quickActionButton(
-                                  Icons.calendar_month,
-                                  tr('Availability', 'Ketersediaan'),
-                                  Colors.green[100]!,
-                                  Colors.green,
-                                  _openAvailabilitySheet,
-                                ),
-                              ],
-                            ),
-                          ],
+                              const SizedBox(height: 12),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  _quickActionButton(
+                                    Icons.calendar_today,
+                                    tr('Schedule', 'Jadwal'),
+                                    Colors.blue[100]!,
+                                    Colors.blue,
+                                    _openScheduleSheet,
+                                  ),
+                                  _quickActionButton(
+                                    Icons.trending_up,
+                                    tr('Analytics', 'Analitik'),
+                                    Colors.purple[100]!,
+                                    Colors.purple,
+                                    _openAnalyticsSheet,
+                                  ),
+                                  _quickActionButton(
+                                    Icons.emoji_events,
+                                    tr('Achievements', 'Pencapaian'),
+                                    Colors.amber[100]!,
+                                    Colors.amber,
+                                    _openAchievementsSheet,
+                                  ),
+                                  _quickActionButton(
+                                    Icons.calendar_month,
+                                    tr('Availability', 'Ketersediaan'),
+                                    Colors.green[100]!,
+                                    Colors.green,
+                                    _openAvailabilitySheet,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
 

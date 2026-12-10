@@ -9,6 +9,7 @@ import '../../core/services/call_audio.dart';
 import '../../core/services/telephone_livekit_service.dart';
 import '../../core/services/telephone_session_service.dart';
 import 'call_chrome.dart';
+import 'extension_prompt.dart';
 import 'session_billing.dart';
 import 'slide_to_answer.dart';
 import '../../core/l10n/app_language.dart';
@@ -46,7 +47,6 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
   bool _extensionOffered = false;
 
   /// The request for more time the talent was already asked about.
-  String _askedExtensionKey = '';
   final CallChrome _chrome = CallChrome();
 
   bool get _isUser =>
@@ -307,10 +307,9 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
         !session.canAnswerExtension ||
         request == null ||
         !request.isPending ||
-        request.key == _askedExtensionKey) {
+        !ExtensionPrompt.markAsked(session.roomId, request.key)) {
       return;
     }
-    _askedExtensionKey = request.key;
     unawaited(_answerExtension());
   }
 

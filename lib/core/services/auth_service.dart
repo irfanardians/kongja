@@ -156,6 +156,56 @@ class AuthService {
     );
   }
 
+  /// Emails a 6-digit reset code. The server answers the same whether or
+  /// not the email is registered.
+  static Future<void> requestPasswordReset(String email) async {
+    final response = await ApiClient.postJson(
+      '/auth/request-password-reset',
+      body: {'email': email.trim()},
+      authorized: false,
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return;
+    }
+    throw AuthServiceException(
+      _extractMessage(
+        response,
+        fallbackPrefix: tr('Could not send the code', 'Kode gagal dikirim'),
+      ),
+    );
+  }
+
+  /// Sets a new password with the code from the email.
+  static Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String password,
+    required String confirmPassword,
+  }) async {
+    final response = await ApiClient.postJson(
+      '/auth/reset-password',
+      body: {
+        'email': email.trim(),
+        'code': code.trim(),
+        'password': password,
+        'confirm_password': confirmPassword,
+      },
+      authorized: false,
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return;
+    }
+    throw AuthServiceException(
+      _extractMessage(
+        response,
+        fallbackPrefix: tr(
+          'Could not reset the password',
+          'Kata sandi gagal diatur ulang',
+        ),
+      ),
+    );
+  }
+
   /// The roles the mobile app signs in.
   static const mobileRoles = {'user', 'talent'};
 

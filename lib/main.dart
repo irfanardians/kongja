@@ -8,6 +8,7 @@ import 'core/auth/auth_session.dart';
 import 'core/services/chat_notification_service.dart';
 import 'core/services/incoming_call_service.dart';
 import 'core/services/native_call_service.dart';
+import 'screens/shared/extension_prompt.dart';
 import 'screens/shared/incoming_call_overlay.dart';
 import 'screens/shared/telephone_session_screen.dart';
 import 'screens/shared/video_session_screen.dart';
@@ -47,6 +48,7 @@ Future<void> main() async {
   await appLanguage.load();
   await ChatNotificationService.instance.initialize();
   IncomingCallService.instance.initialize();
+  ExtensionPrompt.initialize();
   NativeCallService.onAnswered = _openAnsweredCall;
   AuthSession.instance.onSessionExpired = _backToLogin;
   await NativeCallService.initialize();

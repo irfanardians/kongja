@@ -115,8 +115,9 @@ class _AppLoadingOverlayScope extends InheritedWidget {
   }
 }
 
-/// While real work runs (sign in, saving): a dimmed screen with a spinner and
-/// what is happening, in the middle of the screen.
+/// While real work runs (sign in, saving): a plain spinner in the middle of
+/// a lightly dimmed screen. No card and no text; the message is only read out
+/// by screen readers.
 class _LoadingSplashView extends StatelessWidget {
   const _LoadingSplashView({this.customMessage});
 
@@ -127,38 +128,17 @@ class _LoadingSplashView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: const Color(0x66000000),
+      color: const Color(0x33000000),
       child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-          margin: const EdgeInsets.symmetric(horizontal: 40),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  color: Color(0xFF8B5A3C),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Flexible(
-                child: Text(
-                  message,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF3B2F27),
-                  ),
-                ),
-              ),
-            ],
+        child: Semantics(
+          label: message,
+          child: const SizedBox(
+            width: 36,
+            height: 36,
+            child: CircularProgressIndicator(
+              strokeWidth: 3,
+              color: Color(0xFF8B5A3C),
+            ),
           ),
         ),
       ),

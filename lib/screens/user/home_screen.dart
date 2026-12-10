@@ -26,6 +26,7 @@ import '../../core/services/user_wallet_service.dart';
 import '../../shared/demo_schedule_store.dart';
 import 'user_ui_shared.dart';
 import '../shared/background_permissions_sheet.dart';
+import '../shared/coach_mark.dart';
 import 'talent_host_mapper.dart';
 import '../../core/l10n/app_language.dart';
 
@@ -38,8 +39,9 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  /// people, online, new or vip.
+class _HomeScreenState extends State<HomeScreen>
+    with CoachTourStarter<HomeScreen> {
+  /// people or online.
   String activeFilter = 'people';
   String searchQuery = '';
   String selectedCity = tr('All Cities', 'Semua Kota');
@@ -60,11 +62,15 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     // Once: ask what the phone must allow so messages
     // arrive while the app is closed.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (mounted) {
-        offerBackgroundPermissionsOnce(context, receivesCalls: false);
+        await offerBackgroundPermissionsOnce(context, receivesCalls: false);
       }
+      // The first-time guide waits for the permission sheet to close.
+      _permissionsOffered = true;
+      maybeStartCoachTour();
     });
+    userTabRouteNotifier.addListener(maybeStartCoachTour);
     // A talent switching online or offline updates the list on the spot,
     // without asking the server again, so even many changes at once are cheap.
     _presenceSub = ChatService.realtime.talentPresenceStream.listen((change) {
@@ -125,11 +131,112 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    userTabRouteNotifier.removeListener(maybeStartCoachTour);
     demoScheduleStore.coinChanges.removeListener(_reloadWalletBalance);
     _presenceSub?.cancel();
     _cityController.dispose();
     super.dispose();
   }
+
+  bool _permissionsOffered = false;
+
+  @override
+  String get coachTourId => CoachMarks.userHomeTour;
+
+  /// Shown on Home once a talent card is there to point at.
+  @override
+  bool get coachTourReady =>
+      _permissionsOffered &&
+      !_isLoadingHosts &&
+      _hosts.isNotEmpty &&
+      (widget.showBottomNav ||
+          normalizeUserTabRoute(userTabRouteNotifier.value) == '/home');
+
+  @override
+  List<CoachStep> buildCoachSteps() => [
+    CoachStep(
+      targetId: 'user.coins',
+      title: tr('Your coins', 'Saldo koin'),
+      body: tr(
+        'Coins pay for chats, voice calls and video calls with talents. This is what you can spend now.',
+        'Koin dipakai untuk chat, telepon, dan video call dengan talent. Ini jumlah yang bisa kamu pakai sekarang.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'user.notifications',
+      title: tr('Schedule alerts', 'Notifikasi jadwal'),
+      body: tr(
+        'Reminders and updates about your meetups show up here.',
+        'Pengingat dan kabar jadwal temu kamu muncul di sini.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'user.search',
+      title: tr('Search talents', 'Cari talent'),
+      body: tr(
+        'Type a stage name or a city to find a talent.',
+        'Ketik nama panggung atau kota untuk mencari talent.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'user.city',
+      title: tr('Pick a city', 'Pilih kota'),
+      body: tr(
+        'Show only talents from one city.',
+        'Tampilkan talent dari satu kota saja.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'user.filters',
+      title: tr('Filter the list', 'Saring daftar'),
+      body: tr(
+        'Pick Online to see only who is available now.',
+        'Pilih Daring untuk melihat talent yang sedang online saja.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'user.firstCard',
+      gesture: CoachGesture.tap,
+      title: tr('Tap to open a profile', 'Ketuk untuk buka profil'),
+      body: tr(
+        'Tap a talent card once to open the full profile. From there you can chat, call or video call.',
+        'Ketuk kartu talent sekali untuk membuka profil lengkapnya. Dari sana kamu bisa chat, telepon, atau video call.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'user.firstCard',
+      gesture: CoachGesture.longPress,
+      title: tr('Hold for a quick look', 'Tahan untuk lihat sekilas'),
+      body: tr(
+        'Press and hold a card to see the full name, age and city without opening the profile. Let go to close it.',
+        'Tekan dan tahan kartu untuk melihat nama lengkap, umur, dan kota tanpa membuka profil. Lepas untuk menutupnya.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'user.nav./messages',
+      title: tr('Activity', 'Aktivitas'),
+      body: tr(
+        'Your chats, calls and schedules are here, including sessions ready to review.',
+        'Semua chat, panggilan, dan jadwal kamu ada di sini, termasuk sesi yang siap diulas.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'user.nav./favorites',
+      title: tr('Favorites', 'Favorit'),
+      body: tr(
+        'Talents you like are kept here.',
+        'Talent yang kamu sukai tersimpan di sini.',
+      ),
+    ),
+    CoachStep(
+      targetId: 'user.nav./user-profile',
+      title: tr('Profile', 'Profil'),
+      body: tr(
+        'Top up coins, see your transactions and change settings. You can replay this guide from Settings.',
+        'Isi ulang koin, lihat riwayat transaksi, dan ubah pengaturan. Panduan ini bisa diulang dari Pengaturan.',
+      ),
+    ),
+  ];
 
   Future<void> _loadHosts({
     bool forceRefresh = false,
@@ -163,6 +270,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _isLoadingHosts = false;
         _hostsError = null;
       });
+      maybeStartCoachTour();
     } catch (_) {
       if (!mounted) {
         return;
@@ -402,9 +510,6 @@ class _HomeScreenState extends State<HomeScreen> {
           host.city.toLowerCase().contains(searchQuery.toLowerCase());
       final matchFilter = switch (activeFilter) {
         'online' => host.isOnline,
-        'vip' => host.badges.any(
-          (badge) => badge.toLowerCase().contains('vip'),
-        ),
         _ => true,
       };
       return matchCity && matchQuery && matchFilter;
@@ -556,51 +661,57 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                               Row(
                                 children: [
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(20),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black12,
-                                          blurRadius: 2,
-                                        ),
-                                      ],
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.account_balance_wallet,
-                                          color: Colors.amber,
-                                          size: 18,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        CoinText(
-                                          '🪙 ${_formatCoinBalance(_availableCoinBalance)}',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14,
+                                  CoachTarget(
+                                    id: 'user.coins',
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(20),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black12,
+                                            blurRadius: 2,
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 6,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            Icons.account_balance_wallet,
+                                            color: Colors.amber,
+                                            size: 18,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          CoinText(
+                                            '🪙 ${_formatCoinBalance(_availableCoinBalance)}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 14,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 12),
                                   Stack(
                                     children: [
-                                      IconButton(
-                                        onPressed: () =>
-                                            _openScheduleNotifications(
-                                              notifications,
-                                            ),
-                                        icon: const Icon(
-                                          Icons.notifications,
-                                          color: Colors.brown,
-                                          size: 28,
+                                      CoachTarget(
+                                        id: 'user.notifications',
+                                        child: IconButton(
+                                          onPressed: () =>
+                                              _openScheduleNotifications(
+                                                notifications,
+                                              ),
+                                          icon: const Icon(
+                                            Icons.notifications,
+                                            color: Colors.brown,
+                                            size: 28,
+                                          ),
                                         ),
                                       ),
                                       if (notifications.isNotEmpty)
@@ -645,62 +756,68 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           const SizedBox(height: 16),
                           // Search
-                          TextField(
-                            decoration: InputDecoration(
-                              prefixIcon: const Icon(
-                                Icons.search,
-                                color: Colors.grey,
+                          CoachTarget(
+                            id: 'user.search',
+                            child: TextField(
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(
+                                  Icons.search,
+                                  color: Colors.grey,
+                                ),
+                                hintText: tr(
+                                  'Search by name or city...',
+                                  'Cari nama atau kota...',
+                                ),
+                                filled: true,
+                                fillColor: Colors.white,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide.none,
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 0,
+                                  horizontal: 0,
+                                ),
                               ),
-                              hintText: tr(
-                                'Search by name or city...',
-                                'Cari nama atau kota...',
-                              ),
-                              filled: true,
-                              fillColor: Colors.white,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 0,
-                                horizontal: 0,
-                              ),
+                              onChanged: (val) =>
+                                  setState(() => searchQuery = val),
                             ),
-                            onChanged: (val) =>
-                                setState(() => searchQuery = val),
                           ),
                           const SizedBox(height: 12),
                           // City Selector
                           Stack(
                             children: [
-                              TextField(
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(
-                                    Icons.location_on,
-                                    color: Colors.grey,
+                              CoachTarget(
+                                id: 'user.city',
+                                child: TextField(
+                                  decoration: InputDecoration(
+                                    prefixIcon: const Icon(
+                                      Icons.location_on,
+                                      color: Colors.grey,
+                                    ),
+                                    hintText: tr(
+                                      'Search cities...',
+                                      'Cari kota...',
+                                    ),
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide.none,
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      vertical: 0,
+                                      horizontal: 0,
+                                    ),
                                   ),
-                                  hintText: tr(
-                                    'Search cities...',
-                                    'Cari kota...',
-                                  ),
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    vertical: 0,
-                                    horizontal: 0,
-                                  ),
+                                  controller: _cityController,
+                                  onChanged: (val) => setState(() {
+                                    citySearchQuery = val;
+                                    showCityDropdown = true;
+                                  }),
+                                  onTap: () =>
+                                      setState(() => showCityDropdown = true),
                                 ),
-                                controller: _cityController,
-                                onChanged: (val) => setState(() {
-                                  citySearchQuery = val;
-                                  showCityDropdown = true;
-                                }),
-                                onTap: () =>
-                                    setState(() => showCityDropdown = true),
                               ),
                               if (showCityDropdown)
                                 Positioned(
@@ -764,37 +881,40 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           const SizedBox(height: 12),
                           // Filter
-                          SizedBox(
-                            height: 36,
-                            child: ListView(
-                              scrollDirection: Axis.horizontal,
-                              children:
-                                  [
-                                    ('people', tr('People', 'Orang')),
-                                    ('online', tr('Online', 'Daring')),
-                                    ('new', tr('New', 'Baru')),
-                                    ('vip', 'VIP'),
-                                  ].map((entry) {
-                                    final (filter, label) = entry;
-                                    final selected = activeFilter == filter;
-                                    return Padding(
-                                      padding: const EdgeInsets.only(right: 8),
-                                      child: ChoiceChip(
-                                        label: Text(label),
-                                        selected: selected,
-                                        selectedColor: Colors.brown,
-                                        backgroundColor: Colors.white,
-                                        labelStyle: TextStyle(
-                                          color: selected
-                                              ? Colors.white
-                                              : Colors.brown,
+                          CoachTarget(
+                            id: 'user.filters',
+                            child: SizedBox(
+                              height: 36,
+                              child: ListView(
+                                scrollDirection: Axis.horizontal,
+                                children:
+                                    [
+                                      ('people', tr('People', 'Orang')),
+                                      ('online', tr('Online', 'Daring')),
+                                    ].map((entry) {
+                                      final (filter, label) = entry;
+                                      final selected = activeFilter == filter;
+                                      return Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 8,
                                         ),
-                                        onSelected: (_) => setState(
-                                          () => activeFilter = filter,
+                                        child: ChoiceChip(
+                                          label: Text(label),
+                                          selected: selected,
+                                          selectedColor: Colors.brown,
+                                          backgroundColor: Colors.white,
+                                          labelStyle: TextStyle(
+                                            color: selected
+                                                ? Colors.white
+                                                : Colors.brown,
+                                          ),
+                                          onSelected: (_) => setState(
+                                            () => activeFilter = filter,
+                                          ),
                                         ),
-                                      ),
-                                    );
-                                  }).toList(),
+                                      );
+                                    }).toList(),
+                              ),
                             ),
                           ),
                           if (_hostsError != null) ...[
@@ -839,6 +959,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       _buildHostSection(
                         title: tr('Top Hosts', 'Talent Teratas'),
                         sectionHosts: topHosts,
+                        markFirstCard: true,
                       ),
 
                     if (newHosts.isNotEmpty)
@@ -872,6 +993,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildHostSection({
     required String title,
     required List<DemoUserHost> sectionHosts,
+    bool markFirstCard = false,
   }) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
@@ -909,16 +1031,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 spacing: spacing,
                 runSpacing: 20,
                 children: List.generate(sectionHosts.length, (idx) {
+                  final card = UserHostCard(
+                    host: sectionHosts[idx],
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      '/profile',
+                      arguments: sectionHosts[idx],
+                    ),
+                  );
                   return SizedBox(
                     width: itemWidth,
-                    child: UserHostCard(
-                      host: sectionHosts[idx],
-                      onTap: () => Navigator.pushNamed(
-                        context,
-                        '/profile',
-                        arguments: sectionHosts[idx],
-                      ),
-                    ),
+                    child: markFirstCard && idx == 0
+                        ? CoachTarget(id: 'user.firstCard', child: card)
+                        : card,
                   );
                 }),
               );

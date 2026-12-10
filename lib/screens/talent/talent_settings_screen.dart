@@ -11,6 +11,7 @@ import 'talent_ui_shared.dart';
 import '../../core/l10n/app_language.dart';
 import '../shared/language_picker.dart';
 import '../shared/skeleton.dart';
+import '../shared/coach_mark.dart';
 
 class TalentSettingsScreen extends StatefulWidget {
   const TalentSettingsScreen({
@@ -524,6 +525,42 @@ class _TalentSettingsScreenState extends State<TalentSettingsScreen> {
                                 subtitle: Text(languageLabel(context)),
                                 trailing: const Icon(Icons.chevron_right),
                                 onTap: () => showLanguagePicker(context),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            TalentSectionCard(
+                              child: ListTile(
+                                key: const ValueKey('talent-replay-guide'),
+                                contentPadding: EdgeInsets.zero,
+                                leading: const CircleAvatar(
+                                  backgroundColor: Color(0xFFFDE7C8),
+                                  child: Icon(
+                                    Icons.lightbulb_outline_rounded,
+                                    color: talentAmberDark,
+                                  ),
+                                ),
+                                title: Text(
+                                  tr(
+                                    'Replay app guide',
+                                    'Ulangi panduan aplikasi',
+                                  ),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  tr(
+                                    'Show the tips on Home again',
+                                    'Tampilkan lagi petunjuk di Beranda',
+                                  ),
+                                ),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () async {
+                                  navigateToTalentTab(context, '/talent-home');
+                                  await CoachMarks.replay(
+                                    CoachMarks.talentHomeTour,
+                                  );
+                                },
                               ),
                             ),
                             const SizedBox(height: 16),

@@ -8,6 +8,7 @@ import '../../core/services/chat_service.dart';
 import '../../core/services/talent_interest_service.dart';
 import '../../core/services/telephone_session_service.dart';
 import '../../core/l10n/app_language.dart';
+import '../shared/coach_mark.dart';
 
 const Color userCreamBackground = Color(0xFFF5F1E8);
 const Color userAmber = Color(0xFF9A654D);
@@ -285,105 +286,111 @@ class _UserBottomNavState extends State<UserBottomNav> {
             final isActive = widget.currentRoute == item.route;
             final showNotification =
                 item.route == '/messages' && _notificationCount > 0;
-            return InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: () {
-                if (!isActive) {
-                  navigateToUserTab(context, item.route);
-                }
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (showNotification)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 4),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF9E7D8),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          tr('Activity', 'Aktivitas'),
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: isActive
-                                ? userAmberDark
-                                : const Color(0xFF8B5A3C),
-                          ),
-                        ),
-                      ),
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
+            return CoachTarget(
+              id: 'user.nav.${item.route}',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () {
+                  if (!isActive) {
+                    navigateToUserTab(context, item.route);
+                  }
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (showNotification)
                         Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: isActive
-                                ? userAmberDark
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(14),
+                          margin: const EdgeInsets.only(bottom: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
                           ),
-                          child: Icon(
-                            item.icon,
-                            size: 20,
-                            color: isActive
-                                ? Colors.white
-                                : const Color(0xFF7F7A75),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF9E7D8),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            tr('Activity', 'Aktivitas'),
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: isActive
+                                  ? userAmberDark
+                                  : const Color(0xFF8B5A3C),
+                            ),
                           ),
                         ),
-                        if (showNotification)
-                          Positioned(
-                            top: -4,
-                            right: -4,
-                            child: Container(
-                              constraints: const BoxConstraints(
-                                minWidth: 18,
-                                minHeight: 18,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFE34B57),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Center(
-                                child: Text(
-                                  _notificationCount > 99
-                                      ? '99+'
-                                      : '$_notificationCount',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w700,
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: isActive
+                                  ? userAmberDark
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Icon(
+                              item.icon,
+                              size: 20,
+                              color: isActive
+                                  ? Colors.white
+                                  : const Color(0xFF7F7A75),
+                            ),
+                          ),
+                          if (showNotification)
+                            Positioned(
+                              top: -4,
+                              right: -4,
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minWidth: 18,
+                                  minHeight: 18,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFE34B57),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    _notificationCount > 99
+                                        ? '99+'
+                                        : '$_notificationCount',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      item.label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: isActive
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        color: isActive
-                            ? userAmberDark
-                            : const Color(0xFF7F7A75),
+                        ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        item.label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: isActive
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: isActive
+                              ? userAmberDark
+                              : const Color(0xFF7F7A75),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -527,10 +534,7 @@ Future<void> showUserHostPreview(
                   Navigator.pop(dialogContext);
                   onOpen?.call();
                 },
-                child: _HostCardFace(
-                  host: host,
-                  nameLimit: UserHostCard.previewNameLimit,
-                ),
+                child: _HostPreviewFace(host: host),
               ),
               if (onOpen != null) ...[
                 const SizedBox(height: 14),
@@ -558,6 +562,105 @@ Future<void> showUserHostPreview(
       );
     },
   );
+}
+
+/// The long-press card: only the photo, the name (up to 25 characters, on
+/// two lines if needed), the age and the city, in a calm, readable size.
+class _HostPreviewFace extends StatelessWidget {
+  const _HostPreviewFace({required this.host});
+
+  final DemoUserHost host;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = UserHostCard.shortName(
+      host.name,
+      UserHostCard.previewNameLimit,
+    );
+    return AspectRatio(
+      aspectRatio: 0.8,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            host.imageUrl.trim().isEmpty
+                ? const _HostPhotoPlaceholder()
+                : Image.network(
+                    host.imageUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const _HostPhotoPlaceholder(),
+                  ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0.5, 1],
+                  colors: [Color(0x00000000), Color(0xCC000000)],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 18,
+              right: 18,
+              bottom: 18,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2,
+                    ),
+                  ),
+                  if (host.age > 0) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      tr('${host.age} years', '${host.age} tahun'),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 15,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          host.city,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _HostCardFace extends StatelessWidget {

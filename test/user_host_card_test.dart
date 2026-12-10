@@ -114,7 +114,11 @@ void main() {
 
     await tester.longPress(find.byType(UserHostCard));
     await tester.pumpAndSettle();
+    // Only the name, age and city: no tier, flag, gender or status.
     expect(find.text('Anastasia Putri'), findsOneWidget);
+    expect(find.text('23 tahun'), findsOneWidget);
+    expect(find.text('Jakarta'), findsNWidgets(2));
+    expect(find.text('Online'), findsOneWidget);
 
     await tester.tap(find.text('Lihat profil'));
     await tester.pumpAndSettle();

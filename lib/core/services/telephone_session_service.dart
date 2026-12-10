@@ -28,13 +28,9 @@ class TelephoneSessionService {
       );
     }
 
-    final existingSession = await _findReusableSession(
-      talentAccountId: trimmedTalentAccountId,
-    );
-    if (existingSession != null) {
-      return existingSession;
-    }
-
+    // The server continues a session that is still open, or opens a new one.
+    // Picking one from the local list could take a room that has already
+    // ended and leave the call button unavailable.
     final response = await ApiClient.postJson(
       '/meet-requests',
       body: {
@@ -259,27 +255,6 @@ class TelephoneSessionService {
       ApiClient.invalidateCache('/sessions/$trimmedRoomId');
       ApiClient.invalidateCache('/sessions/$trimmedRoomId/livekit-access');
     }
-  }
-
-  static Future<TelephoneSessionDetail?> _findReusableSession({
-    required String talentAccountId,
-  }) async {
-    final sessions = await getSessions(forceRefresh: true);
-    for (final session in sessions) {
-      if (session.counterpartAccountId != talentAccountId) {
-        continue;
-      }
-
-      if (session.status == 'completed' ||
-          session.status == 'cancelled' ||
-          session.status == 'rejected') {
-        continue;
-      }
-
-      return getSessionDetail(session.roomId, forceRefresh: true);
-    }
-
-    return null;
   }
 
   static Future<TelephoneSessionDetail?> _findCreatedSession({

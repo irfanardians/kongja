@@ -7,6 +7,7 @@ import '../../core/services/chat_room_clock.dart';
 import '../../core/services/chat_service.dart';
 import '../../core/services/session_extension.dart';
 import '../../core/l10n/app_language.dart';
+import 'extension_prompt.dart';
 import 'session_billing.dart';
 
 /// The warning comes this long before the chat ends.
@@ -75,9 +76,6 @@ class _ChatTimerBarState extends State<ChatTimerBar> {
   /// Rooms already warned in this app run, so reopening does not repeat it.
   static final Set<String> _warnedRooms = <String>{};
 
-  /// Requests for more time the talent was already asked about.
-  static final Set<String> _askedRequests = <String>{};
-
   bool _busy = false;
 
   /// User: asks the talent for one more hour.
@@ -128,7 +126,7 @@ class _ChatTimerBarState extends State<ChatTimerBar> {
         !clock.canAnswerExtension ||
         request == null ||
         !request.isPending ||
-        !_askedRequests.add('${widget.roomId}:${request.key}')) {
+        !ExtensionPrompt.markAsked(widget.roomId, request.key)) {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) async {

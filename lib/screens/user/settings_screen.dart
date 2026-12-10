@@ -18,6 +18,7 @@ import 'user_ui_shared.dart';
 import '../../core/l10n/app_language.dart';
 import '../shared/language_picker.dart';
 import '../shared/skeleton.dart';
+import '../shared/coach_mark.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -430,6 +431,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             subtitle: Text(languageLabel(context)),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => showLanguagePicker(context),
+                          ),
+                          ListTile(
+                            key: const ValueKey('user-replay-guide'),
+                            contentPadding: EdgeInsets.zero,
+                            leading: const CircleAvatar(
+                              backgroundColor: Color(0xFFF6EBDD),
+                              child: Icon(
+                                Icons.lightbulb_outline_rounded,
+                                color: Color(0xFF8B5A3C),
+                              ),
+                            ),
+                            title: Text(
+                              tr('Replay app guide', 'Ulangi panduan aplikasi'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              tr(
+                                'Show the tips on Home again',
+                                'Tampilkan lagi petunjuk di Beranda',
+                              ),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () async {
+                              Navigator.of(context).pop();
+                              userTabRouteNotifier.value = '/home';
+                              await CoachMarks.replay(CoachMarks.userHomeTour);
+                            },
                           ),
                         ],
                       ),

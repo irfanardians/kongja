@@ -11,6 +11,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/services/auth_service.dart';
+import '../shared/forgot_password_screen.dart';
 import '../shared/loading_splash.dart';
 import '../../core/l10n/app_language.dart';
 
@@ -524,12 +525,18 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               const SizedBox(height: 18),
 
-                              // Forgot Password. The login is always kept on
-                              // the phone until signing out, like other apps.
+                              // Forgot Password: a code is emailed and the
+                              // new password is set in the app.
                               Align(
                                 alignment: Alignment.centerRight,
                                 child: TextButton(
-                                  onPressed: () {},
+                                  key: const Key('login-forgot-password'),
+                                  onPressed: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const ForgotPasswordScreen(),
+                                    ),
+                                  ),
                                   style: TextButton.styleFrom(
                                     foregroundColor: Color(0xFF92400E),
                                     textStyle: const TextStyle(

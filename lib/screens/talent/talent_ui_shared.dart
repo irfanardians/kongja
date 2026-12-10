@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/services/chat_service.dart';
 import '../../core/services/telephone_session_service.dart';
 import '../../core/l10n/app_language.dart';
+import '../shared/coach_mark.dart';
 
 const Color talentBg = Color(0xFFFFF8E1);
 const Color talentAmberDark = Color(0xFFB45309);
@@ -184,86 +185,92 @@ class _TalentBottomNavState extends State<TalentBottomNav> {
             final isActive = widget.currentRoute == item.route;
             final showNotification =
                 item.route == '/talent-messages' && _notificationCount > 0;
-            return InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () {
-                if (!isActive) {
-                  navigateToTalentTab(context, item.route);
-                }
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            gradient: isActive
-                                ? const LinearGradient(
-                                    colors: [talentAmberDark, talentAmber],
-                                  )
-                                : null,
-                            color: isActive ? null : Colors.transparent,
-                            borderRadius: BorderRadius.circular(14),
+            return CoachTarget(
+              id: 'talent.nav.${item.route}',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () {
+                  if (!isActive) {
+                    navigateToTalentTab(context, item.route);
+                  }
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              gradient: isActive
+                                  ? const LinearGradient(
+                                      colors: [talentAmberDark, talentAmber],
+                                    )
+                                  : null,
+                              color: isActive ? null : Colors.transparent,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Icon(
+                              item.icon,
+                              color: isActive
+                                  ? Colors.white
+                                  : const Color(0xFF7C746D),
+                              size: 20,
+                            ),
                           ),
-                          child: Icon(
-                            item.icon,
-                            color: isActive
-                                ? Colors.white
-                                : const Color(0xFF7C746D),
-                            size: 20,
-                          ),
-                        ),
-                        if (showNotification)
-                          Positioned(
-                            top: -4,
-                            right: -4,
-                            child: Container(
-                              constraints: const BoxConstraints(
-                                minWidth: 18,
-                                minHeight: 18,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFE34B57),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Center(
-                                child: Text(
-                                  _notificationCount > 99
-                                      ? '99+'
-                                      : '$_notificationCount',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w700,
+                          if (showNotification)
+                            Positioned(
+                              top: -4,
+                              right: -4,
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minWidth: 18,
+                                  minHeight: 18,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFE34B57),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    _notificationCount > 99
+                                        ? '99+'
+                                        : '$_notificationCount',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      item.label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: isActive
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: isActive
-                            ? talentAmberDark
-                            : const Color(0xFF7C746D),
+                        ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        item.label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: isActive
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: isActive
+                              ? talentAmberDark
+                              : const Color(0xFF7C746D),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );

@@ -1256,15 +1256,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                             ),
                             _divider(),
                             _menuTile(
-                              icon: Icons.workspace_premium_rounded,
-                              iconBg: const Color(0xFFFFF8D9),
-                              iconColor: const Color(0xFFE0A100),
-                              title: 'Membership',
-                              subtitle: tr('Upgrade to VIP', 'Upgrade ke VIP'),
-                              onTap: () {},
-                            ),
-                            _divider(),
-                            _menuTile(
                               icon: Icons.notifications_active_rounded,
                               iconBg: const Color(0xFFE3F2FD),
                               iconColor: const Color(0xFF3A7BD5),

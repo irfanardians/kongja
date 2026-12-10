@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../shared/chat_media.dart';
+import '../shared/chat_scroll.dart';
 import '../shared/chat_timer.dart';
 
 import '../../core/auth/auth_session.dart';
@@ -25,7 +26,11 @@ class TalentChatScreen extends StatefulWidget {
   State<TalentChatScreen> createState() => _TalentChatScreenState();
 }
 
-class _TalentChatScreenState extends State<TalentChatScreen> {
+class _TalentChatScreenState extends State<TalentChatScreen>
+    with ChatScrollFollow<TalentChatScreen> {
+  @override
+  ScrollController get chatScrollController => _scrollController;
+
   static const Duration _duplicateSendWindow = Duration(seconds: 20);
 
   final TextEditingController _messageController = TextEditingController();
@@ -53,6 +58,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
   @override
   void initState() {
     super.initState();
+    initChatScroll();
     ChatNotificationService.instance.setActiveRoom(widget.session.roomId);
     ChatService.roomTicks(widget.session.roomId).addListener(_onTicksChanged);
     _subscribeRealtime();
@@ -71,6 +77,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
     ChatService.roomTicks(
       widget.session.roomId,
     ).removeListener(_onTicksChanged);
+    disposeChatScroll();
     _scrollController.dispose();
     super.dispose();
   }
@@ -97,6 +104,15 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
         return;
       }
 
+      // Counted on the jump button when it is new and from the other side.
+      final isNewIncoming =
+          !_isTalentMessage(event) &&
+          !_messages.any(
+            (message) =>
+                message.id == event.id ||
+                (event.clientMessageId.isNotEmpty &&
+                    message.clientMessageId == event.clientMessageId),
+          );
       setState(() {
         _upsertMessage(
           ChatMessageData(
@@ -112,6 +128,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
             messageType: event.messageType,
             media: event.media,
             caption: event.caption,
+            replyTo: event.replyTo,
           ),
         );
         _messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -119,7 +136,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
       if (!_isTalentMessage(event)) {
         unawaited(_markRoomReadIfNeeded());
       }
-      _scheduleScrollToLatest();
+      followLatest(newIncoming: isNewIncoming ? 1 : 0);
     });
     _readReceiptSubscription = ChatService.realtime.readReceiptStream.listen((
       event,
@@ -150,6 +167,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
         return;
       }
 
+      final knownIds = _messages.map((message) => message.id).toSet();
       setState(() {
         final mergedMessages = _mergeFetchedMessages(messages);
         _messages
@@ -161,7 +179,14 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
         _isLoading = false;
       });
       unawaited(_markRoomReadIfNeeded(messages: messages));
-      _scheduleScrollToLatest();
+      followLatest(
+        newIncoming: _messages
+            .where(
+              (message) =>
+                  !knownIds.contains(message.id) && !_isTalentMessage(message),
+            )
+            .length,
+      );
     } on AuthServiceException catch (error) {
       if (!mounted) {
         return;
@@ -661,19 +686,8 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
     }
   }
 
-  void _scheduleScrollToLatest() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) {
-        return;
-      }
-
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-      );
-    });
-  }
+  /// After sending: down to the latest message.
+  void _scheduleScrollToLatest() => scrollToLatest();
 
   @override
   Widget build(BuildContext context) {
@@ -777,152 +791,177 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
             if (widget.session.roomId.isNotEmpty)
               ChatTimerBar(roomId: widget.session.roomId, isUser: false),
             Expanded(
-              child: _isLoading
-                  ? const SkeletonChat()
-                  : _messages.isEmpty
-                  ? Center(
-                      child: Text(
-                        tr(
-                          'No messages from the user in this room yet.',
-                          'Belum ada pesan dari pengguna di ruang ini.',
-                        ),
-                        style: TextStyle(color: Color(0xFF8B837D)),
-                      ),
-                    )
-                  : SkeletonRefresh(
-                      skeleton: const SkeletonChat(),
-                      onRefresh: () =>
-                          _loadMessages(forceRefresh: true, showLoading: false),
-                      child: ListView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-                        itemCount: _messages.length,
-                        itemBuilder: (context, index) {
-                          final message = _messages[index];
-                          final isTalent = _isTalentMessage(message);
-                          final outgoingState = isTalent
-                              ? _outgoingStateFor(message)
-                              : null;
-                          return _wrapBubble(
-                            message,
-                            Align(
-                              alignment: isTalent
-                                  ? Alignment.centerRight
-                                  : Alignment.centerLeft,
-                              child: GestureDetector(
-                                onLongPress: _isUnsent(message)
-                                    ? null
-                                    : () => _showMessageActions(message),
-                                onTap:
-                                    isTalent &&
-                                        outgoingState ==
-                                            _OutgoingMessageState.failed
-                                    ? () => _retryMessage(message)
-                                    : null,
-                                child: Container(
-                                  margin: const EdgeInsets.only(bottom: 14),
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 280,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isTalent
-                                        ? const Color(0xFF2C2A29)
-                                        : Colors.white,
-                                    borderRadius: BorderRadius.only(
-                                      topLeft: const Radius.circular(22),
-                                      topRight: const Radius.circular(22),
-                                      bottomLeft: Radius.circular(
-                                        isTalent ? 22 : 6,
-                                      ),
-                                      bottomRight: Radius.circular(
-                                        isTalent ? 6 : 22,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: _isLoading
+                        ? const SkeletonChat()
+                        : _messages.isEmpty
+                        ? Center(
+                            child: Text(
+                              tr(
+                                'No messages from the user in this room yet.',
+                                'Belum ada pesan dari pengguna di ruang ini.',
+                              ),
+                              style: TextStyle(color: Color(0xFF8B837D)),
+                            ),
+                          )
+                        : SkeletonRefresh(
+                            skeleton: const SkeletonChat(),
+                            onRefresh: () => _loadMessages(
+                              forceRefresh: true,
+                              showLoading: false,
+                            ),
+                            child: ListView.builder(
+                              controller: _scrollController,
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                20,
+                                16,
+                                16,
+                              ),
+                              itemCount: _messages.length,
+                              itemBuilder: (context, index) {
+                                final message = _messages[index];
+                                final isTalent = _isTalentMessage(message);
+                                final outgoingState = isTalent
+                                    ? _outgoingStateFor(message)
+                                    : null;
+                                return _wrapBubble(
+                                  message,
+                                  Align(
+                                    alignment: isTalent
+                                        ? Alignment.centerRight
+                                        : Alignment.centerLeft,
+                                    child: GestureDetector(
+                                      onLongPress: _isUnsent(message)
+                                          ? null
+                                          : () => _showMessageActions(message),
+                                      onTap:
+                                          isTalent &&
+                                              outgoingState ==
+                                                  _OutgoingMessageState.failed
+                                          ? () => _retryMessage(message)
+                                          : null,
+                                      child: Container(
+                                        margin: const EdgeInsets.only(
+                                          bottom: 14,
+                                        ),
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 280,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 12,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isTalent
+                                              ? const Color(0xFF2C2A29)
+                                              : Colors.white,
+                                          borderRadius: BorderRadius.only(
+                                            topLeft: const Radius.circular(22),
+                                            topRight: const Radius.circular(22),
+                                            bottomLeft: Radius.circular(
+                                              isTalent ? 22 : 6,
+                                            ),
+                                            bottomRight: Radius.circular(
+                                              isTalent ? 6 : 22,
+                                            ),
+                                          ),
+                                          boxShadow: isTalent
+                                              ? null
+                                              : const [
+                                                  BoxShadow(
+                                                    color: Color(0x10000000),
+                                                    blurRadius: 8,
+                                                    offset: Offset(0, 2),
+                                                  ),
+                                                ],
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            if (message.replyTo != null)
+                                              ChatReplyQuote(
+                                                reply: message.replyTo!,
+                                                authorName: _replyAuthor(
+                                                  message.replyTo!,
+                                                ),
+                                                onDark: isTalent,
+                                                onTap: () => _jumpToMessage(
+                                                  message.replyTo!.id,
+                                                ),
+                                              ),
+                                            ChatMessageContent(
+                                              message: message,
+                                              mine: isTalent,
+                                              textStyle: TextStyle(
+                                                color: isTalent
+                                                    ? Colors.white
+                                                    : const Color(0xFF2B2826),
+                                                fontSize: 15,
+                                              ),
+                                            ),
+                                            if (isTalent &&
+                                                outgoingState ==
+                                                    _OutgoingMessageState
+                                                        .failed)
+                                              Padding(
+                                                padding: EdgeInsets.only(
+                                                  top: 6,
+                                                ),
+                                                child: Text(
+                                                  tr(
+                                                    'Tap to resend',
+                                                    'Ketuk untuk kirim ulang',
+                                                  ),
+                                                  style: TextStyle(
+                                                    color: Color(0xFFFFC9C9),
+                                                    fontSize: 11,
+                                                  ),
+                                                ),
+                                              ),
+                                            const SizedBox(height: 8),
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  message.timestampLabel,
+                                                  style: TextStyle(
+                                                    color: isTalent
+                                                        ? Colors.white70
+                                                        : const Color(
+                                                            0xFF8B837D,
+                                                          ),
+                                                    fontSize: 11,
+                                                  ),
+                                                ),
+                                                if (isTalent) ...[
+                                                  const SizedBox(width: 6),
+                                                  _buildOutgoingStatusIcon(
+                                                    outgoingState!,
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                    boxShadow: isTalent
-                                        ? null
-                                        : const [
-                                            BoxShadow(
-                                              color: Color(0x10000000),
-                                              blurRadius: 8,
-                                              offset: Offset(0, 2),
-                                            ),
-                                          ],
                                   ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      if (message.replyTo != null)
-                                        ChatReplyQuote(
-                                          reply: message.replyTo!,
-                                          authorName: _replyAuthor(
-                                            message.replyTo!,
-                                          ),
-                                          onDark: isTalent,
-                                          onTap: () => _jumpToMessage(
-                                            message.replyTo!.id,
-                                          ),
-                                        ),
-                                      ChatMessageContent(
-                                        message: message,
-                                        mine: isTalent,
-                                        textStyle: TextStyle(
-                                          color: isTalent
-                                              ? Colors.white
-                                              : const Color(0xFF2B2826),
-                                          fontSize: 15,
-                                        ),
-                                      ),
-                                      if (isTalent &&
-                                          outgoingState ==
-                                              _OutgoingMessageState.failed)
-                                        Padding(
-                                          padding: EdgeInsets.only(top: 6),
-                                          child: Text(
-                                            tr(
-                                              'Tap to resend',
-                                              'Ketuk untuk kirim ulang',
-                                            ),
-                                            style: TextStyle(
-                                              color: Color(0xFFFFC9C9),
-                                              fontSize: 11,
-                                            ),
-                                          ),
-                                        ),
-                                      const SizedBox(height: 8),
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            message.timestampLabel,
-                                            style: TextStyle(
-                                              color: isTalent
-                                                  ? Colors.white70
-                                                  : const Color(0xFF8B837D),
-                                              fontSize: 11,
-                                            ),
-                                          ),
-                                          if (isTalent) ...[
-                                            const SizedBox(width: 6),
-                                            _buildOutgoingStatusIcon(
-                                              outgoingState!,
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                                );
+                              },
                             ),
-                          );
-                        },
-                      ),
-                    ),
+                          ),
+                  ),
+                  Positioned(
+                    right: 16,
+                    bottom: 12,
+                    child: jumpToLatestButton(),
+                  ),
+                ],
+              ),
             ),
             if (_replyingTo != null)
               Container(
@@ -1079,6 +1118,7 @@ class _TalentChatScreenState extends State<TalentChatScreen> {
 
   /// Scrolls to the quoted message and lights it up for a moment.
   Future<void> _jumpToMessage(String messageId) async {
+    markReadingOlder();
     final index = _messages.indexWhere((message) => message.id == messageId);
     if (index < 0) {
       ScaffoldMessenger.of(context).showSnackBar(
