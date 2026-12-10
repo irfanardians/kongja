@@ -38,7 +38,8 @@ void main() {
   ) async {
     await pump(tester, host(gender: 'Female'));
 
-    expect(find.text('Sari, 24'), findsOneWidget);
+    expect(find.text('Sari'), findsOneWidget);
+    expect(find.text(', 24'), findsOneWidget);
     expect(find.text('Bandung'), findsOneWidget);
     expect(find.text('Long biography text'), findsNothing);
     expect(find.byIcon(Icons.monetization_on), findsNothing);
@@ -65,5 +66,59 @@ void main() {
     }, 0);
     expect(mapped.age, 24);
     expect(mapped.gender, 'Female');
+  });
+
+  test('the card shows 7 characters of the name, the preview 25', () {
+    expect(UserHostCard.shortName('Nadia', 7), 'Nadia');
+    expect(UserHostCard.shortName('Anastasia Putri', 7), 'Anastas…');
+    expect(
+      UserHostCard.shortName('Anastasia Putri Maharani Wijaya', 25),
+      'Anastasia Putri Maharani…',
+    );
+  });
+
+  testWidgets('a long press shows a bigger card with more of the name', (
+    tester,
+  ) async {
+    var opened = 0;
+    final long = DemoUserHost(
+      id: 2,
+      name: 'Anastasia Putri',
+      age: 23,
+      city: 'Jakarta',
+      countryCode: '',
+      description: '',
+      imageUrl: '',
+      pricePerMin: 0,
+      tierLabel: '',
+      rating: 0,
+      reviewCount: 0,
+      badges: const [],
+      portfolio: const [],
+      isOnline: true,
+      location: '',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 180,
+            child: UserHostCard(host: long, onTap: () => opened++),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Anastas…'), findsOneWidget);
+    expect(find.text(', 23'), findsOneWidget);
+    expect(find.text('Online'), findsOneWidget);
+
+    await tester.longPress(find.byType(UserHostCard));
+    await tester.pumpAndSettle();
+    expect(find.text('Anastasia Putri'), findsOneWidget);
+
+    await tester.tap(find.text('Lihat profil'));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+    expect(find.text('Anastasia Putri'), findsNothing);
   });
 }

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'dart:math' as math;
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/services/chat_service.dart';
@@ -458,126 +460,307 @@ class UserFlagBadge extends StatelessWidget {
   }
 }
 
+/// A talent on Home and Favorites: the photo fills the card, with online
+/// status and gender top left, the flag top right, the tier bottom right
+/// and the name, age and city at the bottom. A long press shows a bigger
+/// card with more of the name.
 class UserHostCard extends StatelessWidget {
   const UserHostCard({super.key, required this.host, this.onTap});
 
   final DemoUserHost host;
   final VoidCallback? onTap;
 
+  /// Characters of the name on the card and on the bigger card.
+  static const int nameLimit = 7;
+  static const int previewNameLimit = 25;
+
+  /// [name] cut to [limit] characters, with "…" when it was longer.
+  static String shortName(String name, int limit) {
+    final text = name.trim().characters;
+    return text.length <= limit
+        ? text.toString()
+        : '${text.take(limit).toString().trimRight()}…';
+  }
+
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(22),
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Stack(
-            clipBehavior: Clip.none,
+    return Semantics(
+      button: true,
+      label: host.name,
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: () {
+          HapticFeedback.mediumImpact();
+          showUserHostPreview(context, host, onOpen: onTap);
+        },
+        child: _HostCardFace(host: host, nameLimit: nameLimit),
+      ),
+    );
+  }
+}
+
+/// The bigger card from a long press: same data, more of the name, and a
+/// button to the profile.
+Future<void> showUserHostPreview(
+  BuildContext context,
+  DemoUserHost host, {
+  VoidCallback? onOpen,
+}) {
+  return showDialog<void>(
+    context: context,
+    barrierColor: Colors.black54,
+    builder: (dialogContext) {
+      final width = math.min(
+        MediaQuery.sizeOf(dialogContext).width * 0.8,
+        340.0,
+      );
+      return Center(
+        child: SizedBox(
+          width: width,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(22),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x14000000),
-                      blurRadius: 12,
-                      offset: Offset(0, 6),
-                    ),
-                  ],
+              GestureDetector(
+                onTap: () {
+                  Navigator.pop(dialogContext);
+                  onOpen?.call();
+                },
+                child: _HostCardFace(
+                  host: host,
+                  nameLimit: UserHostCard.previewNameLimit,
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(22),
-                  child: Stack(
-                    children: [
-                      AspectRatio(
-                        aspectRatio: 0.78,
-                        // No photo yet, or it fails to load: a soft placeholder.
-                        child: host.imageUrl.trim().isEmpty
-                            ? const _HostPhotoPlaceholder()
-                            : Image.network(
-                                host.imageUrl,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    const _HostPhotoPlaceholder(),
-                              ),
+              ),
+              if (onOpen != null) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: userAmber,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                      Positioned(
-                        top: 8,
-                        right: 8,
-                        child: Container(
-                          width: 18,
-                          height: 18,
-                          decoration: BoxDecoration(
-                            color: host.isOnline
-                                ? const Color(0xFF3BC45B)
-                                : const Color(0xFFC9C9C9),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 3),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        right: 8,
-                        bottom: 8,
-                        child: UserFlagBadge(
-                          countryCode: host.countryCode,
-                          size: 30,
-                          borderWidth: 2,
-                          innerPadding: 2,
-                        ),
-                      ),
-                      if (UserGenderBadge.hasIcon(host.gender))
-                        Positioned(
-                          left: 6,
-                          bottom: 8,
-                          child: UserGenderBadge(gender: host.gender),
-                        ),
-                    ],
+                    ),
+                    onPressed: () {
+                      Navigator.pop(dialogContext);
+                      onOpen();
+                    },
+                    child: Text(tr('View profile', 'Lihat profil')),
                   ),
                 ),
-              ),
-              // Centred under the photo; gender and flag sit in the corners.
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: -2,
-                child: Center(child: _UserTierBadge(label: host.tierLabel)),
-              ),
+              ],
             ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            host.age > 0 ? '${host.name}, ${host.age}' : host.name,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF1F1F1F),
+        ),
+      );
+    },
+  );
+}
+
+class _HostCardFace extends StatelessWidget {
+  const _HostCardFace({required this.host, required this.nameLimit});
+
+  final DemoUserHost host;
+  final int nameLimit;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Everything grows and shrinks with the card: 170 wide is 1.0.
+        final scale = (constraints.maxWidth / 170).clamp(0.62, 2.0);
+        final name = UserHostCard.shortName(host.name, nameLimit);
+        final titleStyle = TextStyle(
+          color: Colors.white,
+          fontSize: 19 * scale,
+          fontWeight: FontWeight.w800,
+          height: 1.15,
+          shadows: const [Shadow(color: Color(0x66000000), blurRadius: 6)],
+        );
+        final inset = 10 * scale;
+        return AspectRatio(
+          aspectRatio: 0.72,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22 * scale),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x1F000000),
+                  blurRadius: 12,
+                  offset: Offset(0, 6),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(22 * scale),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // No photo yet, or it fails to load: a soft placeholder.
+                  host.imageUrl.trim().isEmpty
+                      ? const _HostPhotoPlaceholder()
+                      : Image.network(
+                          host.imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const _HostPhotoPlaceholder(),
+                        ),
+                  // Shades so white text and badges read on any photo.
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0, 0.28, 0.55, 1],
+                        colors: [
+                          Color(0x59000000),
+                          Color(0x00000000),
+                          Color(0x00000000),
+                          Color(0xB3000000),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: inset,
+                    left: inset,
+                    right: inset + 40 * scale,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _OnlinePill(online: host.isOnline, scale: scale),
+                            if (UserGenderBadge.hasIcon(host.gender)) ...[
+                              SizedBox(width: 6 * scale),
+                              UserGenderBadge(
+                                gender: host.gender,
+                                size: 30 * scale,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: inset,
+                    right: inset,
+                    child: UserFlagBadge(
+                      countryCode: host.countryCode,
+                      size: 36 * scale,
+                      borderWidth: 2.5 * scale,
+                      innerPadding: 0,
+                    ),
+                  ),
+                  Positioned(
+                    left: inset + 2 * scale,
+                    right: inset + 50 * scale,
+                    bottom: inset + 2 * scale,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // The age stays whole; only the name may shrink.
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: titleStyle,
+                              ),
+                            ),
+                            if (host.age > 0)
+                              Text(', ${host.age}', style: titleStyle),
+                          ],
+                        ),
+                        SizedBox(height: 3 * scale),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.location_on_outlined,
+                              size: 14 * scale,
+                              color: Colors.white,
+                            ),
+                            SizedBox(width: 3 * scale),
+                            Flexible(
+                              child: Text(
+                                host.city,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.92),
+                                  fontSize: 13 * scale,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    right: inset - 2 * scale,
+                    bottom: inset - 2 * scale,
+                    child: _UserTierBadge(
+                      label: host.tierLabel,
+                      size: 50 * scale,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 2),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.location_on, size: 16, color: Color(0xFFE54184)),
-              const SizedBox(width: 2),
-              Flexible(
-                child: Text(
-                  host.city,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: Color(0xFF7A716D),
-                  ),
-                ),
-              ),
-            ],
+        );
+      },
+    );
+  }
+}
+
+/// "Online" or "Offline" on a dark pill; follows the talent's status live.
+class _OnlinePill extends StatelessWidget {
+  const _OnlinePill({required this.online, required this.scale});
+
+  final bool online;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: 10 * scale,
+        vertical: 5 * scale,
+      ),
+      decoration: BoxDecoration(
+        color: const Color(0x8C2A211C),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8 * scale,
+            height: 8 * scale,
+            decoration: BoxDecoration(
+              color: online ? const Color(0xFF4ADE80) : const Color(0xFFB8B0A8),
+              shape: BoxShape.circle,
+            ),
+          ),
+          SizedBox(width: 5 * scale),
+          Text(
+            online ? 'Online' : 'Offline',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 13 * scale,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ],
       ),
@@ -585,10 +768,9 @@ class UserHostCard extends StatelessWidget {
   }
 }
 
-/// A male or female symbol with no background, readable on any photo
-/// thanks to a soft shadow.
+/// A male or female symbol on a soft coloured circle.
 class UserGenderBadge extends StatelessWidget {
-  const UserGenderBadge({super.key, required this.gender, this.size = 26});
+  const UserGenderBadge({super.key, required this.gender, this.size = 30});
 
   final String gender;
   final double size;
@@ -605,14 +787,18 @@ class UserGenderBadge extends StatelessWidget {
     final isMale = _isMale(gender);
     return Semantics(
       label: isMale ? tr('Male', 'Pria') : tr('Female', 'Wanita'),
-      child: Icon(
-        isMale ? Icons.male_rounded : Icons.female_rounded,
-        size: size,
-        color: isMale ? const Color(0xFF6FB6FF) : const Color(0xFFFF7EB6),
-        shadows: const [
-          Shadow(color: Color(0xB3000000), blurRadius: 6),
-          Shadow(color: Color(0x80000000), blurRadius: 2),
-        ],
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: isMale ? const Color(0xE65B9BE0) : const Color(0xE6D9779F),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          isMale ? Icons.male_rounded : Icons.female_rounded,
+          size: size * 0.62,
+          color: Colors.white,
+        ),
       ),
     );
   }
@@ -631,9 +817,10 @@ class _BottomNavItem {
 }
 
 class _UserTierBadge extends StatelessWidget {
-  const _UserTierBadge({required this.label});
+  const _UserTierBadge({required this.label, this.size = 64});
 
   final String label;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -643,17 +830,14 @@ class _UserTierBadge extends StatelessWidget {
     }
 
     return SizedBox(
-      width: 64,
-      height: 64,
-      child: ColoredBox(
-        color: Colors.transparent,
-        child: Image.asset(
-          assetPath,
-          fit: BoxFit.contain,
-          alignment: Alignment.center,
-          filterQuality: FilterQuality.high,
-          gaplessPlayback: true,
-        ),
+      width: size,
+      height: size,
+      child: Image.asset(
+        assetPath,
+        fit: BoxFit.contain,
+        alignment: Alignment.center,
+        filterQuality: FilterQuality.high,
+        gaplessPlayback: true,
       ),
     );
   }
@@ -711,10 +895,22 @@ class _HostPhotoPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ColoredBox(
-      color: Color(0xFFEDE4DA),
-      child: Center(
-        child: Icon(Icons.person_rounded, size: 40, color: Color(0xFFBFAF9F)),
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFCDB091), Color(0xFF8E6E53)],
+        ),
+      ),
+      child: FractionallySizedBox(
+        widthFactor: 0.9,
+        alignment: Alignment.bottomCenter,
+        child: FittedBox(
+          fit: BoxFit.contain,
+          alignment: Alignment.bottomCenter,
+          child: Icon(Icons.person_rounded, color: Color(0x66F3E6D6)),
+        ),
       ),
     );
   }
