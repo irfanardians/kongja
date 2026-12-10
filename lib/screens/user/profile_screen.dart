@@ -12,6 +12,7 @@
 //
 // Untuk pengembangan backend, pastikan response sesuai kebutuhan UI.
 
+import '../shared/tier_style.dart';
 import '../shared/coin_text.dart';
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
@@ -139,6 +140,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _presenceSub?.cancel();
     FavoriteService.likedIds.removeListener(_likesChanged);
     super.dispose();
+  }
+
+  /// Badges beside the tier: never the tier or a language again (the card
+  /// from Home carries both while the profile loads).
+  List<String> get _extraBadges {
+    final skip = {
+      host.tierLabel.trim().toLowerCase(),
+      for (final language in host.languages) language.trim().toLowerCase(),
+    };
+    return [
+      for (final badge in host.badges)
+        if (!skip.contains(badge.trim().toLowerCase())) badge,
+    ];
   }
 
   bool get _isMeetLocked {
@@ -331,10 +345,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required List<String> specialties,
     required List<String> languages,
   }) {
+    // The tier has its own row above the languages, so it is not a badge.
     final badges = <String>[];
-    if (tierLabel.trim().isNotEmpty) {
-      badges.add(tierLabel);
-    }
     if (verificationStatus.trim().isNotEmpty && verificationStatus != 'draft') {
       badges.add(_capitalize(verificationStatus));
     }
@@ -1267,14 +1279,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             child: SkeletonLines(lines: 2, dark: true),
                           ),
                         const SizedBox(height: 16),
-                        if (host.languages.isNotEmpty ||
-                            host.badges.isNotEmpty ||
+                        if (host.tierLabel.trim().isNotEmpty ||
+                            host.languages.isNotEmpty ||
+                            _extraBadges.isNotEmpty ||
                             host.biography.trim().isNotEmpty)
                           _FrostedPanel(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                if (host.tierLabel.trim().isNotEmpty ||
+                                    _extraBadges.isNotEmpty) ...[
+                                  _panelLabel(
+                                    Icons.workspace_premium_rounded,
+                                    tr('Tier', 'Tingkat'),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      if (host.tierLabel.trim().isNotEmpty)
+                                        _TierChip(level: host.tierLabel),
+                                      for (final badge in _extraBadges)
+                                        _InfoChip(label: badge, accent: true),
+                                    ],
+                                  ),
+                                ],
                                 if (host.languages.isNotEmpty) ...[
+                                  if (host.tierLabel.trim().isNotEmpty ||
+                                      _extraBadges.isNotEmpty)
+                                    const SizedBox(height: 14),
                                   _panelLabel(
                                     Icons.translate_rounded,
                                     tr('Languages', 'Bahasa'),
@@ -1289,21 +1325,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ],
                                   ),
                                 ],
-                                if (host.badges.isNotEmpty) ...[
-                                  if (host.languages.isNotEmpty)
-                                    const SizedBox(height: 14),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: [
-                                      for (final badge in host.badges)
-                                        _InfoChip(label: badge, accent: true),
-                                    ],
-                                  ),
-                                ],
                                 if (host.biography.trim().isNotEmpty) ...[
-                                  if (host.languages.isNotEmpty ||
-                                      host.badges.isNotEmpty)
+                                  if (host.tierLabel.trim().isNotEmpty ||
+                                      host.languages.isNotEmpty ||
+                                      _extraBadges.isNotEmpty)
                                     const Padding(
                                       padding: EdgeInsets.symmetric(
                                         vertical: 14,
@@ -2890,6 +2915,45 @@ class _FrostedPanel extends StatelessWidget {
           ),
           child: child,
         ),
+      ),
+    );
+  }
+}
+
+/// The talent's tier: its logo and name on the tier's own colours.
+class _TierChip extends StatelessWidget {
+  const _TierChip({required this.level});
+
+  final String level;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TierStyle.of(level);
+    final normalized = level.trim().toLowerCase();
+    // Old accounts say "basic": that is Bronze today.
+    final name = const {'', 'basic', 'dasar', 'bronze'}.contains(normalized)
+        ? 'Bronze'
+        : '${normalized[0].toUpperCase()}${normalized.substring(1)}';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 4, 14, 4),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: style.gradient),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TierLogo(level: level, size: 26),
+          const SizedBox(width: 6),
+          Text(
+            name,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

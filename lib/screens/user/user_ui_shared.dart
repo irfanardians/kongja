@@ -522,11 +522,16 @@ class UserHostCard extends StatelessWidget {
                       Positioned(
                         right: 8,
                         bottom: 8,
-                        child: UserFlagBadge(countryCode: host.countryCode),
+                        child: UserFlagBadge(
+                          countryCode: host.countryCode,
+                          size: 30,
+                          borderWidth: 2,
+                          innerPadding: 2,
+                        ),
                       ),
                       if (UserGenderBadge.hasIcon(host.gender))
                         Positioned(
-                          left: 8,
+                          left: 6,
                           bottom: 8,
                           child: UserGenderBadge(gender: host.gender),
                         ),
@@ -534,10 +539,12 @@ class UserHostCard extends StatelessWidget {
                   ),
                 ),
               ),
+              // Centred under the photo; gender and flag sit in the corners.
               Positioned(
-                right: 56,
+                left: 0,
+                right: 0,
                 bottom: -2,
-                child: _UserTierBadge(label: host.tierLabel),
+                child: Center(child: _UserTierBadge(label: host.tierLabel)),
               ),
             ],
           ),
@@ -578,9 +585,10 @@ class UserHostCard extends StatelessWidget {
   }
 }
 
-/// Round badge with a male or female symbol, matching [UserFlagBadge].
+/// A male or female symbol with no background, readable on any photo
+/// thanks to a soft shadow.
 class UserGenderBadge extends StatelessWidget {
-  const UserGenderBadge({super.key, required this.gender, this.size = 42});
+  const UserGenderBadge({super.key, required this.gender, this.size = 26});
 
   final String gender;
   final double size;
@@ -597,25 +605,14 @@ class UserGenderBadge extends StatelessWidget {
     final isMale = _isMale(gender);
     return Semantics(
       label: isMale ? tr('Male', 'Pria') : tr('Female', 'Wanita'),
-      child: Container(
-        width: size,
-        height: size,
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Color(0x26000000),
-              blurRadius: 8,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Icon(
-          isMale ? Icons.male_rounded : Icons.female_rounded,
-          size: size * 0.6,
-          color: isMale ? const Color(0xFF2F80ED) : const Color(0xFFE54184),
-        ),
+      child: Icon(
+        isMale ? Icons.male_rounded : Icons.female_rounded,
+        size: size,
+        color: isMale ? const Color(0xFF6FB6FF) : const Color(0xFFFF7EB6),
+        shadows: const [
+          Shadow(color: Color(0xB3000000), blurRadius: 6),
+          Shadow(color: Color(0x80000000), blurRadius: 2),
+        ],
       ),
     );
   }
