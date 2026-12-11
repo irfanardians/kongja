@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/config/api_config.dart';
 import '../../core/auth/auth_session.dart';
 import '../../core/services/call_tones.dart';
 import '../../core/services/ongoing_call.dart';
@@ -430,10 +431,11 @@ class _TelephoneSessionScreenState extends State<TelephoneSessionScreen> {
     final canHide = session?.callStatus.trim().toLowerCase() == 'ongoing';
     final showChrome = !_chrome.isHidden(canHide: canHide);
 
+    // Dark to the very bottom, also where the controls fade out.
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F4F6),
+      backgroundColor: const Color(0xFF040507),
       body: _isLoading && session == null
-          ? const SafeArea(child: SkeletonList(rows: 4))
+          ? const SafeArea(child: SkeletonList(rows: 4, dark: true))
           : CallChromeArea(
               chrome: _chrome,
               canHide: canHide,
@@ -706,6 +708,33 @@ class _PrimaryAction {
   final VoidCallback? onPressed;
 }
 
+/// The other person's photo, or a person icon when there is none or it
+/// cannot be loaded.
+class _CallAvatarImage extends StatelessWidget {
+  const _CallAvatarImage({required this.url});
+
+  final String url;
+
+  static const _placeholder = Center(
+    child: Icon(Icons.person_outline_rounded, size: 84, color: Colors.white),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (url.isEmpty) {
+      return _placeholder;
+    }
+    return Image.network(
+      url,
+      key: const Key('call-peer-photo'),
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      errorBuilder: (_, _, _) => _placeholder,
+    );
+  }
+}
+
 class _CallHero extends StatelessWidget {
   const _CallHero({
     required this.name,
@@ -736,18 +765,10 @@ class _CallHero extends StatelessWidget {
           ),
           child: Padding(
             padding: const EdgeInsets.all(6),
-            child: CircleAvatar(
-              backgroundColor: Colors.transparent,
-              backgroundImage: avatarUrl.trim().isNotEmpty
-                  ? NetworkImage(avatarUrl)
-                  : null,
-              child: avatarUrl.trim().isEmpty
-                  ? const Icon(
-                      Icons.person_outline_rounded,
-                      size: 84,
-                      color: Colors.white,
-                    )
-                  : null,
+            child: ClipOval(
+              child: _CallAvatarImage(
+                url: ApiConfig.resolveExternalUrl(avatarUrl),
+              ),
             ),
           ),
         ),

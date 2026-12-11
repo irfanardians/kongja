@@ -12,7 +12,6 @@
 import '../shared/coin_text.dart';
 import 'package:kongja/core/utils/country_code.dart';
 import 'dart:io' show Platform;
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -979,21 +978,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       ValueListenableBuilder<List<DemoMeetRequest>>(
                         valueListenable: demoScheduleStore,
                         builder: (context, value, child) {
-                          final userSchedules = [...value]
-                            ..sort(
-                              (left, right) => right.date.compareTo(left.date),
-                            );
-                          // Open bookings need an action, so always show them
-                          // all, soonest first. Fill up to 3 with history.
-                          final openSchedules = userSchedules.reversed
-                              .where((request) => request.isOpen)
-                              .toList();
-                          final shownSchedules = [
-                            ...openSchedules,
-                            ...userSchedules
-                                .where((request) => !request.isOpen)
-                                .take(math.max(0, 3 - openSchedules.length)),
-                          ];
+                          // Only what still matters, soonest first, so the
+                          // page stays short. Rejected, cancelled and done
+                          // bookings are under History in "See all".
+                          final userSchedules =
+                              value.where(_stillActive).toList()..sort(
+                                (left, right) =>
+                                    left.date.compareTo(right.date),
+                              );
+                          final shownSchedules = userSchedules;
 
                           return Container(
                             width: double.infinity,
@@ -1033,10 +1026,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                       borderRadius: BorderRadius.circular(18),
                                     ),
                                     child: Text(
-                                      tr(
-                                        'No schedules submitted yet.',
-                                        'Belum ada jadwal yang diajukan.',
-                                      ),
+                                      value.isEmpty
+                                          ? tr(
+                                              'No schedules submitted yet.',
+                                              'Belum ada jadwal yang diajukan.',
+                                            )
+                                          : tr(
+                                              'No active schedules. Finished ones are under History in See all.',
+                                              'Tidak ada jadwal aktif. Jadwal yang sudah selesai ada di Riwayat pada Lihat semua.',
+                                            ),
                                       style: TextStyle(
                                         color: Color(0xFF6A625B),
                                       ),
@@ -1177,7 +1175,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                       ),
                                     ),
                                   ),
-                                if (userSchedules.isNotEmpty)
+                                if (value.isNotEmpty)
                                   Align(
                                     alignment: Alignment.centerRight,
                                     child: TextButton.icon(
@@ -1187,8 +1185,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                       ),
                                       label: Text(
                                         tr(
-                                          'See all (${userSchedules.length})',
-                                          'Lihat semua (${userSchedules.length})',
+                                          'See all (${value.length})',
+                                          'Lihat semua (${value.length})',
                                         ),
                                       ),
                                     ),
@@ -1593,6 +1591,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       ).showSnackBar(SnackBar(content: Text(message)));
     }
   }
+
+  /// Waiting, upcoming, or still to be reported or finished.
+  bool _stillActive(DemoMeetRequest request) =>
+      request.isOpen ||
+      request.isUnderReview ||
+      request.canUserReport ||
+      request.canUserComplete;
 
   /// Cancel, report or finish, also offered on the detail screen.
   List<Widget> _bookingActions(BuildContext context, DemoMeetRequest request) =>

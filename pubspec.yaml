@@ -83,6 +83,7 @@ flutter:
     - assets/sounds/
     - assets/branding/kongja-logo.png
     - assets/branding/coin.png
+    - assets/avatars/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

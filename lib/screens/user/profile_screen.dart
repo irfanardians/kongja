@@ -155,9 +155,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ];
   }
 
+  /// Services the talent's tier closes (chat, voice, video, meet) and why,
+  /// as the server says. Null until known.
+  Map<String, String>? _closedServices;
+
+  /// Why [service] cannot be ordered now, or null when it can.
+  String? _closedReason(String service) => _closedServices?[service];
+
+  String _closedLabel(String reason) => reason == 'quota_full'
+      ? tr('Fully booked', 'Kuota penuh')
+      : tr('Not available', 'Tidak tersedia');
+
   bool get _isMeetLocked {
+    final closed = _closedServices;
+    if (closed != null) {
+      return closed.containsKey('meet');
+    }
+    // Before the server answers: Bronze has no meetups.
     final normalizedTier = host.tierLabel.trim().toLowerCase();
     return normalizedTier == 'bronze' || normalizedTier == 'basic';
+  }
+
+  /// Voice and video cards: the price, or why they are closed.
+  String _mediaSubtitle(String service) {
+    final reason = _closedReason(service);
+    return reason == null ? _priceLabel(service) : _closedLabel(reason);
   }
 
   @override
@@ -243,6 +265,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       setState(() {
         _host = _mapProfileToHost(profile, fallbackHost: _host);
+        _closedServices = profile.unavailableServices;
         _isLoadingTalentProfile = false;
       });
       final blockReason =
@@ -1166,9 +1189,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          Positioned.fill(
-            child: Image.network(host.imageUrl, fit: BoxFit.cover),
-          ),
+          Positioned.fill(child: ProfilePhotoImage(url: host.imageUrl)),
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -1352,7 +1373,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton(
-                            onPressed: _startChatSession,
+                            onPressed: _closedReason('chat') == null
+                                ? _startChatSession
+                                : null,
                             style: FilledButton.styleFrom(
                               backgroundColor: const Color(0xFFCA6C34),
                               foregroundColor: Colors.white,
@@ -1362,8 +1385,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ),
                             child: CoinText(
-                              _priceForService('chat', host.servicePrices) ==
-                                      null
+                              _closedReason('chat') != null
+                                  ? tr(
+                                      'Chat • ${_closedLabel(_closedReason('chat')!)}',
+                                      'Obrolan • ${_closedLabel(_closedReason('chat')!)}',
+                                    )
+                                  : _priceForService(
+                                          'chat',
+                                          host.servicePrices,
+                                        ) ==
+                                        null
                                   ? tr('Chat Now', 'Obrolan Sekarang')
                                   : tr(
                                       'Chat Now • ${_priceLabel('chat')}',
@@ -1475,9 +1506,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 child: _actionCard(
                                   Icons.call_rounded,
                                   tr('Voice', 'Telepon'),
-                                  _priceLabel('voice'),
+                                  _mediaSubtitle('voice'),
                                   const Color(0xFF31B56A),
                                   () => _startMediaSession('voice'),
+                                  showWarning: _closedReason('voice') != null,
+                                  disabled: _closedReason('voice') != null,
                                 ),
                               ),
                             ),
@@ -1488,9 +1521,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 child: _actionCard(
                                   Icons.videocam_rounded,
                                   'Video',
-                                  _priceLabel('video'),
+                                  _mediaSubtitle('video'),
                                   const Color(0xFF7A5AF8),
                                   () => _startMediaSession('video'),
+                                  showWarning: _closedReason('video') != null,
+                                  disabled: _closedReason('video') != null,
                                 ),
                               ),
                             ),
@@ -1501,7 +1536,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 child: _actionCard(
                                   Icons.location_on_rounded,
                                   tr('Meet', 'Pertemuan'),
-                                  _isMeetLocked
+                                  _closedReason('meet') != null
+                                      ? _closedLabel(_closedReason('meet')!)
+                                      : _isMeetLocked
                                       ? tr(
                                           'Silver tier only',
                                           'Khusus tingkat Silver',

@@ -9,6 +9,7 @@ import '../../core/services/talent_interest_service.dart';
 import '../../core/services/telephone_session_service.dart';
 import '../../core/l10n/app_language.dart';
 import '../shared/coach_mark.dart';
+import '../shared/tier_style.dart';
 
 const Color userCreamBackground = Color(0xFFF5F1E8);
 const Color userAmber = Color(0xFF9A654D);
@@ -584,13 +585,7 @@ class _HostPreviewFace extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            host.imageUrl.trim().isEmpty
-                ? const _HostPhotoPlaceholder()
-                : Image.network(
-                    host.imageUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const _HostPhotoPlaceholder(),
-                  ),
+            ProfilePhotoImage(url: host.imageUrl, gender: host.gender),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -703,14 +698,7 @@ class _HostCardFace extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   // No photo yet, or it fails to load: a soft placeholder.
-                  host.imageUrl.trim().isEmpty
-                      ? const _HostPhotoPlaceholder()
-                      : Image.network(
-                          host.imageUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) =>
-                              const _HostPhotoPlaceholder(),
-                        ),
+                  ProfilePhotoImage(url: host.imageUrl, gender: host.gender),
                   // Shades so white text and badges read on any photo.
                   const DecoratedBox(
                     decoration: BoxDecoration(
@@ -975,31 +963,66 @@ class _FlagCodeFallback extends StatelessWidget {
 }
 
 class _TierAssetResolver {
-  static String? assetPathFor(String label) {
-    switch (label.toLowerCase()) {
-      case 'bronze':
-      case 'basic':
-        return 'lib/tier/bronze.PNG';
-      case 'silver':
-        return 'lib/tier/silver.PNG';
-      case 'gold':
-        return 'lib/tier/gold.PNG';
-      case 'platinum':
-        return 'lib/tier/platinum.PNG';
-      case 'diamond':
-      case 'vip':
-        return 'lib/tier/diamond.PNG';
-      default:
-        return null;
+  static String? assetPathFor(String label) => TierStyle.maybeOf(label)?.asset;
+}
+
+/// The default photo for someone without one: blue for men, pink for
+/// women. Anyone else keeps the soft brown placeholder.
+class DefaultProfilePhoto {
+  DefaultProfilePhoto._();
+
+  static const male = 'assets/avatars/default_male.jpg';
+  static const female = 'assets/avatars/default_female.jpg';
+
+  static String? assetFor(String gender) =>
+      switch (gender.trim().toLowerCase()) {
+        'male' || 'pria' || 'laki-laki' || 'm' => male,
+        'female' || 'wanita' || 'perempuan' || 'f' => female,
+        _ => null,
+      };
+}
+
+/// [url] filled in, or the default photo for [gender] when there is none or
+/// it cannot be loaded.
+class ProfilePhotoImage extends StatelessWidget {
+  const ProfilePhotoImage({super.key, required this.url, this.gender = ''});
+
+  final String url;
+  final String gender;
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = _HostPhotoPlaceholder(gender: gender);
+    if (url.trim().isEmpty) {
+      return placeholder;
     }
+    return Image.network(
+      url,
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      errorBuilder: (_, _, _) => placeholder,
+    );
   }
 }
 
 class _HostPhotoPlaceholder extends StatelessWidget {
-  const _HostPhotoPlaceholder();
+  const _HostPhotoPlaceholder({this.gender = ''});
+
+  final String gender;
 
   @override
   Widget build(BuildContext context) {
+    final asset = DefaultProfilePhoto.assetFor(gender);
+    if (asset != null) {
+      return Image.asset(
+        asset,
+        key: ValueKey(asset),
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+      );
+    }
     return const DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(

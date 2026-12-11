@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/l10n/app_language.dart';
+import 'app_open_ad.dart';
 
 /// How the highlighted control is used, shown as a small hint on it.
 enum CoachGesture { none, tap, longPress }
@@ -546,13 +547,25 @@ mixin CoachTourStarter<T extends StatefulWidget> on State<T> {
       if (!mounted) {
         return;
       }
-      unawaited(
-        CoachMarks.showOnce(
-          context,
-          tourId: coachTourId,
-          steps: buildCoachSteps(),
-        ),
-      );
+      unawaited(_startTourOrAd());
     });
+  }
+
+  /// First time: the tour. Afterwards: Kongja's app-open ad, if there is
+  /// one, once each time the app is opened.
+  Future<void> _startTourOrAd() async {
+    if (await CoachMarks.isDone(coachTourId)) {
+      if (mounted) {
+        await AppOpenAds.maybeShow(context);
+      }
+      return;
+    }
+    if (mounted) {
+      await CoachMarks.showOnce(
+        context,
+        tourId: coachTourId,
+        steps: buildCoachSteps(),
+      );
+    }
   }
 }

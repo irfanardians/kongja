@@ -211,7 +211,32 @@ class TalentPublicProfileService {
       verificationStatus: _stringValue(data['verification_status']),
       portfolioUrls: _extractPortfolioUrls(data, fallbackAvatarUrl: avatarUrl),
       servicePrices: _extractServicePrices(data['tier_pricing']),
+      unavailableServices: parseUnavailableServices(data['tier_access']),
     );
+  }
+
+  /// Services the talent's tier closes, by the app's names (chat, voice,
+  /// video, meet), with why: `not_offered` or `quota_full`.
+  /// Null when the server does not say (an older server).
+  static Map<String, String>? parseUnavailableServices(Object? tierAccess) {
+    final services = tierAccess is Map ? tierAccess['services'] : null;
+    if (services is! Map) {
+      return null;
+    }
+    const names = {
+      'chat': 'chat',
+      'call': 'voice',
+      'video': 'video',
+      'meet': 'meet',
+    };
+    final closed = <String, String>{};
+    services.forEach((key, value) {
+      final name = names[key.toString()];
+      if (name != null && value is Map && value['available'] == false) {
+        closed[name] = value['reason']?.toString() ?? 'not_offered';
+      }
+    });
+    return closed;
   }
 
   static Map<String, dynamic>? _extractDataMap(dynamic decoded) {
@@ -457,7 +482,11 @@ class TalentPublicProfileData {
     required this.verificationStatus,
     required this.portfolioUrls,
     required this.servicePrices,
+    this.unavailableServices,
   });
+
+  /// Closed services (chat, voice, video, meet) and why.
+  final Map<String, String>? unavailableServices;
 
   final String accountId;
   final String displayName;

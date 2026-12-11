@@ -10,6 +10,7 @@ import 'package:kongja/core/services/meet_booking_service.dart';
 import 'package:kongja/screens/shared/meet_booking_detail.dart';
 import 'package:kongja/screens/shared/report_problem_dialog.dart';
 import 'package:kongja/shared/demo_schedule_store.dart';
+import 'package:kongja/shared/meet_local_marks.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> booking({
@@ -55,6 +56,7 @@ void main() {
       const LoginResult(role: 'user', accessToken: 't', accountId: 'user-a'),
     );
     demoScheduleStore.clear();
+    meetLocalMarks.reset();
   });
 
   Future<void> withServer(
@@ -334,6 +336,83 @@ void main() {
       );
       expect(find.text('Batas jawaban talent'), findsOneWidget);
     });
+  });
+
+  testWidgets('the talent answers a request on the details from the push', (
+    tester,
+  ) async {
+    AuthSession.instance.saveLogin(
+      const LoginResult(
+        role: 'talent',
+        accessToken: 't',
+        accountId: 'talent-b',
+      ),
+    );
+    Map<String, dynamic>? sent;
+    await withServer(
+      (request) {
+        if (request.method == 'PATCH') {
+          expect(request.url.path, endsWith('/bookings/booking-1/status'));
+          sent = jsonDecode(request.body) as Map<String, dynamic>;
+          return ok(booking(status: 'accepted'));
+        }
+        return ok([booking()]);
+      },
+      () async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: MeetBookingDetailScreen(bookingId: 'booking-1'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('meet-accept-booking-1')), findsOneWidget);
+        expect(find.byKey(const Key('meet-decline-booking-1')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('meet-accept-booking-1')));
+        await tester.pumpAndSettle();
+
+        // Opening it is seeing it: the bell stops counting it.
+        expect(meetLocalMarks.isSeen('booking-1'), isTrue);
+        expect(sent, {'status': 'accepted'});
+        expect(
+          demoScheduleStore.value.single.status,
+          DemoMeetRequestStatus.accepted,
+        );
+        // Answered: the buttons are gone.
+        expect(find.byKey(const Key('meet-accept-booking-1')), findsNothing);
+      },
+    );
+  });
+
+  testWidgets('the user sees no answer buttons on their own request', (
+    tester,
+  ) async {
+    await withServer((_) => ok([booking()]), () async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: MeetBookingDetailScreen(bookingId: 'booking-1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('meet-accept-booking-1')), findsNothing);
+    });
+  });
+
+  testWidgets('the user reads a rejection on its details, once per change', (
+    tester,
+  ) async {
+    await withServer((_) => ok([booking(status: 'rejected')]), () async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: MeetBookingDetailScreen(bookingId: 'booking-1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+    });
+    expect(meetLocalMarks.isSeen('booking-1:rejected'), isTrue);
+    // A later change of the same booking is news again.
+    expect(meetLocalMarks.isSeen('booking-1:cancelled'), isFalse);
   });
 
   test('prices are read by duration', () async {

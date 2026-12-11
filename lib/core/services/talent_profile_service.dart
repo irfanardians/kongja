@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../auth/auth_session.dart';
 import 'api_client.dart';
 import 'auth_service.dart';
 import 'talent_service.dart';
@@ -11,6 +13,26 @@ class TalentProfileService {
   TalentProfileService._();
 
   static const Duration _cacheMaxAge = Duration(minutes: 5);
+
+  static String _lastLevelKey(String accountId) =>
+      'talent_last_level.$accountId';
+
+  /// The tier this phone last got from the server for the signed-in talent,
+  /// so Home shows its colours at once; empty the first time.
+  static Future<String> lastKnownLevel() async {
+    final accountId = AuthSession.instance.accountId;
+    final preferences = await SharedPreferences.getInstance();
+    return preferences.getString(_lastLevelKey(accountId)) ?? '';
+  }
+
+  static Future<void> rememberLevel(String level) async {
+    final accountId = AuthSession.instance.accountId;
+    if (level.trim().isEmpty || accountId.isEmpty) {
+      return;
+    }
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(_lastLevelKey(accountId), level.trim());
+  }
 
   static TalentProfileData? peekCachedMyProfile() {
     final decoded = ApiClient.peekCachedJson(

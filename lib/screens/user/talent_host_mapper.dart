@@ -188,6 +188,10 @@ int _resolvePricePerHour(dynamic tierPricing, String level) {
       return 35;
     case 'diamond':
       return 40;
+    case 'star':
+      return 45;
+    case 'premium':
+      return 50;
     default:
       return 20;
   }

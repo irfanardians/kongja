@@ -6,6 +6,8 @@ import '../../core/auth/auth_session.dart';
 import '../../core/l10n/app_language.dart';
 import '../../main.dart';
 import '../../shared/demo_schedule_store.dart';
+import '../../shared/meet_local_marks.dart';
+import 'meet_answer_buttons.dart';
 import 'skeleton.dart';
 
 /// Actions on a booking (cancel, report, finish) that the opening screen owns.
@@ -347,6 +349,21 @@ class _MeetBookingDetailScreenState extends State<MeetBookingDetailScreen> {
   void initState() {
     super.initState();
     _load();
+    if (AuthSession.instance.role?.toLowerCase() == 'talent') {
+      // Opened, e.g. from the notification: the bell stops counting it.
+      meetLocalMarks.markSeen([widget.bookingId]);
+    }
+  }
+
+  /// A user who opens the booking has read the talent's answer.
+  void _markUserUpdateSeen() {
+    if (AuthSession.instance.role?.toLowerCase() == 'talent') {
+      return;
+    }
+    final request = _find(demoScheduleStore.value);
+    if (request != null && request.isUserNotificationVisible) {
+      meetLocalMarks.markSeen([meetUpdateMark(request)]);
+    }
   }
 
   Future<void> _load() async {
@@ -358,6 +375,7 @@ class _MeetBookingDetailScreenState extends State<MeetBookingDetailScreen> {
     }
     if (mounted) {
       setState(() => _loading = false);
+      _markUserUpdateSeen();
     }
   }
 
@@ -432,6 +450,16 @@ class _MeetBookingDetailScreenState extends State<MeetBookingDetailScreen> {
                     request.statusDescription,
                     style: const TextStyle(color: _muted, fontSize: 13),
                   ),
+                  // The talent answers right here, e.g. after tapping the
+                  // notification of a new request.
+                  if (isTalent &&
+                      request.status == DemoMeetRequestStatus.pending) ...[
+                    const SizedBox(height: 14),
+                    MeetAnswerButtons(
+                      key: ValueKey(request.id),
+                      request: request,
+                    ),
+                  ],
                 ]),
                 _card([
                   _sectionLabel(tr('Schedule', 'Jadwal')),

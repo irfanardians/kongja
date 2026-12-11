@@ -24,6 +24,7 @@ import '../../core/services/api_client.dart';
 import '../../core/services/talent_service.dart';
 import '../../core/services/user_wallet_service.dart';
 import '../../shared/demo_schedule_store.dart';
+import '../../shared/meet_local_marks.dart';
 import 'user_ui_shared.dart';
 import '../shared/background_permissions_sheet.dart';
 import '../shared/coach_mark.dart';
@@ -60,6 +61,7 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void initState() {
     super.initState();
+    meetLocalMarks.load();
     // Once: ask what the phone must allow so messages
     // arrive while the app is closed.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -336,6 +338,10 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _openScheduleNotifications(
     List<DemoScheduleNotification> notifications,
   ) async {
+    // Opening the list is reading it: the bell count goes away.
+    meetLocalMarks.markSeen(
+      notifications.map((item) => meetUpdateMark(item.request)),
+    );
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -714,29 +720,48 @@ class _HomeScreenState extends State<HomeScreen>
                                           ),
                                         ),
                                       ),
-                                      if (notifications.isNotEmpty)
-                                        Positioned(
-                                          right: 4,
-                                          top: 2,
-                                          child: Container(
-                                            width: 18,
-                                            height: 18,
-                                            decoration: const BoxDecoration(
-                                              color: Color(0xFFE34B57),
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: Center(
-                                              child: Text(
-                                                '${notifications.length}',
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w700,
+                                      // Only updates not opened yet.
+                                      ListenableBuilder(
+                                        listenable: meetLocalMarks,
+                                        builder: (context, _) {
+                                          final unseen = notifications
+                                              .where(
+                                                (item) =>
+                                                    !meetLocalMarks.isSeen(
+                                                      meetUpdateMark(
+                                                        item.request,
+                                                      ),
+                                                    ),
+                                              )
+                                              .length;
+                                          if (unseen == 0) {
+                                            return const SizedBox.shrink();
+                                          }
+                                          return Positioned(
+                                            right: 4,
+                                            top: 2,
+                                            child: Container(
+                                              key: const Key('user-bell-count'),
+                                              width: 18,
+                                              height: 18,
+                                              decoration: const BoxDecoration(
+                                                color: Color(0xFFE34B57),
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: Center(
+                                                child: Text(
+                                                  '$unseen',
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
                                                 ),
                                               ),
                                             ),
-                                          ),
-                                        ),
+                                          );
+                                        },
+                                      ),
                                     ],
                                   ),
                                 ],

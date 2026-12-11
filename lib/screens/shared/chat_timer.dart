@@ -141,34 +141,52 @@ class _ChatTimerBarState extends State<ChatTimerBar> {
       if (accept == null || !mounted) {
         return;
       }
-      try {
-        if (accept) {
-          await SessionExtensionService.accept(widget.roomId);
-        } else {
-          await SessionExtensionService.reject(widget.roomId);
-        }
-      } on NotEnoughCoinsException {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                tr(
-                  'The user no longer has enough coins. No time was added.',
-                  'Koin pengguna tidak cukup lagi. Waktu tidak ditambah.',
-                ),
-              ),
-            ),
-          );
-        }
-      } on Exception catch (error) {
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(error.toString())));
-        }
-      }
-      await ChatService.refreshRoom(widget.roomId);
+      await _answerExtension(accept);
     });
+  }
+
+  /// Talent: accepts or rejects the pending request, from the popup or
+  /// from the buttons in the bar.
+  Future<void> _answerExtension(bool accept) async {
+    if (_busy) {
+      return;
+    }
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (accept) {
+        await SessionExtensionService.accept(widget.roomId);
+      } else {
+        await SessionExtensionService.reject(widget.roomId);
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            accept
+                ? tr('One more hour was added.', 'Waktu ditambah 1 jam.')
+                : tr('The request was declined.', 'Permintaan ditolak.'),
+          ),
+        ),
+      );
+    } on NotEnoughCoinsException {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'The user no longer has enough coins. No time was added.',
+              'Koin pengguna tidak cukup lagi. Waktu tidak ditambah.',
+            ),
+          ),
+        ),
+      );
+    } on Exception catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      await ChatService.refreshRoom(widget.roomId);
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
   }
 
   void _maybeWarn(int? remaining, ChatRoomClock clock) {
@@ -343,6 +361,32 @@ class _ChatTimerBarState extends State<ChatTimerBar> {
                   ),
                   child: Text(tr('+1 hour', '+1 jam')),
                 ),
+              // Talent: answer here too, in case the popup was missed.
+              if (!widget.isUser &&
+                  clock.canAnswerExtension &&
+                  request != null &&
+                  request.isPending &&
+                  !clock.hasEnded(now)) ...[
+                TextButton(
+                  key: const Key('chat-extension-reject'),
+                  onPressed: _busy ? null : () => _answerExtension(false),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFC43B3B),
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: Text(tr('Reject', 'Tolak')),
+                ),
+                FilledButton(
+                  key: const Key('chat-extension-accept'),
+                  onPressed: _busy ? null : () => _answerExtension(true),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: Text(tr('Accept', 'Terima')),
+                ),
+              ],
             ],
           ),
         );

@@ -608,11 +608,14 @@ class TelephoneSessionService {
         value['stage_name'],
         value['display_name'],
       ]),
-      avatarUrl: _firstNonEmpty([
-        value['avatar_url'],
-        value['avatar'],
-        value['image_url'],
-      ]),
+      // The server may name its own host as localhost: use the reachable one.
+      avatarUrl: ApiConfig.resolveExternalUrl(
+        _firstNonEmpty([
+          value['avatar_url'],
+          value['avatar'],
+          value['image_url'],
+        ]),
+      ),
       accountId: _firstNonEmpty([value['account_id'], value['id']]),
       countryCode: countryCodeFor(
         code: value['country_code'],

@@ -23,10 +23,12 @@ import '../../core/services/talent_analytics_service.dart';
 import '../../core/services/talent_availability_service.dart';
 import '../../core/services/talent_profile_service.dart';
 import '../../shared/demo_schedule_store.dart';
+import '../../shared/meet_local_marks.dart';
 import 'talent_analytics_widgets.dart';
 import 'talent_ui_shared.dart';
 import '../shared/background_permissions_sheet.dart';
 import '../shared/decline_reason_dialog.dart';
+import '../shared/meet_answer_buttons.dart';
 import '../../core/l10n/app_language.dart';
 import '../shared/skeleton.dart';
 import '../shared/coach_mark.dart';
@@ -157,21 +159,54 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
     if (cachedProfile != null) {
       _applyProfile(cachedProfile);
     }
+    _showLastKnownTier();
     _loadTalentProfile();
     _loadBookings();
+    meetLocalMarks.load();
     _loadTierAnalytics();
     // An admin moved the talent to another tier: show it at once.
     _activitySub = ChatService.realtime.notificationActivityStream.listen((
       activity,
     ) {
       if (activity['type']?.toString() == 'talent_level_changed') {
-        _loadTalentProfile(forceRefresh: true);
+        _reloadAfterTierChange();
         _loadTierAnalytics();
       }
     });
   }
 
   StreamSubscription<Map<String, dynamic>>? _activitySub;
+
+  /// Reloads the tier; when it went up, the header has already faded to the
+  /// new colours and a short congratulation follows.
+  Future<void> _reloadAfterTierChange() async {
+    final before = _tierRank(_backendLevel);
+    await _loadTalentProfile(forceRefresh: true);
+    if (!mounted) {
+      return;
+    }
+    final after = _tierRank(_backendLevel);
+    if (before >= 0 && after > before) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          key: const Key('talent-tier-up'),
+          backgroundColor: _theme.icon,
+          content: Text(
+            tr(
+              'Congratulations, you moved up to ${getCurrentTier()['name']}!',
+              'Selamat, kamu naik ke ${getCurrentTier()['name']}!',
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Position of a level in [tiers], or -1 when unknown.
+  int _tierRank(String level) {
+    final tier = _findTierByLevel(level);
+    return tier == null ? -1 : tiers.indexOf(tier);
+  }
 
   /// Tier rules, 30-day coins and rating from the server.
   TalentAnalytics? _tierAnalytics;
@@ -228,10 +263,20 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
       _stageName = profile.stageName;
     }
     _backendLevel = profile.level;
+    TalentProfileService.rememberLevel(profile.level);
     currentRating = profile.averageRating;
     todayEarnings = profile.todayCoinEarning;
     weeklyEarnings = profile.thisWeekCoinEarning;
     monthlyEarnings = profile.monthToDateCoinEarning;
+  }
+
+  /// The tier saved on this phone, until the server answers; the server's
+  /// tier always wins.
+  Future<void> _showLastKnownTier() async {
+    final level = await TalentProfileService.lastKnownLevel();
+    if (mounted && _backendLevel.isEmpty && level.isNotEmpty) {
+      setState(() => _backendLevel = level);
+    }
   }
 
   Future<void> _loadTalentProfile({bool forceRefresh = false}) async {
@@ -352,11 +397,40 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
       'color': TierStyle.diamond.accent,
       'bgGradient': TierStyle.diamond.gradient,
     },
+    {
+      'name': 'Star',
+      'color': TierStyle.star.accent,
+      'bgGradient': TierStyle.star.gradient,
+    },
+    {
+      'name': 'Premium',
+      'color': TierStyle.premium.accent,
+      'bgGradient': TierStyle.premium.gradient,
+    },
   ];
 
   /// The tier the server gave the talent; Bronze until it is known.
   Map<String, dynamic> getCurrentTier() =>
       _findTierByLevel(_backendLevel) ?? tiers.first;
+
+  /// False until the profile has loaded: the tier shows as shimmer then,
+  /// never as a Bronze that turns into the real tier a moment later.
+  bool get _tierKnown => _findTierByLevel(_backendLevel) != null;
+
+  /// The colours of the page: those of the talent's tier, or quiet greys
+  /// while it loads.
+  TierStyle get _theme => TierStyle.maybeOf(_backendLevel) ?? _loadingTheme;
+
+  static const _loadingTheme = TierStyle(
+    asset: '',
+    gradient: [Color(0xFF6B7078), Color(0xFF3F434A)],
+    accent: Color(0xFF5F6773),
+    tint: Color(0xFFF1F3F6),
+    header: [Color(0xFF4B4F57), Color(0xFF5E636B)],
+    page: Color(0xFFF6F6F5),
+    soft: Color(0xFFECEDEF),
+    icon: Color(0xFF6B7078),
+  );
 
   Map<String, dynamic>? _findTierByLevel(String level) {
     final normalized = level.trim().toLowerCase();
@@ -393,24 +467,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
     return amount < 0 ? '-$formatted' : formatted;
   }
 
-  String? _tierAssetPath(String label) {
-    switch (label.toLowerCase()) {
-      case 'bronze':
-      case 'basic':
-        return 'lib/tier/bronze.PNG';
-      case 'silver':
-        return 'lib/tier/silver.PNG';
-      case 'gold':
-        return 'lib/tier/gold.PNG';
-      case 'platinum':
-        return 'lib/tier/platinum.PNG';
-      case 'diamond':
-      case 'vip':
-        return 'lib/tier/diamond.PNG';
-      default:
-        return null;
-    }
-  }
+  String? _tierAssetPath(String label) => TierStyle.maybeOf(label)?.asset;
 
   Widget _buildTierAssetBadge(String label, {double size = 28}) {
     final assetPath = _tierAssetPath(label);
@@ -430,6 +487,12 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
   }
 
   Future<void> _openScheduleSheet() async {
+    // Opening the list counts as having seen the waiting requests.
+    meetLocalMarks.markSeen(
+      demoScheduleStore.value
+          .where((request) => request.status == DemoMeetRequestStatus.pending)
+          .map((request) => request.id),
+    );
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -488,7 +551,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
             .toList();
 
         return Scaffold(
-          backgroundColor: const Color(0xFFFFF8E1),
+          backgroundColor: _theme.page,
           bottomNavigationBar: widget.showBottomNav
               ? const TalentBottomNav(currentRoute: '/talent-home')
               : null,
@@ -496,7 +559,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
             children: [
               SkeletonRefresh(
                 skeleton: const SkeletonPage(),
-                background: talentBg,
+                background: _theme.page,
                 onRefresh: _refreshHomeData,
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -504,14 +567,18 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
                   child: Column(
                     children: [
                       // Header gradient, avatar, tier badge, online toggle
-                      Container(
-                        decoration: const BoxDecoration(
+                      // The tier's colours; a new tier fades in.
+                      AnimatedContainer(
+                        key: const Key('talent-home-header'),
+                        duration: const Duration(milliseconds: 700),
+                        curve: Curves.easeInOut,
+                        decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            colors: [Color(0xFFB45309), Color(0xFFF59E42)],
+                            colors: _theme.header,
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
-                          borderRadius: BorderRadius.vertical(
+                          borderRadius: const BorderRadius.vertical(
                             bottom: Radius.circular(32),
                           ),
                         ),
@@ -556,10 +623,10 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
                                                 color: Colors.white,
                                                 shape: BoxShape.circle,
                                               ),
-                                              child: const Icon(
+                                              child: Icon(
                                                 Icons.flag,
                                                 size: 16,
-                                                color: Colors.orange,
+                                                color: _theme.icon,
                                               ),
                                             ),
                                           ),
@@ -588,47 +655,68 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
                                                     color: Colors.white,
                                                   ),
                                                 ),
-                                                Container(
-                                                  decoration: BoxDecoration(
-                                                    gradient: LinearGradient(
-                                                      colors: List<Color>.from(
-                                                        currentTier['bgGradient'],
-                                                      ),
+                                                if (!_tierKnown)
+                                                  const Shimmer(
+                                                    key: Key(
+                                                      'talent-tier-badge-loading',
                                                     ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          16,
-                                                        ),
-                                                    border: Border.all(
-                                                      color: Colors.white30,
+                                                    dark: true,
+                                                    child: SkeletonBox(
+                                                      width: 86,
+                                                      height: 30,
+                                                      radius: 16,
                                                     ),
-                                                  ),
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 10,
-                                                        vertical: 2,
-                                                      ),
-                                                  child: Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      _buildTierAssetBadge(
-                                                        currentTier['name'],
-                                                        size: 30,
-                                                      ),
-                                                      const SizedBox(width: 4),
-                                                      Text(
-                                                        currentTier['name'],
-                                                        style: const TextStyle(
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          color: Colors.white,
+                                                  )
+                                                else
+                                                  Container(
+                                                    key: const Key(
+                                                      'talent-tier-badge',
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      gradient: LinearGradient(
+                                                        colors: List<Color>.from(
+                                                          currentTier['bgGradient'],
                                                         ),
                                                       ),
-                                                    ],
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            16,
+                                                          ),
+                                                      border: Border.all(
+                                                        color: Colors.white30,
+                                                      ),
+                                                    ),
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 10,
+                                                          vertical: 2,
+                                                        ),
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        _buildTierAssetBadge(
+                                                          currentTier['name'],
+                                                          size: 30,
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 4,
+                                                        ),
+                                                        Text(
+                                                          currentTier['name'],
+                                                          style:
+                                                              const TextStyle(
+                                                                fontSize: 12,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold,
+                                                                color: Colors
+                                                                    .white,
+                                                              ),
+                                                        ),
+                                                      ],
+                                                    ),
                                                   ),
-                                                ),
                                               ],
                                             ),
                                             const SizedBox(height: 6),
@@ -657,7 +745,17 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
                                           Icons.notifications,
                                           color: Colors.white,
                                         ),
+                                        key: const Key(
+                                          'talent-notifications-bell',
+                                        ),
+                                        // Waiting meetup requests are what
+                                        // the red count shows, so they open
+                                        // first; otherwise the chats.
                                         onPressed: () {
+                                          if (pendingRequests.isNotEmpty) {
+                                            _openScheduleSheet();
+                                            return;
+                                          }
                                           navigateToTalentTab(
                                             context,
                                             '/talent-messages',
@@ -665,29 +763,45 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
                                         },
                                       ),
                                     ),
-                                    if (pendingRequests.isNotEmpty)
-                                      Positioned(
-                                        right: 8,
-                                        top: 8,
-                                        child: Container(
-                                          width: 18,
-                                          height: 18,
-                                          decoration: const BoxDecoration(
-                                            color: Colors.red,
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: Center(
-                                            child: Text(
-                                              '${pendingRequests.length}',
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w700,
+                                    // Only requests not opened yet; the
+                                    // list keeps them until answered.
+                                    ListenableBuilder(
+                                      listenable: meetLocalMarks,
+                                      builder: (context, _) {
+                                        final unseen = pendingRequests
+                                            .where(
+                                              (request) => !meetLocalMarks
+                                                  .isSeen(request.id),
+                                            )
+                                            .length;
+                                        if (unseen == 0) {
+                                          return const SizedBox.shrink();
+                                        }
+                                        return Positioned(
+                                          right: 8,
+                                          top: 8,
+                                          child: Container(
+                                            key: const Key('talent-bell-count'),
+                                            width: 18,
+                                            height: 18,
+                                            decoration: const BoxDecoration(
+                                              color: Colors.red,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: Center(
+                                              child: Text(
+                                                '$unseen',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ),
+                                        );
+                                      },
+                                    ),
                                   ],
                                 ),
                               ],
@@ -778,161 +892,171 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
                                 ],
                               ),
                               const SizedBox(height: 12),
-                              Container(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: List<Color>.from(
-                                      currentTier['bgGradient'],
+                              if (!_tierKnown)
+                                const SizedBox(
+                                  key: Key('talent-tier-card-loading'),
+                                  height: 204,
+                                  child: SkeletonBlock(radius: 20),
+                                )
+                              else
+                                Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: List<Color>.from(
+                                        currentTier['bgGradient'],
+                                      ),
                                     ),
+                                    borderRadius: BorderRadius.circular(20),
                                   ),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                padding: const EdgeInsets.all(20),
-                                child: Column(
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            _buildTierAssetBadge(
-                                              currentTier['name'],
-                                              size: 62,
-                                            ),
-                                            const SizedBox(width: 10),
-                                            Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  tr(
-                                                    'Current Tier',
-                                                    'Tingkat Saat Ini',
-                                                  ),
-                                                  style: TextStyle(
-                                                    color: Colors.white70,
-                                                    fontSize: 12,
-                                                  ),
-                                                ),
-                                                Text(
-                                                  currentTier['name'],
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontWeight: FontWeight.bold,
-                                                    fontSize: 20,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                        IconButton(
-                                          icon: Icon(
-                                            showTierDetails
-                                                ? Icons.keyboard_arrow_down
-                                                : Icons.chevron_right,
-                                            color: Colors.white,
-                                          ),
-                                          onPressed: () {
-                                            setState(
-                                              () => showTierDetails =
-                                                  !showTierDetails,
-                                            );
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Container(
-                                            decoration: BoxDecoration(
-                                              color: Colors.white.withOpacity(
-                                                0.2,
+                                  padding: const EdgeInsets.all(20),
+                                  child: Column(
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              _buildTierAssetBadge(
+                                                currentTier['name'],
+                                                size: 62,
                                               ),
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                            ),
-                                            padding: const EdgeInsets.all(12),
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  tr(
-                                                    'Monthly earnings',
-                                                    'Pendapatan bulanan',
+                                              const SizedBox(width: 10),
+                                              Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    tr(
+                                                      'Current Tier',
+                                                      'Tingkat Saat Ini',
+                                                    ),
+                                                    style: TextStyle(
+                                                      color: Colors.white70,
+                                                      fontSize: 12,
+                                                    ),
                                                   ),
-                                                  style: TextStyle(
-                                                    color: Colors.white70,
-                                                    fontSize: 12,
+                                                  Text(
+                                                    currentTier['name'],
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      fontSize: 20,
+                                                    ),
                                                   ),
-                                                ),
-                                                CoinText(
-                                                  '🪙 ${_formatCoinAmount(_coinsLast30Days)}',
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontWeight: FontWeight.bold,
-                                                    fontSize: 16,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Container(
-                                            decoration: BoxDecoration(
-                                              color: Colors.white.withOpacity(
-                                                0.2,
+                                                ],
                                               ),
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
+                                            ],
+                                          ),
+                                          IconButton(
+                                            icon: Icon(
+                                              showTierDetails
+                                                  ? Icons.keyboard_arrow_down
+                                                  : Icons.chevron_right,
+                                              color: Colors.white,
                                             ),
-                                            padding: const EdgeInsets.all(12),
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  tr('Rating', 'Penilaian'),
-                                                  style: TextStyle(
-                                                    color: Colors.white70,
-                                                    fontSize: 12,
-                                                  ),
+                                            onPressed: () {
+                                              setState(
+                                                () => showTierDetails =
+                                                    !showTierDetails,
+                                              );
+                                            },
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 16),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Container(
+                                              decoration: BoxDecoration(
+                                                color: Colors.white.withOpacity(
+                                                  0.2,
                                                 ),
-                                                Text(
-                                                  _ratingLabel,
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontWeight: FontWeight.bold,
-                                                    fontSize: 16,
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                              ),
+                                              padding: const EdgeInsets.all(12),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    tr(
+                                                      'Monthly earnings',
+                                                      'Pendapatan bulanan',
+                                                    ),
+                                                    style: TextStyle(
+                                                      color: Colors.white70,
+                                                      fontSize: 12,
+                                                    ),
                                                   ),
-                                                ),
-                                              ],
+                                                  CoinText(
+                                                    '🪙 ${_formatCoinAmount(_coinsLast30Days)}',
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      fontSize: 16,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
                                             ),
                                           ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Container(
+                                              decoration: BoxDecoration(
+                                                color: Colors.white.withOpacity(
+                                                  0.2,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                              ),
+                                              padding: const EdgeInsets.all(12),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    tr('Rating', 'Penilaian'),
+                                                    style: TextStyle(
+                                                      color: Colors.white70,
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    _ratingLabel,
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      fontSize: 16,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        tr(
+                                          'Last 30 days. See the requirements for the next tier below.',
+                                          '30 hari terakhir. Syarat tingkat berikutnya ada di bawah.',
                                         ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      tr(
-                                        'Last 30 days. See the requirements for the next tier below.',
-                                        '30 hari terakhir. Syarat tingkat berikutnya ada di bawah.',
+                                        style: const TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 11,
+                                        ),
                                       ),
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              if (showTierDetails)
+                              if (showTierDetails && _tierKnown)
                                 Container(
                                   margin: const EdgeInsets.only(top: 16),
                                   decoration: BoxDecoration(
@@ -1244,7 +1368,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
                                       vertical: 6,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFFFFE4C7),
+                                      color: _theme.soft,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
@@ -1252,8 +1376,8 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
                                         '${pendingRequests.length} new request',
                                         '${pendingRequests.length} permintaan baru',
                                       ),
-                                      style: const TextStyle(
-                                        color: Color(0xFFB45309),
+                                      style: TextStyle(
+                                        color: _theme.icon,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
                                       ),
@@ -1537,6 +1661,8 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
                 'Kamu berangkat sendiri ke titik temu; pengguna tidak menjemput.',
               ),
             ),
+            const SizedBox(height: 14),
+            MeetAnswerButtons(key: ValueKey(request.id), request: request),
           ],
         ),
       ),
@@ -1553,10 +1679,10 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: const Color(0xFFFFF3E0),
+              color: _theme.soft,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, size: 18, color: const Color(0xFFB45309)),
+            child: Icon(icon, size: 18, color: _theme.icon),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1587,7 +1713,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF6EA),
+        color: _theme.soft,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
@@ -1595,7 +1721,7 @@ class _TalentHomeScreenState extends State<TalentHomeScreen>
         children: [
           icon == Icons.monetization_on_outlined
               ? const CoinIcon(size: 15)
-              : Icon(icon, size: 14, color: const Color(0xFFB45309)),
+              : Icon(icon, size: 14, color: _theme.icon),
           const SizedBox(width: 6),
           Text(
             label,
@@ -1621,21 +1747,6 @@ class _TalentScheduleSheet extends StatefulWidget {
 class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
   String _activeTab = 'pending';
   final Set<String> _updatingIds = {};
-
-  Future<void> _confirmDecline(DemoMeetRequest request) async {
-    final reason = await askDeclineReason(
-      context,
-      title: tr('Why are you declining?', 'Kenapa kamu menolak?'),
-      confirmLabel: tr('Decline', 'Tolak'),
-      hint: tr(
-        'The user will see your reason and get their coins back.',
-        'Pengguna akan melihat alasanmu dan koinnya dikembalikan.',
-      ),
-    );
-    if (reason != null && mounted) {
-      await _respond(request, DemoMeetRequestStatus.rejected, reason: reason);
-    }
-  }
 
   Future<void> _confirmCancel(DemoMeetRequest request) async {
     final confirmed = await showDialog<bool>(
@@ -1988,46 +2099,7 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
           ),
           if (request.status == DemoMeetRequestStatus.pending) ...[
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _updatingIds.contains(request.id)
-                        ? null
-                        : () =>
-                              _respond(request, DemoMeetRequestStatus.accepted),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF2BAE66),
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    icon: const Icon(Icons.check_rounded),
-                    label: const Text('Accept'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _updatingIds.contains(request.id)
-                        ? null
-                        : () => _confirmDecline(request),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFD54343),
-                      side: const BorderSide(color: Color(0xFFF0B1B1)),
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    icon: const Icon(Icons.close_rounded),
-                    label: Text(tr('Decline', 'Tolak')),
-                  ),
-                ),
-              ],
-            ),
+            MeetAnswerButtons(key: ValueKey(request.id), request: request),
           ],
           if (request.isUnderReview)
             Padding(

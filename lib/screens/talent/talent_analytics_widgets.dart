@@ -467,6 +467,8 @@ const _tierNames = {
   'gold': 'Gold',
   'platinum': 'Platinum',
   'diamond': 'Diamond',
+  'star': 'Star',
+  'premium': 'Premium',
 };
 
 String tierName(String level) =>
