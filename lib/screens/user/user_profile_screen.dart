@@ -1128,21 +1128,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                                 fontWeight: FontWeight.w600,
                                               ),
                                             ),
-                                            if (request.canUserCancel)
-                                              Align(
-                                                alignment:
-                                                    Alignment.centerRight,
-                                                child: TextButton(
-                                                  onPressed: () =>
-                                                      _cancelBooking(request),
-                                                  child: Text(
-                                                    tr(
-                                                      'Cancel booking',
-                                                      'Batalkan pemesanan',
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
                                             if (request.canUserReport)
                                               Align(
                                                 alignment:
@@ -1477,39 +1462,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  Future<void> _cancelBooking(DemoMeetRequest request) => _changeBooking(
-    request,
-    status: DemoMeetRequestStatus.cancelled,
-    title:
-        request.isLateCancel && request.status == DemoMeetRequestStatus.accepted
-        ? tr('Cancel without a refund?', 'Batalkan tanpa pengembalian koin?')
-        : tr('Cancel this booking?', 'Batalkan pemesanan ini?'),
-    details:
-        request.isLateCancel && request.status == DemoMeetRequestStatus.accepted
-        ? tr(
-            'The meetup starts in less than 2 hours and the talent may already be on the way. If you cancel now, ${request.coinsLabel} will NOT be refunded: it goes to the talent.',
-            'Pertemuan dimulai kurang dari 2 jam lagi dan talent mungkin sudah dalam perjalanan. Jika kamu membatalkan sekarang, ${request.coinsLabel} TIDAK dikembalikan: koin masuk ke talent.',
-          )
-        : tr(
-            '${request.coinsLabel} will be returned to your balance.',
-            '${request.coinsLabel} akan dikembalikan ke saldomu.',
-          ),
-    confirmLabel:
-        request.isLateCancel && request.status == DemoMeetRequestStatus.accepted
-        ? tr('Cancel, no refund', 'Batalkan, tanpa pengembalian')
-        : tr('Cancel booking', 'Batalkan pemesanan'),
-    successMessage:
-        request.isLateCancel && request.status == DemoMeetRequestStatus.accepted
-        ? tr(
-            'Booking cancelled. The coins went to the talent.',
-            'Pemesanan dibatalkan. Koin masuk ke talent.',
-          )
-        : tr(
-            'Booking cancelled. Your coins were returned.',
-            'Pemesanan dibatalkan. Koinmu sudah dikembalikan.',
-          ),
-  );
-
   Future<void> _completeBooking(DemoMeetRequest request) => _changeBooking(
     request,
     status: DemoMeetRequestStatus.completed,
@@ -1520,6 +1472,24 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     ),
     confirmLabel: tr('Finish', 'Selesai'),
     successMessage: tr('Booking completed.', 'Pemesanan selesai.'),
+  );
+
+  /// Before the answer: withdraw. Accepted: until 24 hours before the start.
+  Future<void> _cancelBooking(DemoMeetRequest request) => _changeBooking(
+    request,
+    status: DemoMeetRequestStatus.cancelled,
+    title: request.status == DemoMeetRequestStatus.pending
+        ? tr('Withdraw this request?', 'Tarik permintaan ini?')
+        : tr('Cancel this meetup?', 'Batalkan meetup ini?'),
+    details: tr(
+      '${request.coinsLabel} will be returned to you in full.',
+      '${request.coinsLabel} akan dikembalikan penuh ke kamu.',
+    ),
+    confirmLabel: tr('Cancel booking', 'Batalkan pemesanan'),
+    successMessage: tr(
+      'Booking cancelled. Your coins are back.',
+      'Pemesanan dibatalkan. Koin sudah kembali.',
+    ),
   );
 
   Future<void> _reportBooking(DemoMeetRequest request) async {
@@ -1599,11 +1569,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       request.canUserReport ||
       request.canUserComplete;
 
-  /// Cancel, report or finish, also offered on the detail screen.
+  /// Cancel (until 24 hours before the start), report or finish, also
+  /// offered on the detail screen.
   List<Widget> _bookingActions(BuildContext context, DemoMeetRequest request) =>
       [
-        if (request.canUserCancel)
+        if (request.canCancel(isUser: true))
           TextButton(
+            key: ValueKey('user-cancel-${request.id}'),
             onPressed: () => _cancelBooking(request),
             child: Text(tr('Cancel booking', 'Batalkan pemesanan')),
           ),

@@ -53,8 +53,10 @@ class MeetBookingService {
     required String eventType,
     required String meetingAddress,
     required String landmark,
-    String dressCode = '',
-    String mapsUrl = '',
+    required String dressStyle,
+    required String dressColor,
+    required String dressCode,
+    required String mapsUrl,
   }) async {
     final response = await ApiClient.postJson(
       '/bookings',
@@ -67,8 +69,10 @@ class MeetBookingService {
         'event_type': eventType,
         'meeting_address': meetingAddress,
         'landmark': landmark,
-        if (dressCode.isNotEmpty) 'dress_code': dressCode,
-        if (mapsUrl.isNotEmpty) 'maps_url': mapsUrl,
+        'dress_style': dressStyle,
+        'dress_color': dressColor,
+        'dress_code': dressCode,
+        'maps_url': mapsUrl,
       },
       authorized: true,
     );
@@ -105,16 +109,36 @@ class MeetBookingService {
     );
   }
 
+  /// The user or the talent reports a problem, with up to 2 photos and one
+  /// video of at most 15 seconds as evidence.
   static Future<DemoMeetRequest> report(
     String bookingId, {
     required BookingReportReason reason,
     required String details,
+    List<String> photoPaths = const [],
+    String? videoPath,
   }) async {
-    final response = await ApiClient.postJson(
-      '/bookings/$bookingId/report',
-      body: {'reason': reason.code, if (details.isNotEmpty) 'details': details},
-      authorized: true,
-    );
+    final hasFiles = photoPaths.isNotEmpty || videoPath != null;
+    final response = hasFiles
+        ? await ApiClient.postMultipartFiles(
+            '/bookings/$bookingId/report',
+            fields: {
+              'reason': reason.code,
+              if (details.isNotEmpty) 'details': details,
+            },
+            files: [
+              for (final path in photoPaths) (field: 'photos', path: path),
+              if (videoPath != null) (field: 'video', path: videoPath),
+            ],
+          )
+        : await ApiClient.postJson(
+            '/bookings/$bookingId/report',
+            body: {
+              'reason': reason.code,
+              if (details.isNotEmpty) 'details': details,
+            },
+            authorized: true,
+          );
     return _parse(
       _dataFrom(
             response,
@@ -139,7 +163,19 @@ class MeetBookingService {
       meetingAddress: json['meeting_address'] as String,
       landmark: json['landmark'] as String,
       dressCode: json['dress_code'] as String? ?? '',
+      dressStyle: json['dress_style'] as String? ?? '',
+      dressColor: json['dress_color'] as String? ?? '',
       mapsUrl: json['maps_url'] as String? ?? '',
+      chatRoomId: json['chat_room_id'] as String?,
+      chatOpensAt: DateTime.tryParse(json['chat_opens_at'] as String? ?? ''),
+      chatClosesAt: DateTime.tryParse(json['chat_closes_at'] as String? ?? ''),
+      cancelUntil: DateTime.tryParse(
+        json['cancel_until'] as String? ?? '',
+      )?.toLocal(),
+      myReportReason: _reportReason(
+        (json['my_report'] as Map<String, dynamic>?)?['reason'] ??
+            json['report_reason'],
+      ),
       declineReason: json['decline_reason'] as String?,
       declineNote: json['decline_note'] as String? ?? '',
       date: DateTime.parse(json['date'] as String),
@@ -147,8 +183,6 @@ class MeetBookingService {
       durationHours: json['duration_hours'] as int,
       coins: json['coin_amount'] as int,
       cancelReason: json['cancel_reason'] as String?,
-      cancelBefore: DateTime.parse(json['cancel_before'] as String),
-      cancelUntil: DateTime.parse(json['cancel_until'] as String),
       completeFrom: DateTime.parse(json['complete_from'] as String),
       autoCompleteAt: DateTime.parse(json['auto_complete_at'] as String),
       isUnderReview: json['is_under_review'] as bool,
@@ -158,6 +192,15 @@ class MeetBookingService {
         json['expires_at'] as String? ?? '',
       )?.toLocal(),
     );
+  }
+
+  static BookingReportReason? _reportReason(Object? code) {
+    for (final reason in BookingReportReason.values) {
+      if (reason.code == code) {
+        return reason;
+      }
+    }
+    return null;
   }
 
   static dynamic _dataFrom(http.Response response, String fallback) {

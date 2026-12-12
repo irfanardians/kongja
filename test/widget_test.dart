@@ -12,7 +12,8 @@ import 'package:kongja/main.dart';
 void main() {
   testWidgets('App renders top up route', (WidgetTester tester) async {
     await tester.pumpWidget(const MyApp(initialRoute: '/topup'));
-    await tester.pumpAndSettle();
+    // Packages are still loading (skeleton shimmer keeps animating).
+    await tester.pump();
 
     expect(find.text('Isi Ulang Koin'), findsOneWidget);
   });

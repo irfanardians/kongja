@@ -8,6 +8,7 @@ import '../../main.dart';
 import '../../shared/demo_schedule_store.dart';
 import '../../shared/meet_local_marks.dart';
 import 'meet_answer_buttons.dart';
+import 'meet_chat_link.dart';
 import 'skeleton.dart';
 
 /// Actions on a booking (cancel, report, finish) that the opening screen owns.
@@ -499,10 +500,22 @@ class _MeetBookingDetailScreenState extends State<MeetBookingDetailScreen> {
                       request.landmark,
                     ),
                   if (request.mapsUrl.isNotEmpty) _mapsRow(request.mapsUrl),
-                  if (request.dressCode.isNotEmpty)
+                  if (request.dressStyle.isNotEmpty)
                     _row(
                       Icons.checkroom_outlined,
-                      tr('Dress code', 'Kode berpakaian'),
+                      tr('Clothing', 'Jenis pakaian'),
+                      dressStyleLabel(request.dressStyle),
+                    ),
+                  if (request.dressColor.isNotEmpty)
+                    _row(
+                      Icons.palette_outlined,
+                      tr('Dress code colour', 'Warna dress code'),
+                      request.dressColor,
+                    ),
+                  if (request.dressCode.isNotEmpty)
+                    _row(
+                      Icons.notes_rounded,
+                      tr('Dress code details', 'Detail dress code'),
                       request.dressCode,
                     ),
                   const SizedBox(height: 4),
@@ -528,13 +541,27 @@ class _MeetBookingDetailScreenState extends State<MeetBookingDetailScreen> {
                       tr('Talent answers by', 'Batas jawaban talent'),
                       _dateTime(request.answerBy!),
                     ),
-                  if (request.status == DemoMeetRequestStatus.accepted)
+                  if (request.status == DemoMeetRequestStatus.accepted &&
+                      request.cancelUntil != null)
                     _row(
                       Icons.event_busy_outlined,
-                      tr('Free cancellation until', 'Batal gratis sampai'),
-                      _dateTime(request.cancelBefore.toLocal()),
+                      tr('Can be cancelled until', 'Bisa dibatalkan sampai'),
+                      _dateTime(request.cancelUntil!),
+                    ),
+                  if (request.chatOpensAt != null)
+                    _row(
+                      Icons.chat_bubble_outline_rounded,
+                      tr('Meetup chat', 'Chat meetup'),
+                      '${_dateTime(request.chatOpensAt!.toLocal())} - '
+                      '${_dateTime(request.chatClosesAt!.toLocal())}',
                     ),
                 ]),
+                if (meetChatButton(context, request, isUser: !isTalent)
+                    case final chat?)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: SizedBox(width: double.infinity, child: chat),
+                  ),
                 if (actions.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),

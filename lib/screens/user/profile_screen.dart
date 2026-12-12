@@ -1807,7 +1807,11 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
       TextEditingController();
   final TextEditingController _landmarkController = TextEditingController();
   final TextEditingController _dressCodeController = TextEditingController();
+  final TextEditingController _dressColorController = TextEditingController();
   final TextEditingController _mapsUrlController = TextEditingController();
+
+  /// casual, semi_formal or formal; null until chosen.
+  String? _dressStyle;
 
   String _selectedEventType = _eventTypes.first;
   late DateTime _selectedDate;
@@ -1823,16 +1827,14 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
   @override
   void initState() {
     super.initState();
-    final tomorrow = normalizeDemoDate(
-      DateTime.now().add(const Duration(days: 1)),
-    );
+    final earliest = _firstBookableDate;
     _selectedDate =
         demoScheduleStore.firstAvailableDateForHost(
           hostName: widget.hostName,
           talentAccountId: widget.talentAccountId,
-          start: tomorrow,
+          start: earliest,
         ) ??
-        tomorrow;
+        earliest;
     _visibleMonth = DateTime(_selectedDate.year, _selectedDate.month);
     _meetingAddressController.text = widget.hostLocation;
     _loadAvailabilityFromBackend();
@@ -1861,13 +1863,10 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
         dates: unavailableDates,
       );
 
-      final tomorrow = normalizeDemoDate(
-        DateTime.now().add(const Duration(days: 1)),
-      );
       final firstAvailable = demoScheduleStore.firstAvailableDateForHost(
         hostName: widget.hostName,
         talentAccountId: accountId,
-        start: tomorrow,
+        start: _firstBookableDate,
       );
       if (!mounted) {
         return;
@@ -1900,6 +1899,7 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
     _meetingAddressController.dispose();
     _landmarkController.dispose();
     _dressCodeController.dispose();
+    _dressColorController.dispose();
     _mapsUrlController.dispose();
     super.dispose();
   }
@@ -1914,15 +1914,8 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
     }
 
     final hours = <int>[];
-    final now = DateTime.now();
     for (var hour = 10; hour <= 17; hour++) {
-      final candidate = DateTime(
-        _selectedDate.year,
-        _selectedDate.month,
-        _selectedDate.day,
-        hour,
-      );
-      if (candidate.isAfter(now.add(const Duration(hours: 1))) &&
+      if (isMeetStartBookable(_selectedDate, hour) &&
           !demoScheduleStore.hasTimeConflict(
             date: _selectedDate,
             startHour: hour,
@@ -1952,9 +1945,14 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
     ];
   }
 
-  /// Booked at the latest the day before (H-1): never on the day itself.
-  DateTime get _firstBookableDate =>
-      normalizeDemoDate(DateTime.now().add(const Duration(days: 1)));
+  /// Today while its last start (17:00 WIB) is still 6 hours away, else
+  /// tomorrow.
+  DateTime get _firstBookableDate {
+    final today = normalizeDemoDate(DateTime.now());
+    return isMeetStartBookable(today, 17)
+        ? today
+        : today.add(const Duration(days: 1));
+  }
 
   DateTime get _lastBookableDate =>
       normalizeDemoDate(DateTime.now().add(const Duration(days: 90)));
@@ -2075,6 +2073,27 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
       return;
     }
 
+    final mapsProblem = meetMapsLinkProblem(_mapsUrlController.text);
+    final dressProblem = _dressStyle == null
+        ? tr('Choose the type of clothing.', 'Pilih jenis pakaian.')
+        : _dressColorController.text.trim().isEmpty
+        ? tr(
+            'Fill in the dress code colour (write "None" if any colour is fine).',
+            'Isi warna dress code (tulis "Tidak ada" jika bebas).',
+          )
+        : _dressCodeController.text.trim().isEmpty
+        ? tr(
+            'Fill in the dress code details (write "None" if there are none).',
+            'Isi detail dress code (tulis "Tidak ada" jika tidak ada).',
+          )
+        : null;
+    if (mapsProblem != null || dressProblem != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text((mapsProblem ?? dressProblem)!)));
+      return;
+    }
+
     if (demoScheduleStore.isDateLockedForHost(
       hostName: widget.hostName,
       talentAccountId: widget.talentAccountId,
@@ -2119,6 +2138,8 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
         eventType: _selectedEventType,
         meetingAddress: _meetingAddressController.text.trim(),
         landmark: _landmarkController.text.trim(),
+        dressStyle: _dressStyle!,
+        dressColor: _dressColorController.text.trim(),
         dressCode: _dressCodeController.text.trim(),
         mapsUrl: _mapsUrlController.text.trim(),
         date: _selectedDate,
@@ -2321,10 +2342,11 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                         ),
                         const SizedBox(height: 12),
                         _sheetField(
+                          key: const ValueKey('meet-maps-url'),
                           controller: _mapsUrlController,
                           label: tr(
-                            'Map link (optional)',
-                            'Tautan peta (opsional)',
+                            'Map location link (required)',
+                            'Link lokasi maps (wajib)',
                           ),
                           hint: tr(
                             'Paste a Google Maps link to the meeting point',
@@ -2332,16 +2354,75 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
                           ),
                         ),
                         const SizedBox(height: 12),
+                        const SizedBox(height: 6),
+                        _sheetSectionTitle(
+                          Icons.checkroom_rounded,
+                          tr('Dress Code', 'Dress Code'),
+                        ),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: const Color(0xFFE8DCCF)),
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              key: const ValueKey('meet-dress-style'),
+                              value: _dressStyle,
+                              isExpanded: true,
+                              borderRadius: BorderRadius.circular(18),
+                              hint: Text(
+                                tr(
+                                  'Type of clothing (required)',
+                                  'Jenis pakaian (wajib)',
+                                ),
+                              ),
+                              items: meetDressStyles
+                                  .map(
+                                    (style) => DropdownMenuItem<String>(
+                                      value: style,
+                                      child: Text(
+                                        dressStyleLabel(style),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) =>
+                                  setState(() => _dressStyle = value),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
                         _sheetField(
-                          controller: _dressCodeController,
+                          key: const ValueKey('meet-dress-color'),
+                          controller: _dressColorController,
                           label: tr(
-                            'Dress code / other requirements (optional)',
-                            'Kode berpakaian / permintaan lain (opsional)',
+                            'Dress code colour (required)',
+                            'Warna dress code (wajib)',
                           ),
                           hint: tr(
-                            'Example: batik, dark colors, smart casual, or anything else. The talent may decline.',
-                            'Contoh: batik, warna gelap, kasual rapi, atau lainnya. Talent boleh menolak.',
+                            'Example: black, pastel. Write "None" if any colour is fine.',
+                            'Contoh: hitam, pastel. Tulis "Tidak ada" jika bebas.',
                           ),
+                        ),
+                        const SizedBox(height: 12),
+                        _sheetField(
+                          key: const ValueKey('meet-dress-detail'),
+                          controller: _dressCodeController,
+                          label: tr(
+                            'Dress code details (required)',
+                            'Detail dress code (wajib)',
+                          ),
+                          hint: tr(
+                            'Example: long-sleeved batik, flat shoes. Write "None" if there are none. The talent may decline.',
+                            'Contoh: batik lengan panjang, sepatu flat. Tulis "Tidak ada" jika tidak ada. Talent boleh menolak.',
+                          ),
+                          maxLines: 2,
                         ),
                         const SizedBox(height: 12),
                         Container(
@@ -2800,12 +2881,14 @@ class _MeetOfflineSheetState extends State<_MeetOfflineSheet> {
   }
 
   Widget _sheetField({
+    Key? key,
     required TextEditingController controller,
     required String label,
     required String hint,
     int maxLines = 1,
   }) {
     return TextField(
+      key: key,
       controller: controller,
       maxLines: maxLines,
       decoration: InputDecoration(

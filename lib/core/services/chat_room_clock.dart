@@ -23,6 +23,7 @@ class ChatRoomClock {
     this.canFinish = false,
     this.canExtend = false,
     this.canAnswerExtension = false,
+    this.isMeetChat = false,
   });
 
   /// Before the first reply from the talent: no time runs yet.
@@ -62,6 +63,9 @@ class ChatRoomClock {
 
   /// Talent: a request for one more hour waits for an answer.
   final bool canAnswerExtension;
+
+  /// A meetup's own chat: free, closes 2 hours after the meetup starts.
+  final bool isMeetChat;
 
   bool get isWaitingForTalent => status == 'pending';
 
@@ -157,6 +161,7 @@ class ChatRoomClock {
       canFinish: permissions['can_finish_chat'] == true,
       canExtend: permissions['can_extend'] == true,
       canAnswerExtension: permissions['can_answer_extension'] == true,
+      isMeetChat: (room['meet_booking_id']?.toString() ?? '').isNotEmpty,
     );
   }
 
@@ -185,6 +190,7 @@ class ChatRoomClock {
         canFinish: canFinish,
         canExtend: canExtend,
         canAnswerExtension: canAnswerExtension,
+        isMeetChat: isMeetChat,
       );
     }
     return this;

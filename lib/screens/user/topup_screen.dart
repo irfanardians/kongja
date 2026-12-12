@@ -1,591 +1,702 @@
-// Flutter translation of cocoa/src/app/pages/TopUp.tsx
-//
-// Semua aksi dan input harus terhubung ke backend.
-// Gunakan Provider/Bloc untuk state management dan koneksi API.
-//
-// Contoh endpoint:
-// - POST /topup
-//
-// Komponen reusable dibuat di folder components terpisah.
-
-import '../shared/coin_text.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_language.dart';
+import '../../core/services/coin_package_service.dart';
+import '../shared/coin_text.dart';
+import '../shared/skeleton.dart';
 import 'user_ui_shared.dart';
 import 'voucher_redeem_sheet.dart';
-import '../../core/l10n/app_language.dart';
 
-enum _TopUpStep { packages, payment, success }
+const _topupGradient = [Color(0xFFA96935), Color(0xFFC67334)];
+const _offRed = Color(0xFFE5484D);
+const _ink = Color(0xFF3B2A20);
+const _muted = Color(0xFF8E8881);
 
-class _CoinPackage {
-  const _CoinPackage({
-    required this.coins,
-    required this.price,
-    required this.bonus,
-    this.popular = false,
-  });
-
-  final int coins;
-  final String price;
-  final String bonus;
-  final bool popular;
-}
-
-class _PaymentMethod {
-  const _PaymentMethod({
-    required this.id,
-    required this.name,
-    required this.icon,
-    required this.description,
-  });
-
-  final String id;
-  final String name;
-  final IconData icon;
-  final String description;
-}
-
+/// Top-up: the coin packages the admin put on sale. A tap opens the
+/// package's detail, from where the user goes on to pay.
 class TopUpScreen extends StatefulWidget {
-  const TopUpScreen({Key? key}) : super(key: key);
+  const TopUpScreen({super.key, this.loadPackages, this.onChoosePayment});
+
+  /// Where the packages come from; the server by default.
+  final Future<List<CoinPackageData>> Function()? loadPackages;
+
+  /// Called by "Pilih metode pembayaran" in a package's detail.
+  final void Function(BuildContext context, CoinPackageData package)?
+  onChoosePayment;
 
   @override
   State<TopUpScreen> createState() => _TopUpScreenState();
 }
 
 class _TopUpScreenState extends State<TopUpScreen> {
-  final packages = [
-    _CoinPackage(coins: 100, price: '\$4.99', bonus: ''),
-    _CoinPackage(
-      coins: 500,
-      price: '\$19.99',
-      bonus: tr('+50 bonus', '+50 bonus'),
-    ),
-    _CoinPackage(
-      coins: 1000,
-      price: '\$34.99',
-      bonus: tr('+150 bonus', '+150 bonus'),
-      popular: true,
-    ),
-    _CoinPackage(
-      coins: 2500,
-      price: '\$79.99',
-      bonus: tr('+500 bonus', '+500 bonus'),
-    ),
-    _CoinPackage(
-      coins: 5000,
-      price: '\$149.99',
-      bonus: tr('+1200 bonus', '+1200 bonus'),
-    ),
-  ];
-  final methods = [
-    _PaymentMethod(
-      id: 'card',
-      name: 'Credit/Debit Card',
-      icon: Icons.credit_card_rounded,
-      description: 'Visa, Mastercard, Amex',
-    ),
-    _PaymentMethod(
-      id: 'paypal',
-      name: 'PayPal',
-      icon: Icons.account_balance_wallet_rounded,
-      description: tr('Pay with PayPal', 'Bayar dengan PayPal'),
-    ),
-    _PaymentMethod(
-      id: 'googlepay',
-      name: 'Google Pay',
-      icon: Icons.smartphone_rounded,
-      description: tr('Fast & secure', 'Cepat & aman'),
-    ),
-    _PaymentMethod(
-      id: 'bank',
-      name: 'Bank Transfer',
-      icon: Icons.account_balance_rounded,
-      description: tr('Direct transfer', 'Transfer langsung'),
-    ),
-  ];
+  List<CoinPackageData>? _packages;
+  bool _failed = false;
 
-  int selectedPackage = 2;
-  String selectedPayment = 'card';
-  _TopUpStep step = _TopUpStep.packages;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
 
-  void _handleBack() {
-    if (step == _TopUpStep.payment) {
-      setState(() => step = _TopUpStep.packages);
-      return;
+  Future<void> _load() async {
+    setState(() => _failed = false);
+    try {
+      final packages = await (widget.loadPackages ?? CoinPackageService.fetch)
+          .call();
+      if (mounted) {
+        setState(() => _packages = packages);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _failed = true);
+      }
     }
-    Navigator.pop(context);
+  }
+
+  void _openPackage(CoinPackageData package) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => CoinPackageSheet(
+        package: package,
+        onChoosePayment: () {
+          final choose = widget.onChoosePayment ?? _paymentComingSoon;
+          choose(sheetContext, package);
+        },
+      ),
+    );
+  }
+
+  /// Until Midtrans is connected: say so, and charge nothing.
+  static void _paymentComingSoon(BuildContext context, CoinPackageData _) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          tr(
+            'Online payment is coming soon. Nothing has been charged.',
+            'Pembayaran online segera hadir. Belum ada yang ditagih.',
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final package = packages[selectedPackage];
-
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xFFA96935), Color(0xFFC67334)],
-                ),
-              ),
-              child: Row(
+      backgroundColor: const Color(0xFFFFFBF6),
+      body: Column(
+        children: [
+          _header(context),
+          Expanded(
+            child: RefreshIndicator(
+              color: userAmberDark,
+              onRefresh: _load,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+                physics: const AlwaysScrollableScrollPhysics(),
                 children: [
-                  IconButton(
-                    onPressed: _handleBack,
-                    icon: const Icon(
-                      Icons.chevron_left_rounded,
-                      color: Colors.white,
-                      size: 30,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
+                  const VoucherRedeemCard(),
+                  const SizedBox(height: 24),
                   Text(
-                    step == _TopUpStep.packages
-                        ? tr('Top Up Coins', 'Isi Ulang Koin')
-                        : step == _TopUpStep.payment
-                        ? tr('Payment Method', 'Metode Pembayaran')
-                        : tr('Success!', 'Berhasil!'),
+                    tr('Choose a coin package', 'Pilih paket koin'),
                     style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: _ink,
                     ),
                   ),
+                  const SizedBox(height: 4),
+                  Text(
+                    tr(
+                      'Tap a package to see the details.',
+                      'Ketuk paket untuk melihat detailnya.',
+                    ),
+                    style: const TextStyle(color: _muted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 18),
+                  _body(),
                 ],
               ),
             ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(colors: _topupGradient),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 20, 22),
+          child: Row(
+            children: [
+              IconButton(
+                onPressed: () => Navigator.maybePop(context),
+                icon: const Icon(
+                  Icons.chevron_left_rounded,
+                  color: Colors.white,
+                  size: 30,
+                ),
+              ),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (step == _TopUpStep.packages) ...[
-                      const VoucherRedeemCard(),
-                      const SizedBox(height: 24),
-                      Text(
-                        tr('Choose a coin package', 'Pilih paket koin'),
-                        style: TextStyle(color: Color(0xFF817A74)),
+                    Text(
+                      tr('Top Up Coins', 'Isi Ulang Koin'),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
                       ),
-                      const SizedBox(height: 20),
-                      ...List.generate(packages.length, (index) {
-                        final item = packages[index];
-                        final active = selectedPackage == index;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: InkWell(
-                            onTap: () =>
-                                setState(() => selectedPackage = index),
-                            child: Container(
-                              padding: const EdgeInsets.all(18),
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? const Color(0xFFFFF6EA)
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: active
-                                      ? userAmberDark
-                                      : const Color(0xFFE8E1D8),
-                                  width: 2,
-                                ),
-                              ),
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  if (item.popular)
-                                    Positioned(
-                                      top: -28,
-                                      right: 0,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          gradient: const LinearGradient(
-                                            colors: [
-                                              Color(0xFFA96935),
-                                              Color(0xFFC67334),
-                                            ],
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          tr('Most Popular', 'Paling Populer'),
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Wrap(
-                                              spacing: 8,
-                                              runSpacing: 8,
-                                              crossAxisAlignment:
-                                                  WrapCrossAlignment.center,
-                                              children: [
-                                                CoinText(
-                                                  '🪙 ${item.coins}',
-                                                  style: const TextStyle(
-                                                    fontSize: 28,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
-                                                ),
-                                                if (item.bonus.isNotEmpty)
-                                                  Container(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 8,
-                                                          vertical: 4,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color: const Color(
-                                                        0xFFEAF8EF,
-                                                      ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            999,
-                                                          ),
-                                                    ),
-                                                    child: Text(
-                                                      item.bonus,
-                                                      style: const TextStyle(
-                                                        fontSize: 11,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        color: Color(
-                                                          0xFF2FA655,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              tr('Coins', 'Koin'),
-                                              style: TextStyle(
-                                                color: Color(0xFF8E8881),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Text(
-                                        item.price,
-                                        style: const TextStyle(
-                                          fontSize: 28,
-                                          fontWeight: FontWeight.w700,
-                                          color: userAmberDark,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
-                    ],
-                    if (step == _TopUpStep.payment) ...[
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFFFFF6EA), Color(0xFFFFEBD9)],
-                          ),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr('You\'re purchasing:', 'Kamu membeli:'),
-                              style: TextStyle(color: Color(0xFF817A74)),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: CoinText(
-                                    '🪙 ${package.coins}',
-                                    style: const TextStyle(
-                                      fontSize: 26,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  package.price,
-                                  style: const TextStyle(
-                                    fontSize: 26,
-                                    fontWeight: FontWeight.w700,
-                                    color: userAmberDark,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      tr(
+                        'Coins for calls, chats and meetups',
+                        'Koin untuk telepon, chat, dan meetup',
                       ),
-                      const SizedBox(height: 20),
-                      Text(
-                        tr('Select payment method', 'Pilih metode pembayaran'),
-                        style: TextStyle(color: Color(0xFF817A74)),
+                      style: const TextStyle(
+                        color: Color(0xE6FFFFFF),
+                        fontSize: 13,
                       ),
-                      const SizedBox(height: 14),
-                      ...methods.map((method) {
-                        final active = selectedPayment == method.id;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: InkWell(
-                            onTap: () =>
-                                setState(() => selectedPayment = method.id),
-                            child: Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? const Color(0xFFFFF6EA)
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: active
-                                      ? userAmberDark
-                                      : const Color(0xFFE8E1D8),
-                                  width: 2,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 48,
-                                    height: 48,
-                                    decoration: BoxDecoration(
-                                      gradient: const LinearGradient(
-                                        colors: [
-                                          Color(0xFFFFF3E7),
-                                          Color(0xFFFFE7CF),
-                                        ],
-                                      ),
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                    child: Icon(
-                                      method.icon,
-                                      color: userAmberDark,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          method.name,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          method.description,
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            color: Color(0xFF8E8881),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (active)
-                                    Container(
-                                      width: 24,
-                                      height: 24,
-                                      decoration: const BoxDecoration(
-                                        color: userAmberDark,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        Icons.check_rounded,
-                                        color: Colors.white,
-                                        size: 16,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
-                    ],
-                    if (step == _TopUpStep.success)
-                      Center(
-                        child: Column(
-                          children: [
-                            const SizedBox(height: 36),
-                            Container(
-                              width: 84,
-                              height: 84,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFEAF8EF),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.check_rounded,
-                                size: 48,
-                                color: Color(0xFF2FA655),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              tr('Payment Successful!', 'Pembayaran Berhasil!'),
-                              style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            CoinText(
-                              tr(
-                                '🪙 ${package.coins} coins have been added to your account',
-                                '🪙 ${package.coins} koin sudah ditambahkan ke akunmu',
-                              ),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: Color(0xFF817A74)),
-                            ),
-                            const SizedBox(height: 16),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 28,
-                                vertical: 18,
-                              ),
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: [
-                                    Color(0xFFFFF6EA),
-                                    Color(0xFFFFEBD9),
-                                  ],
-                                ),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    tr('New Balance', 'Saldo Baru'),
-                                    style: TextStyle(color: Color(0xFF817A74)),
-                                  ),
-                                  SizedBox(height: 4),
-                                  CoinText(
-                                    '🪙 2,250',
-                                    style: TextStyle(
-                                      fontSize: 28,
-                                      fontWeight: FontWeight.w700,
-                                      color: userAmberDark,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                    ),
+                  ],
+                ),
+              ),
+              const CoinIcon(size: 44),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _body() {
+    final packages = _packages;
+    if (packages == null && !_failed) {
+      return const _PackageGridSkeleton();
+    }
+    if (packages == null) {
+      return _Notice(
+        icon: Icons.wifi_off_rounded,
+        text: tr(
+          'Packages could not be loaded. Check your connection.',
+          'Paket belum bisa dimuat. Periksa koneksimu.',
+        ),
+        actionLabel: tr('Try again', 'Coba lagi'),
+        onAction: _load,
+      );
+    }
+    if (packages.isEmpty) {
+      return _Notice(
+        icon: Icons.inventory_2_outlined,
+        text: tr(
+          'No coin packages are on sale yet. Check back soon.',
+          'Belum ada paket koin yang dijual. Cek lagi nanti ya.',
+        ),
+        actionLabel: tr('Refresh', 'Muat ulang'),
+        onAction: _load,
+      );
+    }
+    return _PackageGrid(
+      children: [
+        for (final package in packages)
+          CoinPackageCard(
+            key: ValueKey('coin-package-${package.id}'),
+            package: package,
+            onTap: () => _openPackage(package),
+          ),
+      ],
+    );
+  }
+}
+
+/// Two cards per row, each as tall as its content.
+class _PackageGrid extends StatelessWidget {
+  const _PackageGrid({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 14.0;
+        final width = (constraints.maxWidth - gap) / 2;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap + 6,
+          children: [
+            for (final child in children) SizedBox(width: width, child: child),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _PackageGridSkeleton extends StatelessWidget {
+  const _PackageGridSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Shimmer(
+      key: const ValueKey('coin-packages-loading'),
+      child: _PackageGrid(
+        children: List.generate(
+          4,
+          (_) => const SkeletonBox(height: 176, radius: 22),
+        ),
+      ),
+    );
+  }
+}
+
+/// "OFF 10%" in red.
+class _OffBadge extends StatelessWidget {
+  const _OffBadge(this.percent, {this.large = false});
+
+  final int percent;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: large ? 10 : 7,
+        vertical: large ? 4 : 3,
+      ),
+      decoration: BoxDecoration(
+        color: _offRed,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        'OFF $percent%',
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: large ? 13 : 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.2,
+        ),
+      ),
+    );
+  }
+}
+
+/// The struck-through price before the discount.
+class _OldPrice extends StatelessWidget {
+  const _OldPrice(this.package, {this.size = 12});
+
+  final CoinPackageData package;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      formatMoney(package.price, package.currency),
+      style: TextStyle(
+        fontSize: size,
+        color: const Color(0xFFA8A29E),
+        decoration: TextDecoration.lineThrough,
+        decorationColor: const Color(0xFFA8A29E),
+      ),
+    );
+  }
+}
+
+/// One package in the grid: coins, price and its discount.
+class CoinPackageCard extends StatelessWidget {
+  const CoinPackageCard({
+    super.key,
+    required this.package,
+    required this.onTap,
+  });
+
+  final CoinPackageData package;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(22),
+            child: Ink(
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFFFFF7E6), Color(0xFFFFE4BF)],
+                ),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: const Color(0xFFF3CF94)),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x1FB45309),
+                    blurRadius: 16,
+                    offset: Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 22, 14, 16),
+                child: Column(
+                  children: [
+                    const CoinIcon(size: 40),
+                    const SizedBox(height: 8),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        groupDigits(package.coins),
+                        style: const TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w900,
+                          color: _ink,
                         ),
                       ),
+                    ),
+                    Text(
+                      tr('coins', 'koin'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF92400E),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 16,
+                      child: package.hasDiscount
+                          ? FittedBox(child: _OldPrice(package))
+                          : null,
+                    ),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(colors: _topupGradient),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          formatMoney(package.finalPrice, package.currency),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
-            if (step != _TopUpStep.success)
-              Container(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(top: BorderSide(color: Color(0xFFE8E1D8))),
+          ),
+        ),
+        if (package.hasDiscount &&
+            package.discountType == CoinDiscountType.percent)
+          Positioned(
+            top: 10,
+            right: 10,
+            child: _OffBadge(package.discountPercent),
+          ),
+        if (package.label.isNotEmpty)
+          Positioned(
+            top: -11,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
                 ),
-                child: step == _TopUpStep.packages
-                    ? SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          onPressed: () =>
-                              setState(() => step = _TopUpStep.payment),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: userAmberDark,
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size.fromHeight(52),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                          ),
-                          child: Text(
-                            tr('Continue to Payment', 'Lanjut ke Pembayaran'),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFB45309),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  package.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The detail of one package, shown when it is tapped.
+class CoinPackageSheet extends StatelessWidget {
+  const CoinPackageSheet({
+    super.key,
+    required this.package,
+    required this.onChoosePayment,
+  });
+
+  final CoinPackageData package;
+  final VoidCallback onChoosePayment;
+
+  @override
+  Widget build(BuildContext context) {
+    final percent =
+        package.hasDiscount && package.discountType == CoinDiscountType.percent;
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE5DED6),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF8B5A3C), Color(0xFFC67334)],
+                  ),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Column(
+                  children: [
+                    const CoinIcon(size: 64),
+                    const SizedBox(height: 10),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        tr(
+                          '${groupDigits(package.coins)} coins',
+                          '${groupDigits(package.coins)} koin',
+                        ),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 32,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    if (package.label.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0x33FFFFFF),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          package.label,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton(
-                              onPressed: () =>
-                                  setState(() => step = _TopUpStep.success),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: userAmberDark,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size.fromHeight(52),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                              ),
-                              child: Text(
-                                tr(
-                                  'Pay ${package.price}',
-                                  'Bayar ${package.price}',
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton(
-                              onPressed: () =>
-                                  setState(() => step = _TopUpStep.packages),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size.fromHeight(48),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                                side: const BorderSide(
-                                  color: Color(0xFFE8E1D8),
-                                ),
-                              ),
-                              child: Text(
-                                tr('Back to Packages', 'Kembali ke Paket'),
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
+                    ],
+                  ],
+                ),
               ),
-          ],
+              const SizedBox(height: 20),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr('Price', 'Harga'),
+                          style: const TextStyle(color: _muted, fontSize: 13),
+                        ),
+                        const SizedBox(height: 4),
+                        if (package.hasDiscount)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Row(
+                              children: [
+                                _OldPrice(package, size: 15),
+                                if (percent) ...[
+                                  const SizedBox(width: 8),
+                                  _OffBadge(
+                                    package.discountPercent,
+                                    large: true,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            formatMoney(package.finalPrice, package.currency),
+                            key: const ValueKey('coin-package-final-price'),
+                            style: const TextStyle(
+                              fontSize: 30,
+                              fontWeight: FontWeight.w900,
+                              color: userAmberDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF7EC),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.bolt_rounded,
+                      color: Color(0xFFC67334),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        tr(
+                          'Coins go to your wallet as soon as the payment is confirmed.',
+                          'Koin masuk ke dompetmu begitu pembayaran terkonfirmasi.',
+                        ),
+                        style: const TextStyle(fontSize: 12.5, color: _ink),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  key: const ValueKey('coin-package-choose-payment'),
+                  onPressed: onChoosePayment,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: userAmberDark,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(54),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          tr(
+                            'Choose payment method',
+                            'Pilih metode pembayaran',
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.chevron_right_rounded),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice({
+    required this.icon,
+    required this.text,
+    required this.actionLabel,
+    required this.onAction,
+  });
+
+  final IconData icon;
+  final String text;
+  final String actionLabel;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFEDE4DA)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, size: 40, color: const Color(0xFFC9A27E)),
+          const SizedBox(height: 10),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: _muted),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: onAction,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: userAmberDark,
+              side: const BorderSide(color: Color(0xFFE2C9AE)),
+            ),
+            child: Text(actionLabel),
+          ),
+        ],
       ),
     );
   }

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../core/config/api_config.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/talent_agency_service.dart';
 import 'talent_ui_shared.dart';
 import '../../core/l10n/app_language.dart';
 import '../shared/skeleton.dart';
+import '../shared/tier_style.dart';
+import '../user/user_ui_shared.dart' show UserGenderBadge;
 
 /// The talent's agency: the one they belong to, invitations, and join or
 /// leave requests waiting for the agency.
@@ -294,32 +297,238 @@ class _TalentAgencyScreenState extends State<TalentAgencyScreen> {
         _pendingJoinCard(pendingJoin)
       else
         _noAgencyCard(),
-      const SizedBox(height: 20),
-      _sectionTitle(
-        invitations.isEmpty
-            ? tr('Invitations', 'Undangan')
-            : tr(
-                'Invitations (${invitations.length})',
-                'Undangan (${invitations.length})',
-              ),
-      ),
-      if (invitations.isEmpty)
-        TalentSectionCard(
-          child: Text(
-            tr(
-              'No invitations yet. Invitations from agencies appear here and are sent as notifications.',
-              'Belum ada undangan. Undangan dari agensi akan muncul di sini '
-                  'dan dikirim sebagai notifikasi.',
-            ),
-            style: TextStyle(color: Colors.grey.shade700),
+      if (current != null && current.members.isNotEmpty) ...[
+        const SizedBox(height: 20),
+        _sectionTitle(
+          tr(
+            'Talents in ${current.name} (${current.members.length})',
+            'Talent di ${current.name} (${current.members.length})',
           ),
-        )
-      else
-        for (final invitation in invitations) ...[
-          _invitationCard(invitation, blocked: current != null),
-          const SizedBox(height: 12),
-        ],
+        ),
+        TalentSectionCard(
+          child: Column(
+            children: [
+              for (final (index, member) in current.members.indexed) ...[
+                if (index > 0) const Divider(height: 20),
+                _memberTile(member),
+              ],
+            ],
+          ),
+        ),
+      ],
+      // A member needs no "no invitations yet": only real invitations show.
+      if (current == null || invitations.isNotEmpty) ...[
+        const SizedBox(height: 20),
+        _sectionTitle(
+          invitations.isEmpty
+              ? tr('Invitations', 'Undangan')
+              : tr(
+                  'Invitations (${invitations.length})',
+                  'Undangan (${invitations.length})',
+                ),
+        ),
+        if (invitations.isEmpty)
+          TalentSectionCard(
+            child: Text(
+              tr(
+                'No invitations yet. Invitations from agencies appear here and are sent as notifications.',
+                'Belum ada undangan. Undangan dari agensi akan muncul di sini '
+                    'dan dikirim sebagai notifikasi.',
+              ),
+              style: TextStyle(color: Colors.grey.shade700),
+            ),
+          )
+        else
+          for (final invitation in invitations) ...[
+            _invitationCard(invitation, blocked: current != null),
+            const SizedBox(height: 12),
+          ],
+      ],
     ];
+  }
+
+  Widget _memberPhoto(TalentAgencyMember member, double size) {
+    final url = ApiConfig.resolveExternalUrl(member.avatarUrl ?? '');
+    final initial = Text(
+      member.stageName.isEmpty ? '?' : member.stageName[0].toUpperCase(),
+      style: TextStyle(
+        fontSize: size * 0.4,
+        fontWeight: FontWeight.w700,
+        color: talentAmberDark,
+      ),
+    );
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      clipBehavior: Clip.antiAlias,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        color: Color(0xFFFDE7C8),
+      ),
+      child: url.isEmpty
+          ? initial
+          : Image.network(
+              url,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => initial,
+            ),
+    );
+  }
+
+  /// A long press on the photo shows it big, with the name under it.
+  void _previewPhoto(TalentAgencyMember member) {
+    final url = ApiConfig.resolveExternalUrl(member.avatarUrl ?? '');
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (context) => GestureDetector(
+        key: const ValueKey('agency-member-preview'),
+        onTap: () => Navigator.pop(context),
+        child: Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Fits short and landscape screens too, the name stays visible.
+              Flexible(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: AspectRatio(
+                    aspectRatio: 3 / 4,
+                    child: url.isEmpty
+                        ? Container(
+                            color: const Color(0xFFFDE7C8),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.person_rounded,
+                              size: 96,
+                              color: talentAmberDark,
+                            ),
+                          )
+                        : Image.network(
+                            url,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              color: const Color(0xFFFDE7C8),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.broken_image_outlined,
+                                size: 64,
+                                color: talentAmberDark,
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                member.stageName,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _memberTile(TalentAgencyMember member) {
+    final details = [
+      if (member.age != null) tr('${member.age} years', '${member.age} tahun'),
+      ?member.city,
+    ].join(' · ');
+    return Row(
+      key: ValueKey('agency-member-${member.accountId}'),
+      children: [
+        GestureDetector(
+          key: ValueKey('agency-member-photo-${member.accountId}'),
+          onLongPress: () => _previewPhoto(member),
+          child: _memberPhoto(member, 52),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      member.stageName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                  if (member.isMe)
+                    Text(
+                      tr(' (you)', ' (kamu)'),
+                      style: TextStyle(color: Colors.grey.shade600),
+                    ),
+                  const SizedBox(width: 6),
+                  TierLogo(level: member.level, size: 18),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Row(
+                children: [
+                  if (UserGenderBadge.hasIcon(member.gender)) ...[
+                    UserGenderBadge(gender: member.gender, size: 18),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      details,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.grey.shade700,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.star_rounded,
+                    size: 16,
+                    color: Color(0xFFF5A623),
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    member.reviewCount == 0
+                        ? tr('No reviews yet', 'Belum ada ulasan')
+                        : tr(
+                            '${member.averageRating.toStringAsFixed(1)} (${member.reviewCount} reviews)',
+                            '${member.averageRating.toStringAsFixed(1)} (${member.reviewCount} ulasan)',
+                          ),
+                    style: TextStyle(
+                      color: Colors.grey.shade700,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _sectionTitle(String text) => Padding(

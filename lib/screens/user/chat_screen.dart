@@ -1207,29 +1207,33 @@ class _ChatScreenState extends State<ChatScreen>
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        TextButton.icon(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  tr(
-                                    'Gifts are not available in chat yet.',
-                                    'Fitur hadiah belum tersedia di server obrolan.',
+                        // No gifts in the free meetup chat.
+                        if (widget.session?.isMeetChat != true) ...[
+                          TextButton.icon(
+                            key: const ValueKey('chat-gift'),
+                            onPressed: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    tr(
+                                      'Gifts are not available in chat yet.',
+                                      'Fitur hadiah belum tersedia di server obrolan.',
+                                    ),
                                   ),
                                 ),
-                              ),
-                            );
-                          },
-                          icon: const Icon(
-                            Icons.card_giftcard_rounded,
-                            color: Color(0xFF4C4844),
+                              );
+                            },
+                            icon: const Icon(
+                              Icons.card_giftcard_rounded,
+                              color: Color(0xFF4C4844),
+                            ),
+                            label: Text(
+                              tr('Send Gift', 'Kirim Hadiah'),
+                              style: TextStyle(color: Color(0xFF4C4844)),
+                            ),
                           ),
-                          label: Text(
-                            tr('Send Gift', 'Kirim Hadiah'),
-                            style: TextStyle(color: Color(0xFF4C4844)),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
+                          const SizedBox(width: 8),
+                        ],
                         TextButton.icon(
                           onPressed: _isSending ? null : _pickAndSendImage,
                           icon: const Icon(

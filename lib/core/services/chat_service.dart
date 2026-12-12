@@ -622,6 +622,7 @@ class ChatService {
           if (_boolValue(value['is_active'])) 'active',
         ], fallback: 'active'),
         unreadCount: _intValue(value['unread_count']),
+        isMeetChat: _firstNonEmpty([value['meet_booking_id']]).isNotEmpty,
       );
     }
     return null;
@@ -1913,6 +1914,7 @@ class ChatSessionSummary {
     required this.isActiveNow,
     required this.status,
     required this.unreadCount,
+    this.isMeetChat = false,
   });
 
   final String roomId;
@@ -1928,6 +1930,9 @@ class ChatSessionSummary {
   final bool isActiveNow;
   final String status;
   final int unreadCount;
+
+  /// The free chat room of an accepted meetup booking, not a paid chat.
+  final bool isMeetChat;
 
   /// Still waiting for the talent's first reply. The chat window only starts
   /// when the talent replies, so the server reports it as not active yet.

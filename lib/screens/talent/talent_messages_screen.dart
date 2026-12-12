@@ -15,7 +15,9 @@ import 'talent_ui_shared.dart';
 import '../../core/l10n/app_language.dart';
 import '../shared/skeleton.dart';
 
-enum _TalentActivityType { message, phone, video }
+/// A meetup chat is its own type: free, tied to a meetup booking and kept
+/// apart from the paid chat in the list.
+enum _TalentActivityType { message, meetChat, phone, video }
 
 class _TalentActivity {
   const _TalentActivity({
@@ -182,8 +184,13 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
   _TalentActivity _chatActivityFromSession(ChatSessionSummary session) {
     final normalizedStatus = session.status.trim().toLowerCase();
     final isOpenable = session.isOpen;
+    final isMeet = session.isMeetChat;
 
-    final statusLabel = !isOpenable
+    final statusLabel = isMeet
+        ? (isOpenable
+              ? tr('Meetup chat open', 'Chat meetup aktif')
+              : tr('Meetup chat closed', 'Chat meetup ditutup'))
+        : !isOpenable
         ? tr('Chat expired', 'Obrolan kedaluwarsa')
         : switch (normalizedStatus) {
             'pending' => tr(
@@ -203,6 +210,8 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
           : tr('User', 'Pengguna'),
       message: session.lastMessageText.trim().isNotEmpty
           ? session.lastMessageText
+          : isMeet
+          ? tr('Free chat for the meetup.', 'Chat gratis untuk meetup.')
           : tr(
               'The user started a new chat room.',
               'Pengguna memulai ruang obrolan baru.',
@@ -213,10 +222,14 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
       avatar: session.counterpartAvatarUrl,
       unread: session.unreadCount,
       status: isOpenable ? 'active' : 'archived',
-      lastEarning: isOpenable
+      lastEarning: isMeet
+          ? tr('Meetup chat', 'Chat meetup')
+          : isOpenable
           ? tr('Realtime chat', 'Obrolan waktu nyata')
           : tr('Expired chat', 'Obrolan kedaluwarsa'),
-      type: _activityTypeFromChannel(session.channelType),
+      type: isMeet
+          ? _TalentActivityType.meetChat
+          : _activityTypeFromChannel(session.channelType),
       countryCode: countryCodeFor(code: session.counterpartCountryCode),
       remainingLabel: statusLabel,
       chatSession: session,
@@ -370,7 +383,9 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
   }
 
   Future<void> _handleActivityTap(_TalentActivity activity) async {
-    if (activity.status != 'active') {
+    // A closed meetup chat still opens, read-only, as the meetup's history.
+    if (activity.status != 'active' &&
+        activity.type != _TalentActivityType.meetChat) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -385,7 +400,7 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
     }
 
     switch (activity.type) {
-      case _TalentActivityType.message:
+      case _TalentActivityType.message || _TalentActivityType.meetChat:
         final session = activity.chatSession;
         if (session == null) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -471,6 +486,8 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
     switch (type) {
       case _TalentActivityType.message:
         return tr('Message', 'Pesan');
+      case _TalentActivityType.meetChat:
+        return tr('Meetup chat', 'Chat meetup');
       case _TalentActivityType.phone:
         return tr('Phone', 'Telepon');
       case _TalentActivityType.video:
@@ -482,6 +499,8 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
     switch (type) {
       case _TalentActivityType.message:
         return Icons.message_rounded;
+      case _TalentActivityType.meetChat:
+        return Icons.place_rounded;
       case _TalentActivityType.phone:
         return Icons.call_rounded;
       case _TalentActivityType.video:
@@ -497,6 +516,8 @@ class _TalentMessagesScreenState extends State<TalentMessagesScreen> {
     switch (type) {
       case _TalentActivityType.message:
         return const Color(0xFF2FA655);
+      case _TalentActivityType.meetChat:
+        return const Color(0xFFB7791F);
       case _TalentActivityType.phone:
         return const Color(0xFF3B82F6);
       case _TalentActivityType.video:

@@ -1578,16 +1578,43 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                         Row(
                           children: [
                             _statCard(
-                              Icons.chat,
-                              tr('Total Chats', 'Total Obrolan'),
-                              _stats == null
-                                  ? null
-                                  : formatCoins(_stats!.totalChats),
+                              Icons.chat_rounded,
+                              tr('Total Chats', 'Total Chat'),
+                              _count((stats) => stats.totalChats),
                             ),
                             const SizedBox(width: 12),
                             _statCard(
+                              Icons.call_rounded,
+                              tr('Total Calls', 'Total Telepon'),
+                              _count((stats) => stats.totalCalls),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            _statCard(
+                              Icons.videocam_rounded,
+                              tr('Total Video Calls', 'Total Video Call'),
+                              _count((stats) => stats.totalVideoCalls),
+                            ),
+                            const SizedBox(width: 12),
+                            _statCard(
+                              Icons.place_rounded,
+                              tr('Total Meetups', 'Total Meetup'),
+                              _count((stats) => stats.totalMeetups),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            _statCard(
                               Icons.event_available_rounded,
-                              tr('Profile Booked', 'Profil Dipesan'),
+                              tr(
+                                'Profile Booked (all services)',
+                                'Profil Dipesan (semua layanan)',
+                              ),
                               _stats == null
                                   ? null
                                   : tr(
@@ -1804,6 +1831,10 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
       : hours.toStringAsFixed(1);
 
   /// [value] null: still loading, shown as a skeleton line.
+  /// A finished-session count, or null (shimmer) while loading.
+  String? _count(int Function(TalentLifetimeStats stats) pick) =>
+      _stats == null ? null : formatCoins(pick(_stats!));
+
   Widget _statCard(IconData icon, String label, String? value) {
     return Expanded(
       child: Container(

@@ -1,15 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/l10n/app_language.dart';
 import '../../core/services/app_open_ad_service.dart';
 
 /// Shows Kongja's own ad over the app once each time the app is opened.
 ///
-/// The picture is a PNG with a clear background, so it floats over the
-/// dimmed home screen. It closes by itself, with "Skip", or with a tap
-/// outside the picture.
+/// The picture (PNG or JPG) fits the phone screen. It closes by itself,
+/// with "Close", or with a tap; a tap on the picture opens the ad's link
+/// first when it has one.
 class AppOpenAds {
   AppOpenAds._();
 
@@ -54,8 +55,11 @@ class AppOpenAds {
         barrierDismissible: false,
         transitionDuration: const Duration(milliseconds: 250),
         reverseTransitionDuration: const Duration(milliseconds: 200),
-        pageBuilder: (_, _, _) =>
-            AppOpenAdView(image: image, durationSeconds: ad.durationSeconds),
+        pageBuilder: (_, _, _) => AppOpenAdView(
+          image: image,
+          durationSeconds: ad.durationSeconds,
+          linkUrl: ad.linkUrl,
+        ),
         transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
       ),
@@ -63,16 +67,32 @@ class AppOpenAds {
   }
 }
 
-/// The ad itself: the picture in the middle and a "Skip" countdown.
+/// Opens [uri] outside the app (browser, or the app that owns the link).
+Future<void> openAdLink(Uri uri) async {
+  try {
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (_) {
+    // No app could open it; the ad still closes.
+  }
+}
+
+/// The ad itself: the picture fitted to the screen and a "Close" countdown.
 class AppOpenAdView extends StatefulWidget {
   const AppOpenAdView({
     super.key,
     required this.image,
     required this.durationSeconds,
+    this.linkUrl = '',
+    this.openLink = openAdLink,
   });
 
   final ImageProvider image;
   final int durationSeconds;
+
+  /// Opened by a tap on the picture; empty: that tap closes the ad.
+  final String linkUrl;
+
+  final Future<void> Function(Uri uri) openLink;
 
   @override
   State<AppOpenAdView> createState() => _AppOpenAdViewState();
@@ -110,6 +130,15 @@ class _AppOpenAdViewState extends State<AppOpenAdView> {
     Navigator.of(context).maybePop();
   }
 
+  /// With a link: open it and close the ad. Without: only close.
+  void _tapPicture() {
+    final uri = Uri.tryParse(widget.linkUrl);
+    if (widget.linkUrl.isNotEmpty && uri != null) {
+      widget.openLink(uri);
+    }
+    _close();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -125,20 +154,17 @@ class _AppOpenAdViewState extends State<AppOpenAdView> {
                 onTap: _close,
               ),
             ),
-            // No frame: only the picture, its clear parts show the app.
-            Center(
-              child: FractionallySizedBox(
-                widthFactor: 0.88,
-                heightFactor: 0.8,
-                child: Center(
-                  child: GestureDetector(
-                    // A tap on the picture itself keeps it open.
-                    onTap: () {},
-                    child: Image(
-                      key: const Key('app-open-ad-image'),
-                      image: widget.image,
-                      fit: BoxFit.contain,
-                    ),
+            // No frame: the whole picture, as big as the phone allows.
+            // Scaled up or down to fit; only the picture itself takes the
+            // tap that opens the link, the dim edges around it close.
+            Positioned.fill(
+              child: FittedBox(
+                fit: BoxFit.contain,
+                child: GestureDetector(
+                  onTap: _tapPicture,
+                  child: Image(
+                    key: const Key('app-open-ad-image'),
+                    image: widget.image,
                   ),
                 ),
               ),
@@ -156,12 +182,19 @@ class _AppOpenAdViewState extends State<AppOpenAdView> {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   visualDensity: VisualDensity.compact,
                 ),
-                child: Text(
-                  '${tr('Skip', 'Lewati')} · $_left',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.close_rounded, size: 16),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${tr('Close', 'Tutup')} · $_left',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

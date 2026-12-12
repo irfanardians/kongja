@@ -15,8 +15,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> booking({
   String status = 'pending',
-  DateTime? cancelBefore,
-  DateTime? cancelUntil,
   DateTime? completeFrom,
   DateTime? autoCompleteAt,
   bool isUnderReview = false,
@@ -32,11 +30,6 @@ Map<String, dynamic> booking({
   'landmark': 'Lobby',
   'coin_amount': 300,
   'cancel_reason': null,
-  'cancel_before': (cancelBefore ?? DateTime.utc(2030, 1, 9, 17))
-      .toIso8601String(),
-  // Cancelling is allowed until the 12:00 WIB start.
-  'cancel_until': (cancelUntil ?? DateTime.utc(2030, 1, 10, 5))
-      .toIso8601String(),
   'complete_from': (completeFrom ?? DateTime.utc(2030, 1, 10, 5))
       .toIso8601String(),
   'auto_complete_at': (autoCompleteAt ?? DateTime.utc(2030, 1, 12, 17))
@@ -113,55 +106,53 @@ void main() {
     );
   });
 
-  test('cancel and complete follow the server deadlines', () async {
-    final past = DateTime.now().toUtc().subtract(const Duration(minutes: 1));
-    final future = DateTime.now().toUtc().add(const Duration(minutes: 1));
+  test(
+    'finishing follows the server deadline; a meetup has no cancel',
+    () async {
+      final past = DateTime.now().toUtc().subtract(const Duration(minutes: 1));
+      final future = DateTime.now().toUtc().add(const Duration(minutes: 1));
 
-    Future<(bool, bool)> actions(Map<String, dynamic> json) async {
-      await withServer((_) => ok([json]), demoScheduleStore.refresh);
-      final request = demoScheduleStore.value.single;
-      return (request.canUserCancel, request.canUserComplete);
-    }
+      Future<bool> canFinish(Map<String, dynamic> json) async {
+        await withServer((_) => ok([json]), demoScheduleStore.refresh);
+        return demoScheduleStore.value.single.canUserComplete;
+      }
 
-    // Refundable, then a late cancel before the start, then after the
-    // start, then once the booked hours are over.
-    expect(await actions(booking(status: 'accepted', cancelBefore: future)), (
-      true,
-      false,
-    ));
-    expect(
-      await actions(
-        booking(status: 'accepted', cancelBefore: past, completeFrom: future),
-      ),
-      (true, false),
-    );
-    expect(
-      await actions(
-        booking(
-          status: 'accepted',
-          cancelBefore: past,
-          cancelUntil: past,
-          completeFrom: future,
-        ),
-      ),
-      (false, false),
-    );
-    expect(
-      await actions(
-        booking(
-          status: 'accepted',
-          cancelBefore: past,
-          cancelUntil: past,
-          completeFrom: past,
-        ),
-      ),
-      (false, true),
-    );
-    // A request without an answer can always be withdrawn.
-    expect(await actions(booking(cancelBefore: past, completeFrom: past)), (
-      true,
-      false,
-    ));
+      expect(
+        await canFinish(booking(status: 'accepted', completeFrom: future)),
+        isFalse,
+      );
+      expect(
+        await canFinish(booking(status: 'accepted', completeFrom: past)),
+        isTrue,
+      );
+      expect(await canFinish(booking(completeFrom: past)), isFalse);
+    },
+  );
+
+  test('reads the meetup chat window and dress fields', () async {
+    final json = booking(status: 'accepted')
+      ..addAll({
+        'dress_style': 'semi_formal',
+        'dress_color': 'Hitam',
+        'dress_code': 'tidak ada',
+        'chat_room_id': 'room-9',
+        'chat_opens_at': DateTime.now()
+            .toUtc()
+            .subtract(const Duration(minutes: 5))
+            .toIso8601String(),
+        'chat_closes_at': DateTime.now()
+            .toUtc()
+            .add(const Duration(hours: 1))
+            .toIso8601String(),
+      });
+    await withServer((_) => ok([json]), demoScheduleStore.refresh);
+    final request = demoScheduleStore.value.single;
+    expect(request.dressStyle, 'semi_formal');
+    expect(dressStyleLabel(request.dressStyle), isNotEmpty);
+    expect(request.dressColor, 'Hitam');
+    expect(request.chatRoomId, 'room-9');
+    expect(request.isChatOpen, isTrue);
+    expect(request.isChatUpcoming, isFalse);
   });
 
   test('completing keeps the date locked and reloads balances', () async {
@@ -188,46 +179,60 @@ void main() {
     expect(demoScheduleStore.coinChanges.value, before + 1);
   });
 
-  test(
-    'reporting from the start, Selesai from the end, both until 00:00',
-    () async {
-      final past = DateTime.now().toUtc().subtract(const Duration(minutes: 1));
-      final future = DateTime.now().toUtc().add(const Duration(minutes: 1));
-      final notStarted = DateTime.now().toUtc().add(const Duration(hours: 30));
+  test('reporting from the answer, no-show only after the start', () async {
+    final past = DateTime.now().toUtc().subtract(const Duration(minutes: 1));
+    final future = DateTime.now().toUtc().add(const Duration(minutes: 1));
+    final notStarted = DateTime.now().toUtc().add(const Duration(hours: 30));
 
-      Future<(bool, bool)> actions(Map<String, dynamic> json) async {
-        await withServer((_) => ok([json]), demoScheduleStore.refresh);
-        final request = demoScheduleStore.value.single;
-        return (request.canUserReport, request.canUserComplete);
-      }
+    Future<DemoMeetRequest> load(Map<String, dynamic> json) async {
+      await withServer((_) => ok([json]), demoScheduleStore.refresh);
+      return demoScheduleStore.value.single;
+    }
 
-      expect(
-        await actions(booking(status: 'accepted', completeFrom: notStarted)),
-        (false, false),
-      );
-      // Started, but the booked hours are not over: report yes, Selesai not yet.
-      expect(await actions(booking(status: 'accepted', completeFrom: future)), (
-        true,
-        false,
-      ));
-      expect(await actions(booking(status: 'accepted', completeFrom: past)), (
-        true,
-        true,
-      ));
-      expect(
-        await actions(
-          booking(status: 'accepted', completeFrom: past, autoCompleteAt: past),
-        ),
-        (false, true),
-      );
-      expect(
-        await actions(
-          booking(status: 'accepted', completeFrom: past, isUnderReview: true),
-        ),
-        (false, false),
-      );
-    },
-  );
+    // Accepted, not started: a report is possible, a no-show is not yet.
+    var request = await load(
+      booking(status: 'accepted', completeFrom: notStarted),
+    );
+    expect((request.canReport, request.canUserComplete), (true, false));
+    expect(
+      request.reportReasonsFor(isUser: true),
+      isNot(contains(BookingReportReason.talentNoShow)),
+    );
+    expect(
+      request.reportReasonsFor(isUser: true),
+      contains(BookingReportReason.sexualHarassment),
+    );
+
+    // Started: the no-show reason of each side appears.
+    request = await load(booking(status: 'accepted', completeFrom: future));
+    expect((request.canReport, request.canUserComplete), (true, false));
+    expect(
+      request.reportReasonsFor(isUser: true),
+      contains(BookingReportReason.talentNoShow),
+    );
+    expect(
+      request.reportReasonsFor(isUser: false),
+      contains(BookingReportReason.userNoShow),
+    );
+
+    request = await load(booking(status: 'accepted', completeFrom: past));
+    expect((request.canReport, request.canUserComplete), (true, true));
+
+    // Closed at 00:00, and one report per side.
+    request = await load(
+      booking(status: 'accepted', completeFrom: past, autoCompleteAt: past),
+    );
+    expect(request.canReport, isFalse);
+    request = await load({
+      ...booking(status: 'accepted', completeFrom: past),
+      'my_report': {'reason': 'talent_no_show'},
+    });
+    expect(request.canReport, isFalse);
+
+    // Pending: nothing to report yet.
+    request = await load(booking(completeFrom: past));
+    expect(request.canReport, isFalse);
+  });
 
   testWidgets('the report dialog sends the reason from its dropdown', (
     tester,
@@ -236,7 +241,15 @@ void main() {
     await withServer(
       (request) {
         if (request.method == 'GET') {
-          return ok([booking(status: 'accepted')]);
+          // Started, so "the talent did not come" can be chosen.
+          return ok([
+            booking(
+              status: 'accepted',
+              completeFrom: DateTime.now().toUtc().add(
+                const Duration(hours: 1),
+              ),
+            ),
+          ]);
         }
         sent.add(jsonDecode(request.body) as Map<String, dynamic>);
         return ok(booking(status: 'accepted', isUnderReview: true));
@@ -459,6 +472,10 @@ void main() {
           eventType: 'Casual Event',
           meetingAddress: 'Senopati',
           landmark: 'Lobby',
+          dressStyle: 'casual',
+          dressColor: 'Putih',
+          dressCode: 'tidak ada',
+          mapsUrl: 'https://maps.app.goo.gl/abc',
         ),
         throwsA(
           isA<AuthServiceException>().having(
@@ -478,6 +495,60 @@ void main() {
       'event_type': 'Casual Event',
       'meeting_address': 'Senopati',
       'landmark': 'Lobby',
+      'dress_style': 'casual',
+      'dress_color': 'Putih',
+      'dress_code': 'tidak ada',
+      'maps_url': 'https://maps.app.goo.gl/abc',
     });
+  });
+
+  test('a meetup starts at least 6 hours after booking (WIB)', () {
+    // 10:00 WIB = 03:00 UTC.
+    final now = DateTime.utc(2030, 1, 10, 3);
+    expect(isMeetStartBookable(date, 15, now: now), isFalse);
+    expect(isMeetStartBookable(date, 16, now: now), isTrue);
+    expect(isMeetStartBookable(DateTime(2030, 1, 11), 0, now: now), isTrue);
+  });
+
+  test('the maps link is required and must be a full link', () {
+    expect(meetMapsLinkProblem(''), isNotNull);
+    expect(meetMapsLinkProblem('Senopati'), isNotNull);
+    expect(meetMapsLinkProblem('https://maps.app.goo.gl/abc'), isNull);
+    expect(meetDressStyles, ['casual', 'semi_formal', 'formal']);
+  });
+
+  test('cancelling is open until 24 hours before the start', () async {
+    Future<DemoMeetRequest> load(Map<String, dynamic> json) async {
+      await withServer((_) => ok([json]), demoScheduleStore.refresh);
+      return demoScheduleStore.value.single;
+    }
+
+    final later = DateTime.now().toUtc().add(const Duration(hours: 2));
+    final earlier = DateTime.now().toUtc().subtract(const Duration(minutes: 1));
+
+    // A request without an answer: only the user withdraws it.
+    var request = await load(booking());
+    expect(request.canCancel(isUser: true), isTrue);
+    expect(request.canCancel(isUser: false), isFalse);
+
+    request = await load({
+      ...booking(status: 'accepted'),
+      'cancel_until': later.toIso8601String(),
+    });
+    expect(request.canCancel(isUser: true), isTrue);
+    expect(request.canCancel(isUser: false), isTrue);
+
+    request = await load({
+      ...booking(status: 'accepted'),
+      'cancel_until': earlier.toIso8601String(),
+    });
+    expect(request.canCancel(isUser: true), isFalse);
+    expect(request.canCancel(isUser: false), isFalse);
+
+    request = await load({
+      ...booking(status: 'accepted', isUnderReview: true),
+      'cancel_until': later.toIso8601String(),
+    });
+    expect(request.canCancel(isUser: true), isFalse);
   });
 }

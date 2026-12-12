@@ -216,4 +216,28 @@ void main() {
     expect(analytics.requirementFor('diamond')?.decided, isFalse);
     expect(analytics.requirementFor('bronze'), isNull);
   });
+
+  test('reads every finished-session count of the profile', () {
+    final stats = TalentLifetimeStats.fromJson({
+      'total_earnings': 1200,
+      'total_hours': 9.5,
+      'total_chats': 3,
+      'total_calls': 2,
+      'total_video_calls': 1,
+      'total_meetups': 1,
+      'times_booked': 7,
+    });
+    expect(
+      [
+        stats.totalChats,
+        stats.totalCalls,
+        stats.totalVideoCalls,
+        stats.totalMeetups,
+        stats.timesBooked,
+      ],
+      [3, 2, 1, 1, 7],
+    );
+    // An older server without the new counts shows zero, not an error.
+    expect(TalentLifetimeStats.fromJson({'total_chats': 3}).totalMeetups, 0);
+  });
 }

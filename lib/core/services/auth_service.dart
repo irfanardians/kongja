@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
@@ -338,6 +339,33 @@ class AuthService {
     }
   }
 
+  /// A deactivated account, told only after the right password: why, and
+  /// until when (or that it is permanent).
+  @visibleForTesting
+  static String deactivationMessage(Map<String, dynamic> body) {
+    final reason = body['reason']?.toString().trim() ?? '';
+    final until = DateTime.tryParse(body['until']?.toString() ?? '')?.toLocal();
+    String two(int value) => value.toString().padLeft(2, '0');
+    final lines = [
+      until == null
+          ? tr(
+              'Your account has been deactivated permanently.',
+              'Akun kamu dinonaktifkan permanen.',
+            )
+          : tr(
+              'Your account has been deactivated temporarily.',
+              'Akun kamu dinonaktifkan sementara.',
+            ),
+      if (reason.isNotEmpty) tr('Reason: $reason', 'Alasan: $reason'),
+      if (until != null)
+        tr(
+          'Active again on ${two(until.day)}/${two(until.month)}/${until.year} ${two(until.hour)}:${two(until.minute)}',
+          'Aktif kembali pada ${two(until.day)}/${two(until.month)}/${until.year} ${two(until.hour)}:${two(until.minute)}',
+        ),
+    ];
+    return lines.join('\n');
+  }
+
   static String _extractMessage(
     http.Response response, {
     required String fallbackPrefix,
@@ -352,6 +380,9 @@ class AuthService {
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
+        if (decoded['code'] == 'account_deactivated') {
+          return deactivationMessage(decoded);
+        }
         final message = decoded['message'] ?? decoded['error'];
         if (message is String && message.trim().isNotEmpty) {
           return message;

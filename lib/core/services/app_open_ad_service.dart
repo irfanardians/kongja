@@ -11,11 +11,15 @@ class AppOpenAdData {
     required this.id,
     required this.imageUrl,
     required this.durationSeconds,
+    this.linkUrl = '',
   });
 
   final String id;
   final String imageUrl;
   final int durationSeconds;
+
+  /// Opened when the picture is tapped; empty: a tap closes the ad.
+  final String linkUrl;
 
   /// Reads the server's `data`; null when there is no ad to show.
   static AppOpenAdData? fromJson(Object? json) {
@@ -33,8 +37,20 @@ class AppOpenAdData {
       id: json['id']?.toString() ?? '',
       imageUrl: imageUrl,
       durationSeconds: seconds is num ? seconds.toInt().clamp(3, 15) : 5,
+      linkUrl: webLink(json['link_url']),
     );
   }
+}
+
+/// [value] when it is an http(s) address, else empty: a tap on an ad may
+/// only ever open a web page.
+String webLink(Object? value) {
+  final text = value?.toString().trim() ?? '';
+  final uri = Uri.tryParse(text);
+  if (uri == null || !uri.hasAuthority) {
+    return '';
+  }
+  return uri.scheme == 'https' || uri.scheme == 'http' ? text : '';
 }
 
 class AppOpenAdService {

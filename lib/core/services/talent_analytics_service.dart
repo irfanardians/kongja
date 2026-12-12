@@ -141,6 +141,9 @@ class TalentLifetimeStats {
     this.totalEarnings = 0,
     this.totalHours = 0,
     this.totalChats = 0,
+    this.totalCalls = 0,
+    this.totalVideoCalls = 0,
+    this.totalMeetups = 0,
     this.timesBooked = 0,
   });
 
@@ -150,10 +153,17 @@ class TalentLifetimeStats {
   /// Hours of paid sessions and meetups.
   final double totalHours;
 
-  /// Chats the talent answered.
+  /// Finished chats the talent answered (the free meetup chat excluded).
   final int totalChats;
 
-  /// Paid orders: calls, video calls, meetups (and chats once paid).
+  /// Finished calls and video calls the talent answered.
+  final int totalCalls;
+  final int totalVideoCalls;
+
+  /// Completed meetups.
+  final int totalMeetups;
+
+  /// Every finished order: chats, calls, video calls and meetups.
   final int timesBooked;
 
   factory TalentLifetimeStats.fromJson(Object? json) {
@@ -164,6 +174,9 @@ class TalentLifetimeStats {
       totalEarnings: (json['total_earnings'] as num?)?.toInt() ?? 0,
       totalHours: (json['total_hours'] as num?)?.toDouble() ?? 0,
       totalChats: (json['total_chats'] as num?)?.toInt() ?? 0,
+      totalCalls: (json['total_calls'] as num?)?.toInt() ?? 0,
+      totalVideoCalls: (json['total_video_calls'] as num?)?.toInt() ?? 0,
+      totalMeetups: (json['total_meetups'] as num?)?.toInt() ?? 0,
       timesBooked: (json['times_booked'] as num?)?.toInt() ?? 0,
     );
   }

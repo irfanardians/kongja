@@ -3,6 +3,47 @@ import 'dart:convert';
 import 'api_client.dart';
 import '../l10n/app_language.dart';
 
+/// A talent of the same agency, as other members see them: age only,
+/// never the date of birth.
+class TalentAgencyMember {
+  const TalentAgencyMember({
+    required this.accountId,
+    required this.stageName,
+    this.avatarUrl,
+    this.gender = '',
+    this.age,
+    this.city,
+    this.level = 'bronze',
+    this.averageRating = 0,
+    this.reviewCount = 0,
+    this.isMe = false,
+  });
+
+  final String accountId;
+  final String stageName;
+  final String? avatarUrl;
+  final String gender;
+  final int? age;
+  final String? city;
+  final String level;
+  final double averageRating;
+  final int reviewCount;
+  final bool isMe;
+
+  factory TalentAgencyMember.fromJson(Map json) => TalentAgencyMember(
+    accountId: json['account_id']?.toString() ?? '',
+    stageName: json['stage_name']?.toString() ?? 'Talent',
+    avatarUrl: _text(json['avatar_url']),
+    gender: json['gender']?.toString() ?? '',
+    age: (json['age'] as num?)?.toInt(),
+    city: _text(json['city']),
+    level: json['level']?.toString() ?? 'bronze',
+    averageRating: (json['average_rating'] as num?)?.toDouble() ?? 0,
+    reviewCount: (json['review_count'] as num?)?.toInt() ?? 0,
+    isMe: json['is_me'] == true,
+  );
+}
+
 /// The agency a talent belongs to now.
 class TalentCurrentAgency {
   const TalentCurrentAgency({
@@ -11,7 +52,11 @@ class TalentCurrentAgency {
     this.city,
     this.country,
     this.joinedAt,
+    this.members = const [],
   });
+
+  /// Every talent of the agency, the talent themself included.
+  final List<TalentAgencyMember> members;
 
   final String accountId;
   final String name;
@@ -25,6 +70,12 @@ class TalentCurrentAgency {
     city: _text(json['city']),
     country: _text(json['country']),
     joinedAt: _date(json['joined_at']),
+    members: json['members'] is List
+        ? (json['members'] as List)
+              .whereType<Map>()
+              .map(TalentAgencyMember.fromJson)
+              .toList()
+        : const [],
   );
 }
 

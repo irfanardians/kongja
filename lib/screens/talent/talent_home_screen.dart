@@ -29,6 +29,8 @@ import 'talent_ui_shared.dart';
 import '../shared/background_permissions_sheet.dart';
 import '../shared/decline_reason_dialog.dart';
 import '../shared/meet_answer_buttons.dart';
+import '../shared/meet_chat_link.dart';
+import '../shared/report_problem_dialog.dart';
 import '../../core/l10n/app_language.dart';
 import '../shared/skeleton.dart';
 import '../shared/coach_mark.dart';
@@ -1748,11 +1750,12 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
   String _activeTab = 'pending';
   final Set<String> _updatingIds = {};
 
+  /// Allowed until 24 hours before the start; the user gets every coin back.
   Future<void> _confirmCancel(DemoMeetRequest request) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(tr('Cancel this booking?', 'Batalkan pemesanan ini?')),
+        title: Text(tr('Cancel this meetup?', 'Batalkan meetup ini?')),
         content: CoinText(
           tr(
             '${request.userName} • ${request.dateLabel}\n\n${request.coinsLabel} will be returned to the user. You will be asked for a reason next.',
@@ -1785,6 +1788,26 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
     );
     if (reason != null && mounted) {
       await _respond(request, DemoMeetRequestStatus.cancelled, reason: reason);
+    }
+  }
+
+  Future<void> _report(DemoMeetRequest request) async {
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (context) =>
+          ReportProblemDialog(request: request, isUser: false),
+    );
+    if (sent == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Report sent. Coins are held until the admin decides.',
+              'Laporan terkirim. Koin ditahan sampai admin memutuskan.',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -2112,14 +2135,31 @@ class _TalentScheduleSheetState extends State<_TalentScheduleSheet> {
                 style: TextStyle(fontSize: 12, color: Colors.black54),
               ),
             ),
-          if (request.canCancelAccepted)
+          if (meetChatButton(context, request, isUser: false) case final chat?)
+            Padding(padding: const EdgeInsets.only(top: 12), child: chat),
+          // Cancelling is possible until 24 hours before the start; after
+          // that, problems go through a report.
+          if (request.status == DemoMeetRequestStatus.accepted &&
+              request.canCancel(isUser: false))
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
+                key: ValueKey('talent-cancel-${request.id}'),
                 onPressed: _updatingIds.contains(request.id)
                     ? null
                     : () => _confirmCancel(request),
                 child: Text(tr('Cancel booking', 'Batalkan pemesanan')),
+              ),
+            ),
+          if (request.canReport)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                key: ValueKey('talent-report-${request.id}'),
+                onPressed: _updatingIds.contains(request.id)
+                    ? null
+                    : () => _report(request),
+                child: Text(tr('Report a problem', 'Laporkan masalah')),
               ),
             ),
           // Either side can finish it once the booked hours are over.

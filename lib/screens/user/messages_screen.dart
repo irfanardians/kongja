@@ -23,7 +23,9 @@ const Color _userInboxHeaderStart = Color(0xFF8A573A);
 const Color _userInboxHeaderEnd = Color(0xFFB17443);
 const Color _userInboxSurface = Color(0xFFF5F1E8);
 
-enum _UserActivityType { message, phone, video }
+/// A meetup chat is its own type: free, tied to a meetup booking and kept
+/// apart from the paid chat in the list.
+enum _UserActivityType { message, meetChat, phone, video }
 
 class _UserActivity {
   const _UserActivity({
@@ -518,7 +520,12 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final normalizedStatus = session.status.trim().toLowerCase();
     final isOpenable = session.isOpen;
     final host = _resolveHost(session);
-    final statusLabel = !isOpenable
+    final isMeet = session.isMeetChat;
+    final statusLabel = isMeet
+        ? (isOpenable
+              ? tr('Meetup chat open', 'Chat meetup aktif')
+              : tr('Meetup chat closed', 'Chat meetup ditutup'))
+        : !isOpenable
         ? tr('Chat expired', 'Obrolan kedaluwarsa')
         : switch (normalizedStatus) {
             'pending' => tr(
@@ -538,6 +545,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
           : host.name,
       message: session.lastMessageText.trim().isNotEmpty
           ? session.lastMessageText
+          : isMeet
+          ? tr('Free chat for your meetup.', 'Chat gratis untuk meetup kamu.')
           : tr('The chat is ready to open.', 'Percakapan obrolan siap dibuka.'),
       time: session.lastMessageTimeLabel.trim().isNotEmpty
           ? session.lastMessageTimeLabel
@@ -545,10 +554,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
       avatar: host.imageUrl,
       unread: session.unreadCount,
       status: isOpenable ? 'active' : 'archived',
-      trailingLabel: isOpenable
+      trailingLabel: isMeet
+          ? tr('Meetup chat', 'Chat meetup')
+          : isOpenable
           ? tr('Realtime chat', 'Obrolan waktu nyata')
           : tr('Expired chat', 'Obrolan kedaluwarsa'),
-      type: _activityTypeFromChannel(session.channelType),
+      type: isMeet
+          ? _UserActivityType.meetChat
+          : _activityTypeFromChannel(session.channelType),
       country: host.location.isNotEmpty
           ? _countryFromLocation(host.location)
           : '',
@@ -686,12 +699,29 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   Future<void> _openActivity(_UserActivity activity) async {
     if (activity.status != 'active' &&
-        activity.type != _UserActivityType.message) {
+        activity.type != _UserActivityType.message &&
+        activity.type != _UserActivityType.meetChat) {
       await _offerNewCallSession(activity);
       return;
     }
 
     switch (activity.type) {
+      // Free and tied to the booking: no paid re-order, closed rooms open
+      // as read-only history.
+      case _UserActivityType.meetChat:
+        final session = activity.chatSession;
+        if (session == null) {
+          return;
+        }
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: '/chat-session'),
+            builder: (context) => ChatScreen(
+              host: activity.host ?? emptyUserHost,
+              session: session,
+            ),
+          ),
+        );
       case _UserActivityType.message:
         var session = activity.chatSession;
         final host = activity.host ?? emptyUserHost;
@@ -890,6 +920,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
     switch (type) {
       case _UserActivityType.message:
         return tr('Message', 'Pesan');
+      case _UserActivityType.meetChat:
+        return tr('Meetup chat', 'Chat meetup');
       case _UserActivityType.phone:
         return tr('Phone', 'Telepon');
       case _UserActivityType.video:
@@ -901,6 +933,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
     switch (type) {
       case _UserActivityType.message:
         return Icons.message_rounded;
+      case _UserActivityType.meetChat:
+        return Icons.place_rounded;
       case _UserActivityType.phone:
         return Icons.call_rounded;
       case _UserActivityType.video:
@@ -912,6 +946,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
     switch (type) {
       case _UserActivityType.message:
         return const Color(0xFF2FA655);
+      case _UserActivityType.meetChat:
+        return const Color(0xFFB7791F);
       case _UserActivityType.phone:
         return const Color(0xFF3B82F6);
       case _UserActivityType.video:

@@ -60,6 +60,9 @@ class _ChatClockBuilderState extends State<_ChatClockBuilder> {
       widget.builder(context, _clock.value, DateTime.now());
 }
 
+String _hourMinute(DateTime time) =>
+    '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
 /// The bar under the chat header with the time left. Shows a popup once when
 /// [chatEndWarning] is left.
 class ChatTimerBar extends StatefulWidget {
@@ -267,7 +270,26 @@ class _ChatTimerBarState extends State<ChatTimerBar> {
         final request = clock.extensionRequest;
         final price = clock.packagePrice;
 
+        final closesAt = clock.endsAtLocal;
         final (IconData icon, String text, Color color) = switch (clock) {
+          _ when clock.isMeetChat && (clock.isClosed || clock.hasEnded(now)) => (
+            Icons.timer_off_outlined,
+            tr(
+              'The meetup chat has closed (2 hours after the start). Messages stay readable.',
+              'Chat meetup sudah ditutup (2 jam setelah jam mulai). Pesan tetap bisa dibaca.',
+            ),
+            const Color(0xFF8B837D),
+          ),
+          _ when clock.isMeetChat => (
+            Icons.place_outlined,
+            closesAt == null
+                ? tr('Meetup chat', 'Chat meetup')
+                : tr(
+                    'Meetup chat · free · closes at ${_hourMinute(closesAt)}',
+                    'Chat meetup · gratis · tutup pukul ${_hourMinute(closesAt)}',
+                  ),
+            const Color(0xFF2F7D5B),
+          ),
           _ when clock.isClosed => (
             Icons.timer_off_outlined,
             chatClosedText(clock, isUser: widget.isUser),

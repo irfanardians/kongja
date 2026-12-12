@@ -208,4 +208,60 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('a member sees the agency talents, no empty invitations', (
+    tester,
+  ) async {
+    final state = TalentAgencyState.fromJson({
+      'data': {
+        'current_agency': {
+          'account_id': 'a-1',
+          'agency_name': 'Bintang Agency',
+          'members': [
+            {
+              'account_id': 't-1',
+              'stage_name': 'Clara',
+              'avatar_url': null,
+              'gender': 'female',
+              'age': 24,
+              'city': 'Jakarta',
+              'level': 'silver',
+              'average_rating': 4.75,
+              'review_count': 12,
+              'is_me': true,
+            },
+            {
+              'account_id': 't-2',
+              'stage_name': 'Nara',
+              'gender': 'female',
+              'age': null,
+              'review_count': 0,
+            },
+          ],
+        },
+        'invitations': [],
+      },
+    });
+    await tester.pumpWidget(
+      MaterialApp(home: TalentAgencyScreen(loader: () async => state)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Talent di Bintang Agency (2)'), findsOneWidget);
+    expect(find.text(' (kamu)'), findsOneWidget);
+    expect(find.text('24 tahun · Jakarta'), findsOneWidget);
+    expect(find.text('4.8 (12 ulasan)'), findsOneWidget);
+    expect(find.text('Belum ada ulasan'), findsOneWidget);
+    // Already a member: no "no invitations yet" card.
+    expect(find.textContaining('Belum ada undangan'), findsNothing);
+
+    await tester.longPress(
+      find.byKey(const ValueKey('agency-member-photo-t-2')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('agency-member-preview')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('agency-member-preview')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('agency-member-preview')), findsNothing);
+  });
 }

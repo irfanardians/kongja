@@ -198,6 +198,30 @@ class ApiClient {
     );
   }
 
+  /// Several files at once, each under its own field (a field may repeat).
+  static Future<http.Response> postMultipartFiles(
+    String path, {
+    required List<({String field, String path})> files,
+    Map<String, String>? fields,
+    bool authorized = true,
+  }) async {
+    return _sendWithAuthRetry(
+      authorized: authorized,
+      send: (resolvedHeaders) async {
+        final request = http.MultipartRequest('POST', ApiConfig.uri(path));
+        request.headers.addAll(resolvedHeaders);
+        request.fields.addAll(fields ?? const {});
+        for (final file in files) {
+          request.files.add(
+            await http.MultipartFile.fromPath(file.field, file.path),
+          );
+        }
+        final streamedResponse = await request.send();
+        return http.Response.fromStream(streamedResponse);
+      },
+    );
+  }
+
   static Future<http.Response> _sendWithAuthRetry({
     required Future<http.Response> Function(Map<String, String> headers) send,
     required bool authorized,

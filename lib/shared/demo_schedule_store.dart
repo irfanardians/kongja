@@ -16,13 +16,40 @@ enum BookingReportReason {
   talentNoShow('talent_no_show'),
   talentLeftEarly('talent_left_early'),
   notAsProfile('not_as_profile'),
+  userNoShow('user_no_show'),
   unsafeBehavior('unsafe_behavior'),
+  sexualHarassment('sexual_harassment'),
   other('other');
 
   const BookingReportReason(this.code);
 
   /// The value used by the API.
   final String code;
+
+  /// What the user may report, and what the talent may report.
+  static const forUser = [
+    talentNoShow,
+    talentLeftEarly,
+    notAsProfile,
+    unsafeBehavior,
+    sexualHarassment,
+    other,
+  ];
+  static const forTalent = [
+    userNoShow,
+    unsafeBehavior,
+    sexualHarassment,
+    other,
+  ];
+
+  /// About the meetup itself: only once it has started. Safety problems can
+  /// be reported as soon as the booking is accepted.
+  bool get needsStart => const [
+    talentNoShow,
+    talentLeftEarly,
+    notAsProfile,
+    userNoShow,
+  ].contains(this);
 
   String get label => switch (this) {
     talentNoShow => tr('The talent did not come', 'Talent tidak datang'),
@@ -34,10 +61,12 @@ enum BookingReportReason {
       'The talent is not as in the profile',
       'Talent tidak sesuai profil',
     ),
+    userNoShow => tr('The user did not come', 'User tidak datang'),
     unsafeBehavior => tr(
       'Inappropriate / unsafe behavior',
       'Perilaku tidak pantas / tidak aman',
     ),
+    sexualHarassment => tr('Sexual harassment', 'Pelecehan seksual'),
     other => tr('Other', 'Lainnya'),
   };
 }
@@ -54,7 +83,14 @@ class DemoMeetRequest {
     required this.meetingAddress,
     required this.landmark,
     this.dressCode = '',
+    this.dressStyle = '',
+    this.dressColor = '',
     this.mapsUrl = '',
+    this.chatRoomId,
+    this.chatOpensAt,
+    this.chatClosesAt,
+    this.cancelUntil,
+    this.myReportReason,
     this.declineReason,
     this.declineNote = '',
     required this.date,
@@ -62,8 +98,6 @@ class DemoMeetRequest {
     required this.durationHours,
     required this.coins,
     required this.cancelReason,
-    required this.cancelBefore,
-    required this.cancelUntil,
     required this.completeFrom,
     required this.autoCompleteAt,
     required this.isUnderReview,
@@ -81,10 +115,32 @@ class DemoMeetRequest {
   final String eventType;
   final String meetingAddress;
   final String landmark;
+
+  /// Dress code details ("Tidak ada": none).
   final String dressCode;
 
-  /// Optional link to the meeting point on a map.
+  /// casual, semi_formal or formal; empty on older bookings.
+  final String dressStyle;
+
+  /// The wished colour ("Tidak ada": any); empty on older bookings.
+  final String dressColor;
+
+  /// Link to the meeting point on a map (required for new bookings).
   final String mapsUrl;
+
+  /// The meetup's own chat, made when the talent accepts: free, open from
+  /// [chatOpensAt] (24 hours before, or at acceptance) to [chatClosesAt]
+  /// (2 hours after the start).
+  final String? chatRoomId;
+  final DateTime? chatOpensAt;
+  final DateTime? chatClosesAt;
+
+  /// An accepted meetup can be cancelled by either side until this moment:
+  /// 24 hours before the start (10:00 tomorrow → until 10:00 today).
+  final DateTime? cancelUntil;
+
+  /// This side's own report; the other side's reason is never shown.
+  final BookingReportReason? myReportReason;
 
   /// Why the talent declined or cancelled (a code), and their own words.
   final String? declineReason;
@@ -101,8 +157,6 @@ class DemoMeetRequest {
   final String? cancelReason;
 
   /// Deadlines from the server, so they do not depend on the phone's time zone.
-  final DateTime cancelBefore;
-  final DateTime cancelUntil;
   final DateTime completeFrom;
   final DateTime autoCompleteAt;
 
@@ -124,18 +178,31 @@ class DemoMeetRequest {
   bool get occupiesSchedule =>
       isOpen || status == DemoMeetRequestStatus.completed;
 
-  /// An accepted booking can be cancelled until the meetup starts. Before
-  /// [cancelBefore] (2 hours ahead) the coins go back to the user; after it
-  /// they go to the talent when the user cancels.
-  bool get canCancelAccepted =>
-      status == DemoMeetRequestStatus.accepted &&
-      DateTime.now().isBefore(cancelUntil);
+  /// When the meetup starts.
+  DateTime get startsAt =>
+      completeFrom.subtract(Duration(hours: durationHours));
 
-  /// Cancelling now is too late for a refund.
-  bool get isLateCancel => !DateTime.now().isBefore(cancelBefore);
+  bool get hasStarted => !DateTime.now().isBefore(startsAt);
 
-  bool get canUserCancel =>
-      status == DemoMeetRequestStatus.pending || canCancelAccepted;
+  /// The meetup chat can be used now.
+  bool get isChatOpen {
+    final opens = chatOpensAt;
+    final closes = chatClosesAt;
+    final now = DateTime.now();
+    return chatRoomId != null &&
+        opens != null &&
+        closes != null &&
+        !now.isBefore(opens) &&
+        now.isBefore(closes);
+  }
+
+  /// The chat is made but opens later (more than 24 hours ahead).
+  bool get isChatUpcoming {
+    final opens = chatOpensAt;
+    return chatRoomId != null &&
+        opens != null &&
+        DateTime.now().isBefore(opens);
+  }
 
   /// The user or the talent can tap Selesai once the booked hours are over
   /// (14:00 for 10:00-14:00), until it is paid automatically at 00:00.
@@ -146,14 +213,34 @@ class DemoMeetRequest {
 
   bool get canUserComplete => canComplete;
 
-  /// From the start time until the automatic payment at 00:00 the next day.
-  bool get canUserReport =>
+  /// The user withdraws a request not answered yet, or either side cancels
+  /// an accepted meetup until [cancelUntil]. The coins go back in full.
+  bool canCancel({required bool isUser}) {
+    if (status == DemoMeetRequestStatus.pending) {
+      return isUser;
+    }
+    final until = cancelUntil;
+    return status == DemoMeetRequestStatus.accepted &&
+        !isUnderReview &&
+        until != null &&
+        DateTime.now().isBefore(until);
+  }
+
+  /// Once accepted, until the automatic payment at 00:00 the day after; each
+  /// side reports once. No-show reasons only once the meetup has started.
+  bool get canReport =>
       status == DemoMeetRequestStatus.accepted &&
-      !isUnderReview &&
-      !DateTime.now().isBefore(
-        completeFrom.subtract(Duration(hours: durationHours)),
-      ) &&
+      myReportReason == null &&
       DateTime.now().isBefore(autoCompleteAt);
+
+  bool get canUserReport => canReport;
+
+  /// The reasons [isUser]'s side may give now.
+  List<BookingReportReason> reportReasonsFor({required bool isUser}) => [
+    for (final reason
+        in isUser ? BookingReportReason.forUser : BookingReportReason.forTalent)
+      if (!reason.needsStart || hasStarted) reason,
+  ];
 
   String get coinsLabel => tr('🪙 $coins coins', '🪙 $coins koin');
 
@@ -204,8 +291,8 @@ class DemoMeetRequest {
     switch (status) {
       case DemoMeetRequestStatus.pending:
         return tr(
-          'Waiting for talent confirmation. Cancelled automatically if the talent does not answer within 1 hour.',
-          'Menunggu konfirmasi talent. Dibatalkan otomatis jika talent tidak menjawab dalam 1 jam.',
+          'Waiting for talent confirmation. Cancelled automatically if the talent does not answer within 10 minutes.',
+          'Menunggu konfirmasi talent. Dibatalkan otomatis jika talent tidak menjawab dalam 10 menit.',
         );
       case DemoMeetRequestStatus.accepted:
         return isUnderReview
@@ -214,8 +301,8 @@ class DemoMeetRequest {
                 'Sedang ditinjau. Koin tetap ditahan sampai admin memutuskan.',
               )
             : tr(
-                'Talent accepted your schedule request.',
-                'Talent menerima permintaan jadwalmu.',
+                'Accepted. A meetup cannot be cancelled; if something goes wrong, send a report. The meetup chat opens 24 hours before and closes 2 hours after the start.',
+                'Diterima. Meetup tidak bisa dibatalkan; jika ada masalah, kirim laporan. Chat meetup terbuka 24 jam sebelum dan tutup 2 jam setelah jam mulai.',
               );
       case DemoMeetRequestStatus.rejected:
         return tr(
@@ -225,8 +312,8 @@ class DemoMeetRequest {
       case DemoMeetRequestStatus.cancelled:
         return switch (cancelReason) {
           'expired' => tr(
-            'The talent did not answer within 1 hour, so it was cancelled automatically. Coins were returned.',
-            'Talent tidak menjawab dalam 1 jam, jadi dibatalkan otomatis. Koin sudah dikembalikan.',
+            'The talent did not answer within 10 minutes, so it was cancelled automatically. Coins were returned.',
+            'Talent tidak menjawab dalam 10 menit, jadi dibatalkan otomatis. Koin sudah dikembalikan.',
           ),
           'report' => tr(
             'Cancelled after an admin review. Coins were returned.',
@@ -331,9 +418,17 @@ class DemoScheduleStore extends ValueNotifier<List<DemoMeetRequest>> {
     String id, {
     required BookingReportReason reason,
     required String details,
+    List<String> photoPaths = const [],
+    String? videoPath,
   }) async {
     _replace(
-      await MeetBookingService.report(id, reason: reason, details: details),
+      await MeetBookingService.report(
+        id,
+        reason: reason,
+        details: details,
+        photoPaths: photoPaths,
+        videoPath: videoPath,
+      ),
     );
   }
 
@@ -710,4 +805,49 @@ bool isSameDemoDate(DateTime left, DateTime right) {
   return left.year == right.year &&
       left.month == right.month &&
       left.day == right.day;
+}
+
+/// Kinds of clothing a user can ask for, as the API names them.
+const meetDressStyles = ['casual', 'semi_formal', 'formal'];
+
+String dressStyleLabel(String style) => switch (style) {
+  'casual' => tr('Casual', 'Kasual'),
+  'semi_formal' => tr('Semi formal', 'Semi formal'),
+  'formal' => tr('Formal', 'Formal'),
+  _ => style,
+};
+
+/// A meetup is booked at least 6 hours before it starts. [hour] is in WIB,
+/// the zone of every booking, whatever the phone's own zone.
+bool isMeetStartBookable(DateTime date, int hour, {DateTime? now}) {
+  final startsAt = DateTime.utc(
+    date.year,
+    date.month,
+    date.day,
+    hour,
+  ).subtract(const Duration(hours: 7));
+  return !startsAt.isBefore(
+    (now ?? DateTime.now()).toUtc().add(const Duration(hours: 6)),
+  );
+}
+
+/// Why [text] is not a usable map link, or null when it is.
+String? meetMapsLinkProblem(String text) {
+  final value = text.trim();
+  if (value.isEmpty) {
+    return tr(
+      'The map location link is required.',
+      'Link lokasi maps wajib diisi.',
+    );
+  }
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      !uri.hasAuthority ||
+      (uri.scheme != 'https' && uri.scheme != 'http')) {
+    return tr(
+      'The map link must be a full link starting with https://',
+      'Link maps harus link lengkap, diawali https://',
+    );
+  }
+  return null;
 }
